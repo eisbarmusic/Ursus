@@ -1,0 +1,689 @@
+# URSUS — Project Context and Preliminary Design Specification
+
+## 1. Project overview
+
+Ursus is a proposed professional music engraving software suite comprising two complementary applications:
+
+1. A SCORE-inspired music engraving application.
+2. A specialized SMuFL music font editor.
+
+Both applications should be lightweight, efficient, keyboard-oriented, visually restrained, and compatible with as many generations of Windows NT as practically possible.
+
+The project is currently in the conceptual and architectural planning stage. No final implementation specification has been established. Architectural suggestions should not automatically be treated as approved design decisions.
+
+## 2. Fundamental philosophy
+
+The engraving application is fundamentally a graphical plotting and typesetting program optimized for music engraving, rather than a conventional semantic music notation application.
+
+Its philosophy is closely inspired by Leland Smith's SCORE.
+
+The principal design objectives are:
+
+- Professional-quality music engraving.
+- Absolute control over the graphical result.
+- Efficient operation by experienced engravers.
+- Minimal computational and operating system overhead.
+- A functional, discoverable GUI that supplements rather than replaces keyboard operation.
+- Precise numerical and graphical editing.
+- Automation invoked at the user's discretion.
+- Compact, durable, and preferably documented file formats.
+- Deterministic graphical output.
+- Independence from unnecessary software frameworks and services.
+
+There is no requirement for MIDI, playback, audio processing, or a continuous musical representation of an entire composition.
+
+The application should understand musical information when that understanding is useful for engraving, but the final graphical representation should remain authoritative.
+
+## 3. Windows compatibility and implementation philosophy
+
+The application is intended, initially, as a classic native Windows desktop application.
+
+The objective is maximum practical backwards compatibility across the Windows NT family, while remaining usable on contemporary Windows systems.
+
+### Preliminary technical recommendations
+
+These are suggestions, not yet finalized requirements:
+
+- Native Win32 API.
+- C or conservative C++, potentially C++98.
+- A 32-bit x86 executable as the initial compatibility baseline.
+- Windows NT 4.0 as a potential minimum supported operating system.
+- Windows NT 3.x compatibility as a possible stretch objective.
+- Compatibility with both legacy and modern development toolchains.
+- Minimal external runtime dependencies.
+- Portable distribution where practical.
+- No mandatory GPU acceleration.
+- No mandatory network connection.
+- No dependency on Electron, Qt, .NET, WPF, Direct2D, DirectWrite, or GDI+.
+
+The precise minimum Windows version must be determined through actual compilation, dependency inspection, and testing.
+
+Tentative performance objectives discussed include an executable smaller than 5 MB excluding resources, low memory consumption, rapid startup, and usability at 800 × 600 resolution. These are aspirational engineering targets rather than established requirements.
+
+## 4. Shared technical foundation
+
+The engraving application and font editor could share a platform-independent core library.
+
+Potential shared facilities include:
+
+- Vector geometry.
+- Quadratic and cubic Bézier curves.
+- Coordinate transformations.
+- Font loading and outline extraction.
+- SMuFL metadata processing.
+- Object manipulation.
+- Hit testing.
+- Software rasterization.
+- Serialization.
+- Vector output.
+
+The core should ideally be independent of Windows-specific window handles, device contexts, and GUI controls.
+
+A native Win32 interface would operate above this core.
+
+Classic GDI could be used for window management, controls, and bitmap display, while an independent rendering engine would provide consistent antialiased graphical output.
+
+FreeType or another appropriately selected font-processing library could be investigated, subject to compatibility, licensing, and dependency requirements.
+
+## 5. System-based engraving architecture
+
+An important decision is that Ursus does not initially need to represent music as a continuous composition flowing across systems and pages.
+
+Instead, the fundamental editable engraving unit is an independent system, conceived as a horizontal slice of a page.
+
+Each slice:
+
+- Has a predetermined nominal width.
+- Has a variable height according to its contents.
+- Contains one or more staves.
+- Contains its own graphical engraving objects.
+- Can be engraved independently of other slices.
+- Can subsequently be placed on a page.
+
+Slices generally have equal nominal widths within a publication, although their actual engraved contents may have differing widths because of indentation, shortened final systems, and similar requirements.
+
+The system-based architecture eliminates the immediate need for automatic system breaking, continuous score layout, automatic pagination, whole-score reflow, and global musical timelines.
+
+The engraver determines which musical material belongs in each system.
+
+A possible future generalization is to allow slices to contain text, diagrams, incipits, ossias, or other publication material. This is an optional architectural suggestion.
+
+## 6. Three workspaces
+
+The application is provisionally conceived as having three complementary workspaces.
+
+### INPUT
+
+A dedicated environment for entering musical information into a system or individual staff.
+
+Input emphasizes efficient musical construction rather than final graphical appearance.
+
+Musical information may be entered in multiple passes, following the philosophy of SCORE's IN command.
+
+### ENGRAVE
+
+The principal graphical engraving environment.
+
+Its responsibilities include:
+
+- Horizontal spacing.
+- Precise object positioning.
+- Staff construction.
+- Beam geometry.
+- Slurs and ties.
+- Accidentals.
+- Dynamics.
+- Articulations.
+- Graphical refinement.
+- Intelligent and literal graphical editing.
+
+The engraved graphical representation is the authoritative document.
+
+### ASSEMBLY
+
+A page composition environment in which independently engraved slices are arranged into pages.
+
+Its responsibilities potentially include:
+
+- System placement.
+- Vertical spacing and justification.
+- Page margins.
+- Page numbering.
+- Running headers.
+- Titles and subtitles.
+- Movement headings.
+- Footnotes.
+- Other page-level graphical and textual objects.
+
+Assembly should not require any understanding of the musical content of the slices.
+
+Editing an existing system should update its graphical appearance in Assembly without necessarily changing the positions of neighboring systems.
+
+## 7. Temporary musical input and graphical commitment
+
+The intended input philosophy is inspired specifically by SCORE's IN and EDI commands.
+
+In SCORE, as described by the project owner, invoking IN with a staff number enters an input mode in which musical information can be entered in successive passes. Upon leaving this mode, the information is converted into graphical information.
+
+Ursus should adopt a similar approach.
+
+An Input session maintains a temporary musical representation containing information necessary to construct the notation.
+
+Upon committing the input, that representation is converted into graphical engraving objects.
+
+The original comprehensive musical input representation may then be discarded.
+
+However, selected musical attributes should survive where useful for subsequent engraving operations.
+
+In particular, note durations should persist because they remain useful for calculating horizontal spacing.
+
+The resulting architecture should avoid the need to maintain two complete, synchronized representations of the music.
+
+### Input in passes
+
+A possible division of input passes is:
+
+1. Pitches, chords, accidentals, rests, and stem-direction instructions.
+2. Durations, augmentation, and tuplets.
+3. Beaming and grouping.
+4. Optional articulations, ties, and attachments.
+
+The precise number, contents, syntax, and behavior of the passes remain to be designed.
+
+The GUI should supplement efficient keyboard entry rather than impose a mouse-dependent workflow.
+
+## 8. Independent voice entry
+
+An important proposed feature is the ability to enter multiple voices on separate temporary staves in Input, before merging those voices onto a single destination staff in Engrave.
+
+For example, a two-voice contrapuntal passage could be entered as:
+
+- Input staff A: upper voice.
+- Input staff B: lower voice.
+
+After commitment, both voices would appear on the same engraved staff.
+
+Up to four input voices per destination staff are envisaged.
+
+This separates the musical input problem from the graphical problems of polyphonic engraving.
+
+The user should have explicit control over stem direction rather than relying on the program to infer the appropriate direction when merging voices.
+
+Following SCORE's terminology:
+
+- SU: stem up.
+- SD: stem down.
+- SO: default stem direction.
+
+These commands could be entered during the pitch pass.
+
+### Suggested implementation details
+
+Internally distinguish between an input staff or voice and its destination graphical staff.
+
+An illustrative command syntax might be:
+
+    IN 1
+    IN 1 V2
+    IN 1 V3
+    IN 1 V4
+
+This syntax is not finalized.
+
+Stem-direction commands could be modal, affecting subsequent notes until overridden.
+
+Each voice could optionally have an initial stem-direction policy.
+
+The interface could initially support four voices without imposing an unnecessary hard limit on the underlying data structure.
+
+When merging voices:
+
+- Align events according to their rhythmic positions.
+- Respect explicitly specified stem directions.
+- Preserve the independence of graphical objects where necessary.
+- Allow manual correction of notehead displacement, unisons, rests, accidentals, and collisions.
+
+Sophisticated automatic polyphonic engraving is not a prerequisite for the initial release.
+
+## 9. Persistent graphical representation
+
+The graphical representation should not necessarily consist exclusively of anonymous, flattened Bézier paths.
+
+A suggested architecture retains parameterized graphical objects with recognizable identities and editable properties.
+
+Examples include:
+
+| Object | Possible properties |
+|---|---|
+| Staff | Position, length, line count, spacing, thickness |
+| Glyph | Font, glyph identifier, position, scale |
+| Note | Notehead, position, duration, stem, attachments |
+| Stem | Endpoints, length, thickness, direction |
+| Beam | Endpoints, inclination, thickness |
+| Slur | Endpoints, control points, thickness profile |
+| Hairpin | Endpoints, aperture, thickness |
+| Text | Content, font, size, alignment, position |
+| Path | Segments, fill, stroke |
+| Group | Associated objects and transformations |
+
+The graphical representation should support direct manipulation of the actual engraving parameters.
+
+The following additional attributes have been suggested for retention after input:
+
+- Duration.
+- Voice identifier.
+- Staff identifier.
+- Rhythmic alignment identifier.
+- Beam membership.
+- Graphical attachment relationships.
+- Optional system-local rhythmic offsets.
+
+Duration retention is an expressed design preference. The other attributes are architectural suggestions requiring further discussion.
+
+A note could conceptually be represented as:
+
+    NOTE 104
+        STAFF       1
+        VOICE       2
+        X           34.625
+        Y           1.500
+        DURATION    1/4
+        ALIGNMENT   17
+        HEAD        noteheadBlack
+        STEM        DOWN
+        STEMLENGTH  3.500
+
+This example illustrates the philosophy and is not a finalized file format.
+
+There is no requirement for MIDI pitch, playback attributes, absolute musical time, or a complete semantic representation of the composition.
+
+## 10. Intelligent versus literal graphical editing
+
+The project owner wants minor musical corrections to remain possible in Engrave without requiring a return to Input.
+
+For example, changing a note's pitch should not necessarily change its existing horizontal position or rhythmic spacing.
+
+An intelligent pitch-editing operation could:
+
+- Move the note vertically by a staff step.
+- Preserve its horizontal position.
+- Preserve its duration.
+- Adjust associated ledger lines.
+- Move the accidental appropriately.
+- Update its stem attachment.
+- Adjust its stem endpoint if attached to a beam.
+
+A corresponding literal graphical editing operation could move only the selected object without performing any musical interpretation.
+
+This distinction could be generalized across the application:
+
+Intelligent graphical editing provides engraving-specific conveniences.
+
+Literal graphical editing preserves unrestricted control.
+
+An optional future capability is to decompose intelligent engraving objects into ordinary graphical primitives while preserving their appearance.
+
+## 11. Horizontal spacing
+
+Horizontal spacing is considered one of the most important and difficult aspects of the application.
+
+The project owner already has a logical horizontal spacing workflow in mind, but has not yet explained it in detail.
+
+The spacing architecture must therefore remain open until this workflow has been discussed.
+
+No conventional spacing algorithm should be adopted prematurely.
+
+### Preliminary architectural considerations
+
+- Spacing should operate within a single system of specified width.
+- Spacing should be an explicit operation rather than a continuously imposed automatic layout process.
+- Retained durations should remain available to the spacing engine.
+- The engraver should retain the ability to manually adjust positions.
+- Multiple voices and staves must be alignable.
+- Individual optical adjustments should not necessarily be lost when respacing.
+
+One suggested model distinguishes:
+
+1. Musical or rhythmic positions.
+2. Graphical alignment columns.
+3. Individual graphical displacements from those columns.
+
+An object's horizontal coordinate could conceptually be expressed as:
+
+    Object X = Alignment column X + Individual offset
+
+This allows simultaneous events to share a horizontal reference while permitting independently displaced noteheads, accidentals, and other objects.
+
+Exact rational arithmetic has been suggested for rhythmic positions and durations, especially when dealing with tuplets and voices containing different rhythmic subdivisions.
+
+These are preliminary architectural ideas. They must be reconciled with the owner's actual proposed spacing workflow.
+
+## 12. Vertical spacing and page assembly
+
+Slices have variable heights but should be positioned so systems appear evenly spaced by default.
+
+The assembly engine should distinguish structural staff geometry from the actual extent of graphical ink.
+
+Possible system properties include:
+
+- Nominal width.
+- Structural upper and lower bounds.
+- Actual ink bounds.
+- Vertical placement anchor.
+- Minimum clearance from neighboring systems.
+
+Simply placing the rectangular ink bounds of systems at equal intervals may not produce satisfactory optical results.
+
+Potential spacing modes include:
+
+- Equal anchor-to-anchor distances.
+- Equal clearances between outermost staff lines.
+- Explicit numerical positioning.
+- Vertical justification.
+- Manual overrides.
+
+More sophisticated collision detection could eventually use horizontal ink profiles rather than simple bounding rectangles.
+
+The precise anchoring conventions remain undecided.
+
+Cross-system slurs, ties, hairpins, octave lines, and other continuing notation can initially be constructed as separate graphical segments. Persistent relationships across system boundaries are not necessary for the initial implementation.
+
+## 13. Eventual EDI-style reconstruction
+
+SCORE's EDI command provides inspiration for a later feature allowing an existing engraved staff to be reconstructed into musical input.
+
+This is recognized as substantially more difficult than initial input.
+
+Potential reconstruction sources include:
+
+- Graphical vertical positions and clefs for pitch.
+- Retained duration attributes.
+- Voice identifiers.
+- Graphical group membership.
+- Existing stems and beams.
+- Accidentals.
+- Alignment relationships.
+
+Reconstruction may be ambiguous after extensive graphical manipulation.
+
+Furthermore, recommitting reconstructed input must ideally preserve unaffected manual engraving adjustments.
+
+Stable object identifiers and selective reconciliation of changes may help achieve this.
+
+EDI is considered worth pursuing eventually, but it is not necessary for the initial release.
+
+## 14. Coordinate systems and graphical rendering
+
+A suggested coordinate architecture uses:
+
+- Staff spaces for local musical geometry.
+- Physical units, such as points or millimetres, for page geometry.
+- Arbitrary fractional positioning.
+- Optional snapping to half-staff-space increments.
+- Resolution-independent persistent geometry.
+
+Fixed-point coordinate storage and double-precision geometrical calculation have been suggested but not finalized.
+
+The application should own its graphical geometry rather than rely exclusively on Windows graphics APIs to determine the printed result.
+
+Potential output formats include:
+
+- PDF.
+- PostScript.
+- EPS.
+- SVG.
+- Native printing.
+
+Direct vector PDF and PostScript generation are particularly desirable because they avoid reliance on system-specific printer drivers.
+
+Output must respect font embedding and modification licenses.
+
+## 15. Graphical user interface
+
+The intended GUI is closer in spirit to classic CAD and desktop publishing applications than to modern consumer notation software.
+
+Potential facilities include:
+
+- Native menus and compact toolbars.
+- Keyboard-accessible commands.
+- Numerical object-property editing.
+- Direct graphical manipulation.
+- Precise zooming and snapping.
+- Selection by object type or attribute.
+- Conditional and multiple-object editing.
+- Optional typed commands.
+- Keyboard macros.
+- Undo and redo.
+- Clipboard operations.
+
+The command system should ideally be independent of the GUI, allowing menus, shortcuts, command entry, and eventual scripting to invoke the same underlying operations.
+
+A command-line interface is not a requirement. The objective is efficient keyboard operation supported by a functional graphical interface.
+
+## 16. Accompanying SMuFL music font editor
+
+The second application should be a specialized workspace for designing and modifying SMuFL-compatible music fonts.
+
+It should follow the same lightweight, efficient, backwards-compatible design philosophy as the engraver.
+
+Unlike a general-purpose font editor, its interface should be organized around the particular requirements of music typography.
+
+### Glyph editing
+
+Potential facilities include:
+
+- A categorized SMuFL glyph browser.
+- Glyph names and Unicode assignments.
+- Quadratic and cubic Bézier outline editing.
+- Numerical coordinate editing.
+- Glyph origins and advance widths.
+- Bounding boxes.
+- Staff-space and half-staff-space guides.
+- Adjustable snapping.
+- Visual comparison of related glyphs.
+- Contextual music engraving previews.
+
+SMuFL's recommended relationship between staff spaces and em units should inform the editor's coordinate system.
+
+| Measurement | 1,000 UPM | 2,048 UPM |
+|---|---:|---:|
+| Quarter staff space | 62.5 | 128 |
+| Half staff space | 125 | 256 |
+| One staff space | 250 | 512 |
+| Full five-line staff height | 1,000 | 2,048 |
+
+### Graphical JSON metadata editing
+
+An important objective is to make the accompanying SMuFL JSON metadata graphically editable wherever practical.
+
+Potential supported metadata includes:
+
+- glyphBBoxes.
+- glyphAdvanceWidths.
+- glyphsWithAnchors.
+- Stem attachment anchors.
+- Cut-out anchors.
+- engravingDefaults.
+- glyphsWithAlternates.
+- optionalGlyphs.
+- Ligatures.
+- Sets.
+
+Bounding boxes could normally be calculated from actual outlines.
+
+Anchors should be graphically editable through draggable points and numerical coordinate entry.
+
+Engraving defaults such as staff-line thickness, stem thickness, beam thickness, and ledger-line thickness could be evaluated using live contextual engraving previews.
+
+Unknown metadata properties should ideally survive editing and serialization.
+
+The engraver should be capable of consuming the metadata produced by the font editor.
+
+### Font formats
+
+Both TrueType quadratic outlines and OpenType CFF cubic outlines are worth considering.
+
+An initial implementation may reasonably concentrate on static monochrome music fonts.
+
+Full lossless import and re-export of arbitrary OpenType fonts, including preservation of all hinting and unrelated OpenType tables, is a substantially more difficult objective and may be deferred.
+
+The exact font-processing and compilation strategy remains undecided.
+
+## 17. Project and document file formats
+
+A documented, human-readable native format has been suggested, in keeping with the philosophy of transparency and long-term accessibility.
+
+One possible project architecture stores each system independently, with a separate assembly document containing page placement instructions.
+
+Potential benefits include:
+
+- Independent editing of individual systems.
+- Low memory consumption.
+- Selective loading and saving.
+- Straightforward revision comparison.
+- Easier recovery of damaged files.
+- Reuse of systems in different publications.
+- Potential collaboration between engravers.
+- External programmatic manipulation.
+
+A directory-based format or a single container file could implement the same logical architecture.
+
+Neither has been selected.
+
+Font resources and relevant engraving defaults should ideally be preserved or referenced reliably so that previously finalized documents do not change unexpectedly.
+
+## 18. Preliminary implementation priorities
+
+A suggested development sequence is:
+
+1. Establish the Windows compatibility strategy and development toolchain.
+2. Develop a minimal native Win32 application framework.
+3. Develop the shared vector geometry and rendering core.
+4. Implement SMuFL font loading and glyph drawing.
+5. Establish the graphical object model and native serialization.
+6. Implement selection, object editing, commands, and undo.
+7. Implement staff construction and basic engraving primitives.
+8. Implement temporary musical input and voice merging.
+9. Implement the owner's horizontal spacing workflow.
+10. Implement page assembly.
+11. Develop the font editor's outline and metadata workspaces.
+12. Expand font compilation and import/export.
+13. Develop advanced engraving tools and eventual EDI reconstruction.
+
+This sequence is illustrative and subject to change.
+
+An initial technical proof of concept could consist of a native Windows application capable of displaying a staff, placing SMuFL glyphs, drawing stems and curves, editing coordinates, saving graphical data, and exporting vector output.
+
+Compatibility should be tested early rather than retrofitted after substantial implementation.
+
+## 19. Features not required initially
+
+The following can be excluded from the initial scope:
+
+- MIDI.
+- Playback and audio processing.
+- Automatic system breaking.
+- Automatic pagination.
+- A continuous musical timeline.
+- Whole-score reflow.
+- Automatic part extraction.
+- Automatic cross-system notation.
+- Comprehensive musical semantic validation.
+- EDI-style input reconstruction.
+- Variable fonts.
+- Color fonts.
+- Sophisticated automatic font hinting.
+- Comprehensive lossless OpenType round-tripping.
+
+The priority is a useful, precise, professional graphical engraving environment.
+
+## 20. Proposed repository organization
+
+The project is called Ursus.
+
+The following directory arrangement was suggested for discussion:
+
+    Ursus/
+        AGENTS.md
+        README.md
+        docs/
+            PHILOSOPHY.md
+            ARCHITECTURE.md
+            INPUT.md
+            ENGRAVE.md
+            ASSEMBLY.md
+            SPACING.md
+            FONT_EDITOR.md
+            WINDOWS_COMPATIBILITY.md
+            DECISIONS.md
+        core/
+        engraver/
+        font-editor/
+        tests/
+        resources/
+
+This is not an approved or existing repository structure.
+
+AGENTS.md could contain persistent instructions for Codex. The documentation files could establish the authoritative design specifications and record agreed architectural decisions.
+
+Documentation should clearly distinguish confirmed decisions, proposals, rejected alternatives, unresolved questions, and implementation details.
+
+## 21. Development workflow and local folder access
+
+The project owner is using Codex and has indicated that a local Ursus folder has been made available.
+
+The proposed workflow is:
+
+- ChatGPT and Work for architectural discussions, specification development, and documentation.
+- Codex for implementation, compilation, testing, and source-code maintenance.
+- A shared local Ursus directory as the authoritative location for specifications and implementation.
+
+The ordinary ChatGPT conversation did not have direct access to the local filesystem.
+
+A separate Work conversation was initiated to verify access to the Ursus folder without modifying its contents.
+
+The folder's exact path, contents, and accessibility have not yet been confirmed in the original conversation.
+
+The Work environment should inspect the existing directory before creating files or imposing a repository structure.
+
+## 22. Outstanding design questions
+
+The most important matters still requiring discussion are:
+
+- The owner's specific horizontal spacing workflow.
+- Exact input command syntax and pass structure.
+- Input and destination staff relationships.
+- Graphical object structure and retained musical attributes.
+- Representation of rhythmic alignment.
+- Coordinate precision and units.
+- System anchors and vertical spacing conventions.
+- Native project and system file formats.
+- Minimum Windows version and compiler strategy.
+- Shared rendering and font-processing architecture.
+- Font import and compilation strategy.
+- Exact scope of the initial release.
+- Application and component naming.
+
+## 23. Instructions for continuing the project
+
+Treat the project owner's expressed preferences as the primary design authority.
+
+Do not mistake architectural suggestions in this brief for finalized requirements.
+
+Preserve the SCORE-inspired philosophy of graphical authority, efficient musical input, explicit engraving operations, independent systems, and minimal software overhead.
+
+Avoid importing the assumptions of conventional semantic music notation applications without establishing that those assumptions serve Ursus's objectives.
+
+Do not prematurely implement a horizontal spacing algorithm before the owner has explained the intended workflow.
+
+Continue developing the specifications collaboratively. Record confirmed decisions in the local project documentation once filesystem access and repository organization have been established.
+
+The fundamental conceptual distinction is:
+
+**The event is the unit of musical input.**
+
+**The system or slice is the unit of engraving.**
+
+**The page is the unit of publication.**
+
+Musical intelligence should assist the engraver without compromising graphical freedom.
