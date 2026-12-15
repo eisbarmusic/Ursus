@@ -1,0 +1,290 @@
+/* Assembly owns the packed slices. The score buffers serve as scratch while
+   painting a page. Never serialize that scratch as the selected slice. */
+static int editorZoom,assemblyZoom,pageX,pageY,dragSlice=-1,dragY,dragOffset;
+static RECT sliceBox[MAX_SLICES];
+static int selectedY(int i){return nominalY[i]+MulDiv(placements[i].shift,1,4);}
+static void formatSlice(char *s1,int i){
+    const SystemSpec *p=assembly?&slices[i].data->spec:i==sliceIndex?&cfg:&slices[i].data->spec;
+    if(assembly)wsprintfA(s1,"%d.   Page %d     %d bar%s",i+1,pageOf[i]+1,p->bars,p->bars==1?"":"s");
+    else wsprintfA(s1,"Slice %d       %d staff rows       %d bar%s",i+1,p->count,p->bars,p->bars==1?"":"s");
+}
+static void fillSlices(HWND boxList){
+    SendMessageA(boxList,WM_SETREDRAW,FALSE,0);
+    SendMessageA(boxList,LB_RESETCONTENT,0,0);
+    for(int j=0;j<sliceCount;j++){
+        char name[96];formatSlice(name,j);SendMessageA(boxList,LB_ADDSTRING,0,(LPARAM)name);
+    }
+    SendMessageA(boxList,LB_SETCURSEL,sliceIndex,0);
+    SendMessageA(boxList,WM_SETREDRAW,TRUE,0);InvalidateRect(boxList,NULL,TRUE);
+}
+static void preparePages(void){
+    int usable=usableHeight();pageCount=0;
+    static SystemSpec tmp;
+    for(int i=0;i<sliceCount;i++){
+        Project *p=slices[i].data;
+        ZeroMemory(&tmp,sizeof tmp);CopyMemory(&tmp,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));
+        systemHeight[i]=systemRows(&tmp,1,NULL);
+    }
+    for(int start=0;start<sliceCount;){
+        int end=start+1,sum=systemHeight[start];
+        while(end<sliceCount&&!placements[end].breakBefore&&sum+systemHeight[end]+100*(end-start)<=usable)
+            sum+=systemHeight[end++];
+        int y=0;
+        for(int j=start;j<end;j++){
+            nominalY[j]=y+(j==start?0:MulDiv(usable-sum,j-start,end-start-1));
+            pageOf[j]=pageCount;y+=systemHeight[j];
+        }
+        pageCount++;start=end;
+    }
+    assemblyPage=pageOf[sliceIndex];
+    if(listDirty&&sliceList){fillSlices(sliceList);listDirty=0;}
+}
+static void renderPacked(int i,int x,int top){
+    unpackSlice(slices[i].data);preview();
+    paintSystem(x,top,0);
+}
+static int pageWarning;
+static void drawAssembly(int x,int y){
+    pageX=x;pageY=y;pageWarning=0;int prev=-1;
+    for(int i=0;i<sliceCount;i++){
+        SetRectEmpty(sliceBox+i);
+        if(pageOf[i]!=assemblyPage)continue;
+        int top=y+selectedY(i),bottom=top+systemHeight[i];
+        int warn=top<y||bottom>y+usableHeight()||(prev>=0&&top<prev);
+        prev=bottom;pageWarning|=warn;
+        RECT *r=sliceBox+i;SetRect(r,x,top-18,x+usableWidth(),bottom+18);
+        LPtoDP(dc,(POINT *)r,2);
+        if(i==sliceIndex||warn){
+            COLORREF color=warn?RED:TEAL;
+            int w=max(2,14/zoom);
+            box(x-22,top,w,systemHeight[i]+1,color);
+            box(x-22,top,14,w,color);box(x-22,bottom,14,w,color);
+        }
+        renderPacked(i,x,top);pageWarning|=!!overflow;
+    }
+}
+static void assemblyStatus(char *b){
+    char gap[24],off[24],w[24],h[24];mmString(w,paper.width);mmString(h,paper.height);
+    int i=sliceIndex;formatSP(off,placements[i].shift);
+    wsprintfA(b,"ASSEMBLY   %s x %s mm    Slice %d    Y offset %s sp",w,h,i+1,off);
+    if(i&&pageOf[i]==pageOf[i-1]){
+        formatSP(gap,4*(selectedY(i)-selectedY(i-1)-systemHeight[i-1]));
+        wsprintfA(b+lstrlenA(b),"    Gap above %s sp",gap);
+    }
+    if(pageWarning)lstrcatA(b,"   Check fit / overlap");
+    else lstrcatA(b,"    B page break");
+}
+static void assemblyMode(HWND win,int enter){
+    if(enter==assembly)return;
+    if(enter){
+        if(!storeSlice()){notice="Unable to prepare Assembly.";return;}
+        editorZoom=zoom;assemblyZoom=0;assembly=1;listDirty=1;
+        clearEdits();cancelSpan();selected=signStaff=-1;noteFocus=0;
+        preparePages();
+    }else{
+        assembly=0;zoom=editorZoom;dragSlice=-1;
+        unpackSlice(slices[sliceIndex].data);resetView();
+    }
+    panX=scrollY=0;cmdWidth=0;
+    if(win){SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);}
+}
+static void selectSlice(HWND win,int i){
+    if(assembly){
+        if(i>=0&&i<sliceCount){
+            if(pageOf[sliceIndex]!=pageOf[i])panX=scrollY=0;
+            sliceIndex=i;assemblyPage=pageOf[i];SendMessageA(sliceList,LB_SETCURSEL,i,0);
+        }
+        SetFocus(win);
+    }else{
+        int mode=setup;
+        if(mode&&stage!=COMMAND){lstrcpyA(feedback,"Finish the current prompt first.");return;}
+        if(i<0||i>=sliceCount){
+            if(mode)lstrcpyA(feedback,"No slice in that direction.");
+            else notice="Choose an existing slice number.";
+        }else{
+            if(mode){finishSetup(win,1);if(setup)return;}
+            if(!goSlice(i))notice="Unable to switch slices.";
+            if(mode)editSetup(win);else SetFocus(win);
+        }
+    }
+    InvalidateRect(win,NULL,FALSE);
+}
+static void navigateSlice(HWND win,int op){
+    if(stage!=COMMAND){lstrcpyA(feedback,"Finish the current prompt first.");return;}
+    if(op==514){
+        if(assembly)assemblyMode(win,0);
+        if(setup){finishSetup(win,1);if(setup)return;}
+        nextSystem(win);
+    }else if(op==860)sliceDialog(win);
+    else selectSlice(win,(appending?sliceCount:sliceIndex)+(op==515?-1:1));
+}
+static void shiftSlice(HWND win,int value){
+    placements[sliceIndex].shift=min(60000,max(-60000,value));
+    InvalidateRect(win,NULL,FALSE);
+}
+static void toggleBreak(HWND win){
+    if(sliceIndex){placements[sliceIndex].breakBefore^=1;listDirty=1;preparePages();InvalidateRect(win,NULL,FALSE);}
+}
+static void launchPanel(HWND win,DLGPROC proc){
+    struct {DLGTEMPLATE d;WORD menu,cls,title;} f={0};
+    f.d.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|DS_MODALFRAME|DS_CENTER;
+    f.d.cx=220;f.d.cy=178;
+    DialogBoxIndirectParamA(GetModuleHandleA(NULL),&f.d,win,proc,0);
+    SetFocus(setup?entry:win);InvalidateRect(win,NULL,FALSE);
+}
+static INT_PTR CALLBACK sliceProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_INITDIALOG){
+        SetWindowTextA(w,"Ursus - Slices");
+        SetWindowPos(w,NULL,0,0,340,344,SWP_NOMOVE|SWP_NOZORDER);
+        HWND l=field(w,41,"LISTBOX","",12,12,296,LBS_NOTIFY|WS_VSCROLL|WS_BORDER);
+        MoveWindow(l,12,12,296,242,TRUE);fillSlices(l);
+        field(w,IDOK,"BUTTON","Go to slice",112,260,94,BS_DEFPUSHBUTTON);
+        field(w,IDCANCEL,"BUTTON","Cancel",214,260,94,BS_PUSHBUTTON);
+        SetFocus(l);return FALSE;
+    }
+    if(msg==WM_CLOSE||(msg==WM_COMMAND&&LOWORD(wp)==IDCANCEL)){EndDialog(w,0);return TRUE;}
+    if(msg==WM_COMMAND&&(LOWORD(wp)==IDOK||HIWORD(wp)==LBN_DBLCLK)){
+        int i=SendDlgItemMessageA(w,41,LB_GETCURSEL,0,0);HWND parent=GetParent(w);
+        EndDialog(w,1);if(i>=0)selectSlice(parent,i);return TRUE;
+    }
+    return FALSE;
+}
+static void sliceDialog(HWND win){launchPanel(win,sliceProc);}
+static void setMM(HWND w,int id,int value){char buf[24];mmString(buf,value);SetDlgItemTextA(w,id,buf);}
+static int getMM(HWND w,int id){char buf[24];GetDlgItemTextA(w,id,buf,24);return mmValue(buf);}
+static void applyPaper(Paper p){
+    paper=p;listDirty=1;panX=scrollY=0;follow=1;
+    if(assembly)preparePages();
+}
+static INT_PTR CALLBACK pageProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_INITDIALOG){
+        SetWindowTextA(w,"Ursus - Project page setup");
+        SetWindowPos(w,NULL,0,0,382,335,SWP_NOMOVE|SWP_NOZORDER);
+        field(w,0,"STATIC","Paper",14,17,75,0);
+        HWND list=field(w,50,"COMBOBOX","",98,12,248,CBS_DROPDOWNLIST|WS_VSCROLL);
+        MoveWindow(list,98,12,248,220,TRUE);
+        int pick=NFORMATS;
+        for(int i=0;i<NFORMATS;i++){
+            SendMessageA(list,CB_ADDSTRING,0,(LPARAM)formats[i].label);
+            if(paper.width==formats[i].w&&paper.height==formats[i].h)pick=i;
+        }
+        SendMessageA(list,CB_ADDSTRING,0,(LPARAM)"Custom");
+        SendMessageA(list,CB_SETCURSEL,pick,0);
+        const char *labels[]={"Width","Height","Left","Right","Top","Bottom"};
+        int v[]={paper.width,paper.height,paper.left,paper.right,paper.top,paper.bottom};
+        for(int i=0;i<6;i++){
+            int x=14+174*(i%2),y=i<2?53:131+(i/2-1)*34;
+            field(w,0,"STATIC",labels[i],x,y+4,68,0);
+            field(w,51+i,"EDIT","",x+80,y,78,ES_AUTOHSCROLL);setMM(w,51+i,v[i]);
+        }
+        field(w,0,"STATIC","Margins and paper dimensions in mm",14,99,332,0);
+        field(w,57,"BUTTON","Rotate",14,204,80,BS_PUSHBUTTON);
+        field(w,0,"STATIC","Applies to all slices",107,209,240,0);
+        field(w,IDOK,"BUTTON","Apply",158,245,90,BS_DEFPUSHBUTTON);
+        field(w,IDCANCEL,"BUTTON","Cancel",256,245,90,BS_PUSHBUTTON);
+        return TRUE;
+    }
+    if(msg==WM_CLOSE||(msg==WM_COMMAND&&LOWORD(wp)==IDCANCEL)){EndDialog(w,0);return TRUE;}
+    if(msg!=WM_COMMAND)return FALSE;
+    if(LOWORD(wp)==50&&HIWORD(wp)==CBN_SELCHANGE){
+        int i=SendDlgItemMessageA(w,50,CB_GETCURSEL,0,0);
+        if(i>=0&&i<NFORMATS){setMM(w,51,formats[i].w);setMM(w,52,formats[i].h);}
+    }else if(LOWORD(wp)==57){
+        int a=getMM(w,51),b=getMM(w,52);
+        if(a>0&&b>0){setMM(w,51,b);setMM(w,52,a);SendDlgItemMessageA(w,50,CB_SETCURSEL,NFORMATS,0);}
+    }else if(LOWORD(wp)==IDOK){
+        Paper p={getMM(w,51),getMM(w,52),getMM(w,53),getMM(w,55),getMM(w,54),getMM(w,56)};
+        if(!validPaper(p)){MessageBoxA(w,"Use positive dimensions up to 1500 mm and leave at least 50 mm inside the margins.","Page setup",MB_OK);return TRUE;}
+        applyPaper(p);EndDialog(w,1);
+    }else return FALSE;
+    return TRUE;
+}
+static void pageDialog(HWND win){launchPanel(win,pageProc);}
+static int pageAction(HWND win,const char *v){
+    if(!lstrcmpA(v,"ASM"))switchWorkspace(win,VK_F11);
+    else if(!lstrcmpA(v,"NXT"))navigateSlice(win,514);
+    else if(!lstrcmpA(v,"PRE"))navigateSlice(win,515);
+    else if(!lstrcmpA(v,"NXS"))navigateSlice(win,516);
+    else if(!lstrcmpA(v,"SLC"))navigateSlice(win,860);
+    else if(v[0]=='S'&&v[1]=='L'&&v[2]=='C'&&v[3]==' ')selectSlice(win,decimal(v+4)-1);
+    else if(!lstrcmpA(v,"PAG"))pageDialog(win);
+    else if(lstrlenA(v)>3&&v[3]==' '&&((v[0]=='P'&&v[1]=='A'&&v[2]=='G')||(v[0]=='M'&&v[1]=='G'&&v[2]=='N'))){
+        char buf[256];lstrcpynA(buf,v+4,256);
+        char *words[5],*p=buf;int count=0;
+        while(*p&&count<5){
+            while(*p==' ')p++;if(!*p)break;
+            words[count++]=p;while(*p&&*p!=' ')p++;if(*p)*p++=0;
+        }
+        Paper next=paper;
+        if(*v=='M'&&count==4){
+            next.left=mmValue(words[0]);next.top=mmValue(words[1]);next.right=mmValue(words[2]);next.bottom=mmValue(words[3]);
+        }else if(*v=='P'&&count==2){
+            next.width=mmValue(words[0]);next.height=mmValue(words[1]);
+        }else{
+            next.width=0;
+            if(*v=='P'&&count==1)for(int i=0;i<NFORMATS;i++)if(!lstrcmpA(words[0],formats[i].code)){
+                next.width=formats[i].w;next.height=formats[i].h;
+            }
+        }
+        if(!validPaper(next)){
+            if(setup)lstrcpyA(feedback,"PAG A4 or PAG width height. MGN left top right bottom in mm.");
+            else MessageBeep(MB_ICONEXCLAMATION);
+            SendMessageA(entry,EM_SETSEL,0,-1);InvalidateRect(win,NULL,FALSE);return 1;
+        }
+        applyPaper(next);
+    }else if(assembly){
+        if(!lstrcmpA(v,"SET"))switchWorkspace(win,VK_F2);
+        else if(!lstrcmpA(v,"INP"))switchWorkspace(win,VK_F3);
+        else if(!lstrcmpA(v,"ENG"))switchWorkspace(win,VK_F4);
+        else if(!lstrcmpA(v,"PBK"))toggleBreak(win);
+        else if(!lstrcmpA(v,"RST"))shiftSlice(win,0);
+        else if(*v){MessageBeep(MB_ICONEXCLAMATION);SendMessageA(entry,EM_SETSEL,0,-1);return 1;}
+    }else return 0;
+    SetWindowTextA(entry,"");if(setup){feedback[0]=0;SetFocus(entry);}else SetFocus(win);
+    InvalidateRect(win,NULL,FALSE);return 1;
+}
+static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK){
+        POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};SetFocus(win);
+        for(int i=0;i<sliceCount;i++)if(PtInRect(sliceBox+i,pt)){
+            selectSlice(win,i);
+            if(msg==WM_LBUTTONDBLCLK)switchWorkspace(win,VK_F4);
+            else{dragSlice=i;dragOffset=placements[i].shift;dragY=pt.y;SetCapture(win);}
+            break;
+        }
+        return 1;
+    }
+    if(msg==WM_CAPTURECHANGED&&dragSlice>=0){
+        placements[dragSlice].shift=dragOffset;dragSlice=-1;InvalidateRect(win,NULL,FALSE);return 1;
+    }
+    if((msg==WM_MOUSEMOVE||msg==WM_LBUTTONUP)&&dragSlice>=0){
+        int d=MulDiv((short)HIWORD(lp)-dragY,40,zoom);
+        shiftSlice(win,dragOffset+snapUnit(d,grid));
+        if(msg==WM_LBUTTONUP){dragSlice=-1;ReleaseCapture();}
+        return 1;
+    }
+    if(msg==WM_MOUSEWHEEL&&(LOWORD(wp)&MK_CONTROL)){
+        assemblyZoom=max(-20,min(40,assemblyZoom+GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA));
+        InvalidateRect(win,NULL,FALSE);return 1;
+    }
+    if(msg==WM_RBUTTONUP)return 1;
+    if(msg!=WM_KEYDOWN)return 0;
+    if(dragSlice>=0){if(wp==VK_ESCAPE)ReleaseCapture();return 1;}
+    int ctrl=GetKeyState(VK_CONTROL)<0;
+    if(wp==VK_UP||wp==VK_DOWN){
+        int d=GetKeyState(VK_SHIFT)<0?40:grid?grid:4;
+        shiftSlice(win,placements[sliceIndex].shift+(wp==VK_DOWN?d:-d));
+    }else if(wp==VK_HOME)shiftSlice(win,0);
+    else if(wp=='B'&&!(lp&(1L<<30)))toggleBreak(win);
+    else if(wp==VK_RETURN||wp==VK_ESCAPE)switchWorkspace(win,VK_F4);
+    else if(wp==VK_LEFT||wp==VK_RIGHT)selectSlice(win,sliceIndex+(wp==VK_RIGHT?1:-1));
+    else if(wp==VK_PRIOR||wp==VK_NEXT){
+        if(ctrl)navigateSlice(win,wp==VK_PRIOR?515:516);
+        else for(int i=0;i<sliceCount;i++)if(pageOf[i]==assemblyPage+(wp==VK_NEXT?1:-1)){selectSlice(win,i);break;}
+    }else if(ctrl&&wp=='0'){assemblyZoom=0;panX=scrollY=0;InvalidateRect(win,NULL,FALSE);}
+    else if(wp==VK_OEM_2||wp==VK_DIVIDE)SetFocus(entry);
+    else if(wp==VK_F1)MessageBoxA(win,"Left / Right   Select slice\nUp / Down   Nudge   Shift for 1 sp\nHome   Reset\nB   Toggle page break before slice\nPgUp / PgDn   Change page\nCtrl+wheel   Zoom   Ctrl+0   Fit\nEnter   Engrave selected slice","Assembly",MB_OK);
+    else if((wp>=VK_F2&&wp<=VK_F4)||wp==VK_F11||wp==VK_F12||(ctrl&&(wp=='S'||wp=='O'||wp=='N')))return 0;
+    return 1;
+}
+

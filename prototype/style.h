@@ -3,10 +3,11 @@ static const int rastral[]={2300,1975,1850,1750,1625,1500,1375,1200,925};
 static struct {
     int reference,plate,normalGap,tightGap,stem,beam,brace,hook,small,zoom,french;
 } style={1750,900,4,3,35,5,11,2,75,10};
-static int staffSpace(int a){return cfg.ras[a]?cfg.ras[a]:style.reference;}
+static int staffSpace(int a){if(merged(a))a--;return cfg.ras[a]?cfg.ras[a]:style.reference;}
 static int scaled(int a,int v){return MulDiv(v,staffSpace(a),style.reference);}
 static int local(int a,int v){return MulDiv(v,style.reference,staffSpace(a));}
 static struct {int gap,snap,tip,belly,lift,tieInset,tieOffset,tieLift;} penStyle;
+static int gracePercent=65,cuePercent=75,graceGap=10;
 static int evenTuplets=1,grid=10,guides=1,referenceIndex=3;
 static int snapUnit(int v,int step){return step?MulDiv(v,1,step)*step:v;}
 enum {HS_CHECK=-1,HS_RAS=-2,HS_INT=0,HS_SP=1,HS_FINE=2};
@@ -32,11 +33,15 @@ static const StyleField fields[]={
  {3,L"SlurLift",L"Slur lift",HS_SP,1,60,15,&penStyle.lift},
  {4,L"TieInset",L"Horizontal inset",HS_SP,0,9,3,&penStyle.tieInset},
  {4,L"TieOffset",L"Vertical offset",HS_SP,0,25,4,&penStyle.tieOffset},
- {4,L"TieLift",L"Tie lift",HS_SP,1,30,7,&penStyle.tieLift}
+ {4,L"TieLift",L"Tie lift",HS_SP,1,30,7,&penStyle.tieLift},
+ {5,L"GracePercent",L"Grace note size",HS_INT,40,100,65,&gracePercent},
+ {5,L"CuePercent",L"Cue size",HS_INT,40,100,75,&cuePercent},
+ {5,L"GraceToNoteGap",L"Grace to note gap",HS_SP,0,50,10,&graceGap}
 };
 #define FIELD_COUNT ((int)(sizeof fields/sizeof fields[0]))
 typedef struct {int v[FIELD_COUNT];} StyleValues;
-static WCHAR activeStylePath[MAX_PATH];
+static int activeModified;
+static WCHAR activeStylePath[MAX_PATH],missingStyle[MAX_PATH];
 static void styleValues(StyleValues *v,int defaults){
     for(int i=0;i<FIELD_COUNT;i++)v->v[i]=defaults?fields[i].initial:*fields[i].live;
 }
@@ -48,7 +53,7 @@ static int badPair(const StyleValues *v){
 static void installStyle(const StyleValues *v,const WCHAR *path){
     for(int i=0;i<FIELD_COUNT;i++)*fields[i].live=v->v[i];
     style.reference=rastral[referenceIndex];
-    lstrcpynW(activeStylePath,path,MAX_PATH);
+    missingStyle[0]=0;lstrcpynW(activeStylePath,path,MAX_PATH);
 }
 static void fieldString(int i,int n,WCHAR *out){
     if(fields[i].kind==HS_FINE)wsprintfW(out,L"0.%02d",n);
@@ -128,3 +133,5 @@ static void settings(void){
     else if(GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES)
         MessageBoxW(NULL,L"Could not read HouseStyle.ini. Using built-in settings.",L"Ursus",MB_ICONWARNING);
 }
+
+

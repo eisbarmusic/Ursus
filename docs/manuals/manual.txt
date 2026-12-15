@@ -1,0 +1,136 @@
+#User’s Guide|用户手册
+!Ursus Music Engraving System|Ursus 乐谱排版系统
++Getting started|开始使用
+Extract the entire ZIP and open Ursus.exe. Keep Fonts beside the program. On modern Windows, Ursus loads EB-Vivace privately. No font installation is necessary.|请先完整解压压缩包，再运行 Ursus.exe。将 Fonts 文件夹保留在程序所在目录。在现代 Windows 系统上，Ursus 会自行载入 EB-Vivace，无需安装字体。
+Press Ctrl+O, open Assembly.urs and press F11. The five slices occupy two pages. Select a slice in the list and press Enter to examine it in Engrave.|按 Ctrl+O 打开 Assembly.urs，再按 F11。示例包含五个乐谱片段，共两页。在右侧列表中选中一个片段，按 Enter 即可进入精排工作区。
+@
+=Fig. 1   Assembly. The blue bracket identifies the selected slice.|图 1   拼版工作区。页面左侧的蓝色方括号标示当前片段。
++Inside this guide|本手册内容
+:2    First score|2    第一份乐谱|Set up and enter two bars of piano music.|设置并输入两小节钢琴谱。
+:3    Editing|3    编辑|Correct notes, combine voices and space the score.|修改音符、合并声部、计算间距。
+:4    Engraving & output|4    精排与输出|Shape marks, arrange slices and export a page.|调整记号、排列片段、导出页面。
+:5–6    Reference|5–6    命令速查|Print the last two pages for use at the keyboard.|最后两页可单独打印，供操作时查阅。
++Using the command strip|使用命令栏
+Press / from the score. Type a command in the upper row and press Enter. Read the status below it. Use Up or Down to recall previous commands. Esc cancels a prompt or returns focus to the score.|在谱面上按 /，在上行输入命令并按回车。下行显示当前状态。按上下方向键可调出历史命令。按 Esc 取消提示或将焦点移回谱面。
+*Save a copy with Ctrl+S. This alpha has no autosave. Earlier builds may be unable to open files saved by this version.|请按 Ctrl+S 另存副本。本测试版没有自动保存功能。旧版本可能无法打开本版保存的文件。
+#Your first piano score|第一份钢琴谱
+!A two-bar keyboard exercise|键盘练习：两小节钢琴谱
+A slice is one system of music. Setup defines the staves and bars, Input records the music, Engrave adjusts its appearance, and Assembly places slices on pages. One staff space (sp) is the distance between adjacent staff lines.|一个片段（slice）对应一行乐谱。先在 Setup 中设置谱表与小节，再到 Input 输入音符，在 Engrave 中精调版面，最后到 Assembly 拼版。一个谱间（sp）是相邻两条谱线的间距。
++1   Set up the system   /   F2|1   设置谱表系统   /   F2
+Start a new project with Ctrl+N. In the command strip, type each line below and press Enter. You can also type SYS alone and answer the prompts one at a time.|按 Ctrl+N 新建项目。在底部命令栏逐行输入下列命令，每行按 Enter 确认。也可以只输入 SYS，再按提示逐项填写。
+:SYS 2 10 0|Create two staves. Indent the left edge by 10 sp.|建立两行谱表，左侧缩进 10 sp，右侧不缩进。
+:SBL|Toggle the barline joining the staves at the left.|切换系统最左端的贯通小节线。
+:CLF TR BA|Treble clef on A, bass clef on B.|A 谱表使用高音谱号，B 谱表使用低音谱号。
+:TSG 4/4|Set the initial meter. Leave the key at its default.|设置起始拍号，保留默认调号。
+:BRK A B BRACE|Add a piano brace from A to B.|在 A 与 B 之间加上钢琴谱的大括号。
+:BLC A B|Connect the regular barlines as well.|让两行的普通小节线也贯通。
+:BAR 2|Give this slice two bars.|将当前片段设为两小节。
+:INP|Accept the setup and begin entry on A.|确认设置，从 A 谱表开始输入。
++2   Enter the music   /   F3|2   输入音符   /   F3
+Press these keys on the score, outside the command strip. Spaces separate keystrokes. A plus sign means hold the keys together. The first E selects E5. Press [ to lower it to E4.|以下按键在谱面上操作。空格仅分隔按键，加号表示同时按下。首次按 E 选中 E5，按左方括号键 [ 降低一个八度至 E4。
+:A1|E   [   6   D   6   C   6   D   6
+:A2|Tab   C   6   E   6   Tab   Shift+R   Shift+R   R   6
+:B1–B2|Shift+Down   C   7   G   7   C   7   R   7
+Tab holds the caret for chord entry. The second Tab advances it. Shift+R repeats the chord. R followed by 6 commits a quarter rest.|按 Tab 固定光标以输入和弦，再按 Tab 前进。Shift+R 重复前一个和弦。依次按 R 和 6 输入四分休止符。
++3   Check the result   /   F4|3   检查结果   /   F4
+Press F4. The second bar on A should contain three C–E chords and a quarter rest. On B, the last half note is followed by a half rest. Save with Ctrl+S.|按 F4。A 谱表第二小节应有三个 C、E 构成的和弦和一个四分休止符。B 谱表最后一个二分音符后应有一个二分休止符。按 Ctrl+S 保存。
+&
+*F10 loads the built-in Mary Had a Little Lamb example. Save your work before replacing the current project.|按 F10 可载入内置的《玛丽有只小羊羔》示例。替换当前项目前请先保存。
+#Entering and correcting music|输入与修改乐谱
+!Input   /   F3|音符输入   /   F3
++Pitch, rhythm and the caret|音高、时值与光标
+A–G selects the nearest occurrence of that letter. Up and Down move by one staff step. Use [ and ] for octaves. A number commits the pitch and advances the caret unless chord mode is active. Each higher number doubles the duration.|按 A 至 G 选择离当前音最近的同名音。上下方向键每次移动一线或一间，方括号键 [ 和 ] 分别降低和升高八度。数字键确认音高并使光标前进，和弦模式除外。数字每增加一级，时值加倍。
+%
+Press = for sharp, - for flat or 0 for natural before the duration. Repeat = or - quickly for a double accidental. Type dots immediately after entry. For example, = C 6 . . makes a double-dotted C-sharp quarter note.|输入时值前，按 = 加升号，按 - 加降号，按 0 加还原号。快速连按两次 = 或 - 可输入重升或重降。附点紧跟时值输入。例如，依次按 = C 6 . . 可输入带两个附点的升 C 四分音符。
++Repair a passage|修改乐段
+Left and Right move between onsets and gaps. Delete clears the current event. Backspace normally removes the preceding event. At a signature change, it first removes a small clef, removes the key change or hides the meter while keeping its timing.|左右方向键在起音位置和空缺之间移动。Delete 删除当前位置的音符或和弦。Backspace 通常删除前一个事件；在记号变更处，它会先删除小谱号、删除调号变更，或隐藏拍号并保留节拍结构。
+A red gap retains its duration. Two eighth notes can fill a missing quarter. Longer values cannot overwrite the next event. Shift+Delete removes the pointed chord member if another remains. Ctrl+Z undoes an edit and Ctrl+Shift+Z restores it.|红色空缺保留原有时值。两个八分音符可以补足一个四分音符的位置，过长的音值不能覆盖后面的音符。和弦至少还剩一个音时，可用 Shift+Delete 删除指针所指的单音。Ctrl+Z 撤销，Ctrl+Shift+Z 重做。
++Beams, tuplets and small notes|符杠、连音与小音符
+Select short notes with Shift+Left or Shift+Right and use Shift+B. For a triplet, type / then TUP 3:2 and Enter. Type C 5 D 5 E 5 on the keyboard. Finish all three equal durations before moving away.|用 Shift 加左右方向键选中一组短音符，按 Shift+B 连杠。输入三连音时，先按 /，输入 TUP 3:2 并回车，再依次按 C 5 D 5 E 5。三个音的时值须相同，完成后再移开光标。
+GRA and GRS enter grace notes before the current onset. Esc ends entry. Grace notes take horizontal space without consuming time. Cue notes are smaller but retain their rhythmic value.|GRA 与 GRS 在当前位置之前插入倚音。按 Esc 结束输入。倚音占用横向空间而不占节拍。提示音符缩小显示，但仍占用完整时值。
++Two voices on one staff|同一谱表上的两个声部
+In Setup, VOI A B pairs adjacent rows. Enter both parts separately, switching with Shift+Up or Shift+Down. F4 merges them with opposite stem directions. F3 separates them for editing. HR followed by a duration enters a hidden rest.|在 Setup 中用 VOI A B 配对相邻谱表。分别输入两个声部，用 Shift 加上下方向键切换。按 F4 合并，两个声部的符干方向相反。按 F3 重新分行编辑。输入 HR 命令后按时值键，可输入隐藏的休止符。
++Correct the middle chord on page 2|修改第 2 页练习中的第二个和弦
+From the end of staff A, press Left three times and Delete. Enter Tab E 6 G 6 Tab in the gap. The middle chord should now read E–G. Press F4 to check the alignment.|光标位于 A 谱表末端时，按三次左方向键，再按 Delete。在空缺处依次按 Tab E 6 G 6 Tab。第二个和弦应变为 E、G。按 F4 检查对齐效果。
+*Space aligns simultaneous onsets and justifies the system. F4 also fills gaps temporarily. A wholly empty bar receives a centered whole-bar rest. F3 returns to the editable draft.|空格键将同时发声的音符对齐并调整整行宽度。F4 还会用临时休止符填补空缺，整小节空白时使用居中的全小节休止符。按 F3 返回输入稿。
+#From engraving to print|从精排到输出
+!Engrave   /   F4      ·      Assembly   /   F11|精排   /   F4      ·      拼版   /   F11
++Select a mark or a passage|选择记号或乐段
+Click a note, press /, type ACC and press Enter to add an accent. For a slur, select the first note, enter SLR and double-click the other endpoint. You can also select a range in either direction on one staff, then enter the command.|单击音符，按 /，输入 ACC 并回车，即可添加重音记号。添加连奏线时，选中起始音，输入 SLR，再双击另一端的音符。也可先在同一行谱表上从左至右或从右至左选区，再输入命令。
+TIE makes a separate tie for each shared pitch in two chords. Click a curve or press F7 to select it. Tab cycles its handles. The center moves both shoulders, the outer double square moves the whole curve, and Shift mirrors a shoulder adjustment.|TIE 为两个和弦中的每个共同音分别绘制延音线。单击曲线或按 F7 选中，按 Tab 切换控制点。中央控制点同时移动两侧肩点，外侧双框移动整条曲线。按住 Shift 调整一侧肩点可作对称修改。
++Make fine adjustments|精细调整
+Use the Grid menu to choose a step from 1 to 0.125 sp or turn snapping off. Drag and release to commit, or nudge with the arrows. Esc cancels a drag. Alt+Enter opens Properties. Numeric Y offsets increase downward.|在 Grid 菜单中选择 1 至 0.125 sp 的步长，或关闭吸附。拖动后松开鼠标即可确认，也可用方向键微调。拖动中按 Esc 取消。Alt+Enter 打开属性窗口。纵向偏移量向下为正。
+Use F6 for beam editing. Tab switches handles. To adjust an accidental, select its onset, press F9 and move it sideways. Use RSP to recalculate spacing after changing an offset. Check slurs, text and dynamics for collisions.|按 F6 切换到符杠编辑，Tab 切换控制点。调整变音记号时，先选中音符，按 F9，再左右移动。修改偏移量后，用 RSP 重新计算间距。请检查连奏线、文字和力度记号是否碰撞。
++Text and house style|文字与排版样式
+Select a note and enter TXT. Highlight a word in the editor to change its font or size. Double-click a label to edit it. For score-wide settings enter HST. Save the style as an INI file, apply it and save the project. Keep the INI beside the score when sharing it.|选中音符后输入 TXT。在编辑器中选中文字即可更改字体或字号。双击文字标签可再次编辑。输入 HST 设置全谱排版样式。将样式另存为 INI 文件，应用后再保存项目。分享项目时，请将 INI 文件与乐谱放在同一目录。
++Assemble a page|拼版
+Use PAG to choose paper and margins. NXT starts the next slice with the previous layout. Confirm with INP. Save before switching slices because switching clears the undo history.|用 PAG 选择纸张和页边距。NXT 按上一片段的布局新建片段，输入 INP 确认。切换片段时会清空撤销记录，请事先保存。
+Press F11 and choose a slice in the list. Ursus equalizes the clear gaps between the outer staff lines. Drag a slice vertically or nudge it with Up and Down. B starts a page at the selected slice. Home clears its vertical adjustment.|按 F11，从列表中选取片段。程序按相邻系统最外侧谱线之间的净距均匀分配空间。上下拖动片段或用上下方向键微调。按 B 从所选片段另起一页。Home 清除该片段的纵向调整。
++Print or export|打印或导出
+In File, choose Export current page in Assembly, or Export selected slice for one system. Include .pdf, .svg or .eps in the filename. Export pages individually. For printing, match the driver’s paper and orientation to the project.|在 Assembly 的 File 菜单中选择 Export current page 导出当前页，或用 Export selected slice 导出单个系统。文件名应含 .pdf、.svg 或 .eps 扩展名。请逐页导出。打印时，驱动程序中的纸张和方向应与项目一致。
+*When reporting a problem, include alpha 0.1.22c, your Windows version, the slice and bar, the steps, the expected result and what appeared. Attach a small .urs example if possible.|报告问题时，请注明 alpha 0.1.22c、Windows 版本、片段与小节位置、操作步骤、预期结果和实际现象。如方便，请附上精简的 .urs 示例。
+#Command reference   I|命令速查（一）
+!Project, setup and input|项目、设置与输入
+Press / and submit one command at a time with Enter. Each row gives a working example or a choice of keys. A2 means staff A, bar 2 of this slice. *2 addresses bar 2 on all staves.|在谱面上按 /，输入命令后回车。下表列出命令示例或可选按键。A2 指 A 谱表第 2 小节，*2 指全部谱表的第 2 小节。
++Project and navigation|项目与导航
+:F2 SET    F3 INP|Setup and Input.|设置与输入。
+:F4 ENG    F11 ASM|Engrave and Assembly.|精排与拼版。
+:Ctrl+N   Ctrl+O   Ctrl+S|New, open, save as. Complete Setup before saving.|新建、打开、另存。保存前先结束设置。
+:F1   F8   F10   F12|Help, palette, sample score, command history.|帮助、工具栏、示例乐谱、命令历史。
+:HIS    HST|Command history or House Style dialog.|命令历史或排版样式窗口。
+:NXT    SLC    SLC 2|Append a slice, list slices or go to slice 2.|追加片段、列出片段或跳至第 2 个片段。
+:PRE    NXS|Previous or next slice. Also Ctrl+PgUp or Ctrl+PgDn.|上一个或下一个片段。也可按 Ctrl+PgUp 或 Ctrl+PgDn。
++Setup   /   F2|设置   /   F2
+:SYS 2 10 0    BAR 2|Staves and left/right margins in sp. BAR sets bar count.|谱表数、左右缩进（sp）。BAR 设置小节数。
+:PAG A4    PAG 210 297|Paper preset or width and height in mm. PAG opens the dialog.|纸张预设或宽、高（毫米）。单独输入 PAG 打开窗口。
+:MGN 18 20 18 20|Page margins in mm, left, top, right, bottom.|按左、上、右、下顺序设置页边距（毫米）。
+:PLT 82.5    TOP 8|Plate width and first staff inset in sp. TOP AUTO resets.|版心宽度及首行顶距（sp）。TOP AUTO 恢复默认顶距。
+:GAP 12    GAP A 8|All staff gaps or only the gap below A. GAP A AUTO resets.|所有行距或仅 A 下方的间距。GAP A AUTO 取消单独设置。
+:EDGE ALL 2 0    EDGE B 3 4|Left/right system insets or extra insets on B.|系统左右缩进或 B 谱表的额外缩进。
+:RAS ALL 3    RAS B 1.375mm|Rastral number or physical size of one staff space.|谱表规格编号或一个谱间的实际大小。
+:CLF TR BA    VOI A B|Assign initial clefs or pair rows. VOI A OFF unpairs.|设置起始谱号或配对声部。VOI A OFF 解除配对。
+:KSG -2    TSG COMMON|Initial key (flats negative, sharps positive) and meter.|起始调号（降号为负，升号为正）及拍号。
+:KSC A2 -2    TSC *2 3/4|Change key or meter. Use NONE as the value to remove.|变更调号或拍号。将数值换为 NONE 可删除变更。
+:VIS *1 TIME HIDE|TIME or KEY with SHOW, HIDE or KEEP (reserve space).|拍号或调号可显示、隐藏，或用 KEEP 隐藏并占位。
+:SBL    BLC A B|Toggle initial barline or connect ordinary barlines A to B.|切换起始贯通线或连接 A 至 B 的普通小节线。
+:BLN LAST FINAL|Set the last barline. Also SINGLE, DOUBLE, START, END, BOTH.|末小节线。也可选单线、双线、反复开始、结束或双向反复。
+:BRK A B BRACE|Add a brace or use BRACKET. BRK POP removes the last group.|添加大括号，或用 BRACKET 添加方括号。BRK POP 撤回一组。
++Input commands   /   F3|输入命令   /   F3
+:CLF BA    CLF TR    CLF NONE|Bass, treble or remove. At a barline the clef sits 1 sp before it.|低音、高音或取消变更。小节起始处的谱号置于小节线前 1 sp。
+:HR    MBR|Arm a hidden rest or enter a whole-bar rest in an empty bar.|准备输入隐藏休止符，或在空小节开头输入全小节休止符。
+:GRA    GRS    GRA DEL|Grace, slashed grace or remove last grace. GRA OFF ends entry.|倚音、带斜线倚音、删除末个倚音。GRA OFF 结束倚音输入。
+:CUE ON    CUE OFF    CUE|Cue entry on or off. CUE toggles the selection.|开关提示音符输入。CUE 切换所选对象的大小。
+:TUP 3:2    RPT 2|Start a triplet or copy a range twice into empty time.|开始三连音，或将选区向后复制两次，须有足够空位。
+#Command reference   II|命令速查（二）
+!Selection, engraving and assembly|选区、精排与拼版
++On the score   /   Input and Engrave|谱面操作   /   输入与精排
+:Shift+Left    Shift+Right|Extend a range. Drag across notes or Shift-click an endpoint.|扩展选区。也可拖选或按住 Shift 单击另一端。
+:BEM    UNB    GRP 3|Beam, remove beams or beam complete groups of three.|连杠、拆杠或按每组三个音连杠。
+:SU    SD    SO|Force stems up, down or restore automatic direction.|符干朝上、朝下或恢复自动方向。
+:FLP    FST    FLM|Flip all, stems and beams only, or marks only. X also flips.|全部翻转、只翻符干和符杠、只翻记号。X 也可翻转。
+:DEV    DEL|Remove selected events in Input or enclosed marks in Engrave.|在输入中删除所选音符，或在精排中删除选区内的记号。
+:SPC    RSP|Line up and justify. In Engrave, respace with current offsets.|对齐并均排。在精排中按现有偏移重新计算间距。
++Marks   /   Select a note or a range first|记号   /   先选单音或乐段
+:ACC    TEN    STA    STI|Accent, tenuto, staccato, staccatissimo.|重音、保持音、断音、极短断音。
+:MAR    FER|Marcato or fermata.|强重音或延长记号。
+:TR    TURN    MOR    INV|Trill, turn, mordent or inverted mordent.|颤音、回音、波音或逆波音。
+:SLR    FSL    TIE|Regular slur, flat slur or ties on common pitches.|普通连奏线、平顶连奏线或共同音之间的延音线。
+:CRE    DIM    DYN mf|Crescendo, diminuendo or dynamic. Also try DYN pp.|渐强、渐弱或力度记号。也可试用 DYN pp。
+:ARP    GLI    POR|Arpeggio on a chord, glissando or portamento between notes.|和弦琶音记号、滑奏线或滑音线。
+:LIN 8va    GLI -|Labeled line or glissando without text. Edit hooks in Properties.|带文字的线或无文字的滑奏线。在属性中调整端钩。
+:TXT    TXT Allegro    ALN|Open text editor, add plain text or align labels to the first.|打开文字编辑器、添加纯文本或以首个标签为准对齐文字。
++Engrave   /   F4|精排   /   F4
+:PRP    Alt+Enter|Properties. Select text inside the editor to change its font.|属性。在文字编辑器中选中部分文字即可更改其字体。
+:F5    DONE    Esc|Edit the layout, accept it or cancel changes.|编辑布局、确认或取消修改。
+:F6    F7    Ctrl+F7|Beam focus, next mark or next mark covering this onset.|符杠选择、下一个记号或当前位置的下一个记号。
+:F9    Tab    Shift+Tab|Select accidental. Cycle signs or handles forward or back.|选中变音记号。正向或反向切换变音记号或控制点。
+:Ctrl+Left    Ctrl+Right|Move selected onset horizontally. Home resets its offset.|横移所选起音位置。Home 重置偏移。
+:H    HID    EXT|Toggle a rest or mark’s visibility. EXT toggles staff guides.|切换休止符或记号的可见性。EXT 开关谱表辅助线。
+:Ctrl+wheel    Middle drag|Zoom or pan. Shift+wheel scrolls horizontally.|缩放或平移。Shift 加滚轮横向滚动。
++Assembly   /   F11|拼版   /   F11
+:Left    Right    Enter|Select adjacent slice or open the current slice in Engrave.|选相邻片段或进入当前片段的精排工作区。
+:Up    Down    Home|Nudge vertically. Hold Shift for 1 sp. Home resets the offset.|上下微调。按住 Shift 每次移动 1 sp。Home 重置偏移。
+:B    PBK    RST|Toggle a page break before the slice. RST clears its offset.|切换片段前的分页标记。RST 清除片段偏移。
+:PgUp    PgDn    Ctrl+0|Previous page, next page or fit the page in the window.|上一页、下一页或整页适应窗口。
+:Ctrl+P    File|Print the current page. File also offers slice printing and export.|打印当前页。File 菜单还可打印和导出单个片段。
+~ALPHA TEST EDITION  ·  DECEMBER 2026   内部测试版   2026 年 12 月   URSUS  MUSIC ENGRAVING SYSTEM    User’s Guide   用户手册   Eisbär Music   alpha 0.1.22c    ©   1/128 1/64 1/32 1/16 1/8 1/4 1/2 1  全音符    128th 64th 32nd 16th Eighth Quarter Half Whole   一百二十八分 六十四分 三十二分 十六分 八分 四分 二分 全音符   时值键   Duration    Key   按键   第页

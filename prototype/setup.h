@@ -4,11 +4,45 @@ static int savedScroll,topIndex,target;
 static HWND entry;
 static int whichBar,whichStaff;
 static SystemSpec saved,pending;
-static char lastCommand[256];
 static char prompt[100],feedback[140];
 static int stage,indexStaff;
-static const char *commands[]={"SYS","SBL","CLF","KSG","TSG","BRK","BAR","INP","GAP","EDGE","DONE","BLC","PLT","RAS","KSC","TSC"};
-enum { COMMAND,COUNT,LEFT_SP,RIGHT_SP,CLEF,KEYSIG,METER,TOP,BOTTOM,TYPE,BARS,GAP,GAP_VALUE,EDGE,EDGE_LEFT,EDGE_RIGHT,JOIN_TOP,JOIN_BOTTOM,PLATE,RSTAFF,RSIZE,KLOC,TLOC };
+static const char *commands[]={"SYS","SBL","CLF","KSG","TSG","BRK","BAR","INP","GAP","EDGE","DONE","BLC","PLT","RAS","KSC","TSC","BLN","VIS","VOI","PAG","TOP"};
+enum { COMMAND,COUNT,LEFT_SP,RIGHT_SP,CLEF,KEYSIG,METER,TOP,BOTTOM,TYPE,BARS,GAP,GAP_VALUE,EDGE,EDGE_LEFT,EDGE_RIGHT,JOIN_TOP,JOIN_BOTTOM,PLATE,RSTAFF,RSIZE,KLOC,TLOC,RULE_AT,RULE_KIND,VIS_AT,VIS_ITEM,VIS_MODE,VOICE_A,VOICE_B,PAGE_W,PAGE_H,PAGE_TOP };
+static HWND cmdLog;
+static int recall=-1,logOpen;
+static char savedLine[256],sequence[256];
+static void rememberLine(const char *str){
+    recall=-1;
+    if(!*str||!cmdLog)return;
+    int n=SendMessageA(cmdLog,LB_GETCOUNT,0,0);
+    if(n>0){
+        char last[256];SendMessageA(cmdLog,LB_GETTEXT,n-1,(LPARAM)last);
+        if(!lstrcmpA(str,last))return;
+    }
+    if(n>=100)SendMessageA(cmdLog,LB_DELETESTRING,0,0);
+    int i=SendMessageA(cmdLog,LB_ADDSTRING,0,(LPARAM)str);
+    int longest=0;
+    for(int j=0;j<=i;j++)longest=max(longest,(int)SendMessageA(cmdLog,LB_GETTEXTLEN,j,0));
+    HDC h=GetDC(cmdLog);HGDIOBJ old=SelectObject(h,(HFONT)SendMessageA(cmdLog,WM_GETFONT,0,0));
+    TEXTMETRICA tm;GetTextMetricsA(h,&tm);SelectObject(h,old);ReleaseDC(cmdLog,h);
+    SendMessageA(cmdLog,LB_SETHORIZONTALEXTENT,tm.tmAveCharWidth*(longest+1),0);
+    SendMessageA(cmdLog,LB_SETCURSEL,i,0);
+}
+static void recallAt(int i){
+    int n=SendMessageA(cmdLog,LB_GETCOUNT,0,0);
+    if(!n||i<0||i>n)return;
+    if(recall<0)GetWindowTextA(entry,savedLine,256);
+    char buf[256];recall=i==n?-1:i;
+    if(i<n)SendMessageA(cmdLog,LB_GETTEXT,i,(LPARAM)buf);
+    SetWindowTextA(entry,i<n?buf:savedLine);
+    SendMessageA(cmdLog,LB_SETCURSEL,i==n?-1:i,0);SendMessageA(entry,EM_SETSEL,0,-1);
+}
+static void historyStep(int up){
+    int n=SendMessageA(cmdLog,LB_GETCOUNT,0,0);
+    if(stage!=COMMAND||!n)return;
+    if(up)recallAt(recall<0?n-1:max(0,recall-1));
+    else if(recall>=0)recallAt(recall+1);
+}
 static void ask(int step,const char *hint){
     stage=step;
     lstrcpyA(prompt,hint);
@@ -17,17 +51,35 @@ static void ask(int step,const char *hint){
 static void ready(void){ask(COMMAND,setup==ENGRAVE_LAYOUT?"Engrave layout":setup==EDIT_SYSTEM?"Edit system":"New system");}
 static void openSetup(HWND win,int mode){
     if(!setup){
-        cancelSpan();saved=cfg;savedScroll=scrollY;setup=mode;
-        if(mode==NEW_SYSTEM){cfg=initial;scrollY=0;}
+        cancelSpan();savedPaper=paper;saved=cfg;savedScroll=scrollY;setup=mode;
+        if(mode==NEW_SYSTEM){paper=defaultPaper;appending=0;cfg=initial;scrollY=0;}
     }
-    ready();
+    ready();sequence[0]=0;recall=-1;
     SetWindowTextA(entry,"");ShowWindow(entry,SW_SHOW);SetFocus(entry);
     InvalidateRect(win,NULL,FALSE);
 }
 static void beginSetup(HWND win){openSetup(win,NEW_SYSTEM);}
 static void editSetup(HWND win){openSetup(win,s.preview?ENGRAVE_LAYOUT:EDIT_SYSTEM);}
+static void nextSystem(HWND win){
+    if(setup)return;
+    SystemSpec source=cfg;
+    beginSetup(win);paper=savedPaper;appending=1;cfg=source;cfg.left=0;
+    for(int a=0;a<cfg.count;a++){
+        cfg.bass[a]=pitchCenter(a,barStart(&source,a,source.bars)-1)==22;
+        ZeroMemory(cfg.rule[a],sizeof cfg.rule[a]);
+        ZeroMemory(cfg.change[a],sizeof cfg.change[a]);
+        cfg.change[a][0].hidden=1;
+    }
+    for(int b=1;b<source.bars;b++){
+        Signature q=source.change[0][b];
+        if(q.key)cfg.keySig=q.key-8;
+        if(q.num){cfg.num=q.num;cfg.den=q.den;cfg.common=q.common;}
+    }
+    if(barStart(&cfg,0,cfg.bars)>LIMIT)cfg.bars=1;
+    InvalidateRect(win,NULL,FALSE);
+}
 static int hasMusic(void){
-    for(int a=0;a<cfg.count;a++)if(tail(a))return 1;
+    for(int a=0;a<cfg.count;a++)if(tail(a)||s.notes[a][0].countGrace)return 1;
     return 0;
 }
 static int sameChanges(void){
@@ -40,12 +92,13 @@ static void finishSetup(HWND win,int apply){
     if(mode==NEW_SYSTEM&&apply){
         SystemSpec next=cfg;
         cfg=saved;setup=0;
-        int cancel=hasMusic()&&MessageBoxA(win,"Replace the current music with the new system?",
+        int cancel=appending?!appendSlice():(hasMusic()||sliceCount>1)&&MessageBoxA(win,"Replace the entire project with a new draft?",
             "Ursus",MB_YESNO|MB_DEFBUTTON2)!=IDYES;
         cfg=next;setup=mode;
-        if(cancel){SetFocus(entry);return;}
+        if(cancel){if(appending)lstrcpyA(feedback,"Cannot append slice. Check memory or slice limit.");SetFocus(entry);return;}
+        if(!appending)clearSlices();
         reset();
-    }else if(!apply){cfg=saved;scrollY=savedScroll;}
+    }else if(!apply){paper=savedPaper;cfg=saved;scrollY=savedScroll;}
     else{
         for(int a=0;a<cfg.count;a++)for(int b=1;b<=cfg.bars;b++)if(barStart(&saved,a,b)!=barStart(&cfg,a,b))past=future=0;
         if(saved.keySig!=cfg.keySig||saved.common!=cfg.common||!sameChanges())past=future=0;
@@ -57,7 +110,7 @@ static void finishSetup(HWND win,int apply){
         if(mode==ENGRAVE_LAYOUT)s.aligned=1;
         notice="Layout applied   /   F5 to edit again";
     }
-    setup=0;follow=1;
+    setup=appending=0;follow=1;listDirty=1;
     SetWindowTextA(entry,"");ready();SetFocus(win);
     InvalidateRect(win,NULL,FALSE);
 }
@@ -117,6 +170,14 @@ static const char *answer(HWND win,char *v){
             return NULL;
         }
         pending=cfg;whichBar=0;
+        if(!lstrcmpA(v,"VOI")){
+            if(setup==ENGRAVE_LAYOUT)return "Return to Setup for voice pairing.";
+            ask(VOICE_A,"Upper staff / NONE");return NULL;
+        }
+        if(!lstrcmpA(v,"TOP")){ask(PAGE_TOP,"Top staff inset sp / AUTO");return NULL;}
+        if(!lstrcmpA(v,"PAG")){ask(PAGE_W,"Page width sp / OFF");return NULL;}
+        if(!lstrcmpA(v,"BLN")){ask(RULE_AT,"After bar (*2, A2, LAST, 0)");return NULL;}
+        if(!lstrcmpA(v,"VIS")){ask(VIS_AT,"Bar (*1 or A1)");return NULL;}
         if(!lstrcmpA(v,"RAS")){ask(RSTAFF,"Staff / ALL");return NULL;}
         if(!lstrcmpA(v,"KSC")||!lstrcmpA(v,"TSC")){
             if(setup==ENGRAVE_LAYOUT)return "Use SET for signature changes.";
@@ -139,6 +200,56 @@ static const char *answer(HWND win,char *v){
             ask(TOP,"Top / POP / NONE");return NULL;
         }else if(!lstrcmpA(v,"IN")||!*v){finishSetup(win,1);return NULL;}
         else return "Choose SYS, SBL, CLF, KSG, TSG, BRK, BAR, GAP, BLC or INP.";
+    }else if(stage==VOICE_A){
+        if(!lstrcmpA(v,"NONE"))ZeroMemory(pending.pair,sizeof pending.pair);
+        else{
+            if(staff<0||staff+1>=cfg.count)return "Choose the upper staff of two adjacent rows.";
+            topIndex=staff;ask(VOICE_B,"Lower staff / OFF");return NULL;
+        }
+    }else if(stage==VOICE_B){
+        if(!lstrcmpA(v,"OFF"))pending.pair[topIndex]=0;
+        else if(staff==topIndex+1)pending.pair[topIndex]=1;
+        else return "Use the next staff below, or OFF.";
+    }else if(stage==PAGE_TOP){
+
+        n=readSp(v);
+        if(!lstrcmpA(v,"AUTO"))pending.pageTop=0;
+        else if(n<0||n>usableHeight())return "Enter an inset within the page.";
+        else pending.pageTop=n+1;
+    }else if(stage==PAGE_W||stage==PAGE_H){
+        if(stage==PAGE_W&&!lstrcmpA(v,"OFF"))pending.pageHeight=0;
+        else{
+            n=readSp(v);if(n<300||n>5000)return "Use 30 to 500 sp.";
+            if(stage==PAGE_W){pending.plate=n;ask(PAGE_H,"Page height sp");return NULL;}
+            pending.pageHeight=n;if(pending.pageTop>n+1)pending.pageTop=0;
+        }
+    }else if(stage==RULE_AT||stage==VIS_AT){
+        whichStaff=-1;
+        if(!lstrcmpA(v,"LAST"))n=cfg.bars;
+        else if(*v=='*'||(*v>='A'&&*v<='Z')){
+            if(*v!='*')whichStaff=*v-'A';
+            n=decimal(v+1);
+        }
+        if(whichStaff>=cfg.count||n<(stage==RULE_AT?0:1)||n>cfg.bars)return "Choose an existing staff and bar.";
+        whichBar=n;
+        if(stage==RULE_AT)ask(RULE_KIND,"SINGLE DOUBLE FINAL START END BOTH");
+        else ask(VIS_ITEM,"KEY or TIME");
+        return NULL;
+    }else if(stage==RULE_KIND){
+        int kind=0;while(kind<BL_TYPES&&lstrcmpA(v,ruleNames[kind]))kind++;
+        if(kind==BL_TYPES||(!whichBar&&kind&&kind!=BL_START))return "Use a listed type. At 0 use START or SINGLE to clear.";
+        for(int i=0;i<cfg.count;i++)if(whichStaff<0||i==whichStaff)pending.rule[i][whichBar]=kind;
+    }else if(stage==VIS_ITEM){
+        if(lstrcmpA(v,"KEY")&&lstrcmpA(v,"TIME"))return "Specify KEY or TIME.";
+        target=*v=='K'?2:1;ask(VIS_MODE,"SHOW HIDE KEEP");return NULL;
+    }else if(stage==VIS_MODE){
+        if(lstrcmpA(v,"SHOW")&&lstrcmpA(v,"HIDE")&&lstrcmpA(v,"KEEP"))return "SHOW displays, HIDE collapses, KEEP hides and reserves space.";
+        for(int i=0;i<cfg.count;i++)if(whichStaff<0||i==whichStaff){
+            Signature *q=&pending.change[i][whichBar-1];
+            q->hidden&=~(target*5);
+            if(*v!='S')q->hidden|=target;
+            if(*v=='K')q->hidden|=target*4;
+        }
     }else if(stage==RSTAFF){
         if(!lstrcmpA(v,"ALL"))whichStaff=-1;
         else if(staff>=0&&staff<cfg.count)whichStaff=staff;
@@ -177,7 +288,7 @@ static const char *answer(HWND win,char *v){
     }else if(stage==COUNT){
         if(n<1||n>STAVES)return "Use 1 to 26 staves.";
         pending.count=n;
-        for(int i=n-1;i<STAVES;i++)pending.join[i]=0;
+        for(int i=n-1;i<STAVES;i++)pending.join[i]=pending.pair[i]=0;
         int keep=0;
         for(int j=0;j<cfg.group;j++)if(cfg.layers[j].bottom<n)pending.layers[keep++]=cfg.layers[j];
         pending.group=keep;
@@ -194,11 +305,11 @@ static const char *answer(HWND win,char *v){
         int sign=*v=='-'?-1:1;
         n=decimal(v+(*v=='+'||*v=='-'));
         if(n<0||n>7)return "Use negative numbers for flats, positive for sharps, 0 for none.";
-        if(!whichBar){pending.keySig=n*sign;for(int i=0;i<cfg.count;i++)pending.change[i][0].hidden&=~2;}
+        if(!whichBar){pending.keySig=n*sign;for(int i=0;i<cfg.count;i++)pending.change[i][0].hidden&=~10;}
         else for(int a=0;a<cfg.count;a++)if(whichStaff<0||whichStaff==a)
             pending.change[a][whichBar].key=8+n*sign;
     }else if(stage==METER){
-        if(!whichBar)for(int i=0;i<cfg.count;i++)pending.change[i][0].hidden&=~1;
+        if(!whichBar)for(int i=0;i<cfg.count;i++)pending.change[i][0].hidden&=~5;
         pending.common=!lstrcmpA(v,"COMMON");
         if(pending.common)pending.num=pending.den=4;
         else{
@@ -213,7 +324,7 @@ static const char *answer(HWND win,char *v){
         if(whichBar){
             for(int a=0;a<cfg.count;a++)if(whichStaff<0||whichStaff==a){
                 Signature *q=&pending.change[a][whichBar];
-                q->hidden=0;q->num=pending.num;q->den=pending.den;q->common=pending.common;
+                q->hidden&=~5;q->num=pending.num;q->den=pending.den;q->common=pending.common;
             }
             pending.num=cfg.num;pending.den=cfg.den;pending.common=cfg.common;
         }
@@ -256,28 +367,49 @@ static const char *answer(HWND win,char *v){
     }else if(stage==BARS){
         if(n<1||n>6)return "Enter 1 to 6 bars.";
         pending.bars=n;
+        for(int i=0;i<cfg.count;i++)for(int b=n+1;b<=6;b++)pending.rule[i][b]=0;
     }
     for(int a=0;a<pending.count;a++)if(barStart(&pending,a,pending.bars)>LIMIT)
         return "System exceeds eight whole notes. Reduce bars or meter.";
     if(setup==EDIT_SYSTEM){
         for(int a=0;a<saved.count;a++)for(int i=0;i<barStart(&saved,a,saved.bars);i++){
             int d=s.notes[a][i].dur;
+            if(!d&&s.notes[a][i].countGrace)d=1;
+            if(s.notes[a][i].barRest&&a<pending.count&&
+                (i!=barStart(&pending,a,barAt(&pending,a,i))||i+d!=barStart(&pending,a,barAt(&pending,a,i)+1)))
+                return "Remove centered rests before changing their bar boundaries.";
             if(d&&(a>=pending.count||i+d>barStart(&pending,a,barAt(&pending,a,i)+1)))
                 return "That change would remove music or split an event.";
         }
     }
+    if(!validPairs(&pending))return "Pairs must be disjoint and share key and meter changes. Use * for all staves.";
     cfg=pending;
     ready();
     return NULL;
 }
 static void houseDialog(HWND owner);
-static void submit(HWND win){
+static void properties(HWND win);
+static int moveLabels(int align,int dx,int dy);
+static void executeLine(HWND win){
     char value[256];
     GetWindowTextA(entry,value,sizeof value);
     char verbatim[256];lstrcpyA(verbatim,value);
     CharUpperBuffA(value,lstrlenA(value));
+    if(stage==COMMAND&&pageAction(win,value))return;
+    if(stage==COMMAND&&(!lstrcmpA(value,"ENG")||!lstrcmpA(value,"HIS")||(!setup&&!lstrcmpA(value,"SPC")))){
+        SetWindowTextA(entry,"");if(!setup)SetFocus(win);
+        SendMessageA(win,WM_KEYDOWN,*value=='E'?VK_F4:*value=='H'?VK_F12:VK_SPACE,0);return;
+    }
     if(!lstrcmpA(value,"HST")){SetWindowTextA(entry,"");houseDialog(win);if(!setup)SetFocus(win);return;}
     if(!setup){
+        if(!lstrcmpA(value,"RSP")||(!s.preview&&!lstrcmpA(value,"MBR"))){
+            if(*value=='R')key(VK_SPACE,0);else barRest();
+            SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
+        }
+        if(projectCommand(win,value)){SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
+        if(!lstrcmpA(value,"PRP")){SetWindowTextA(entry,"");properties(win);return;}
+        if(!lstrcmpA(value,"ALN")){SetWindowTextA(entry,"");moveLabels(1,0,0);SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
+
         if(!lstrcmpA(value,"TXT")){SetWindowTextA(entry,"");textDialog(win);return;}
         if(markCommand(value,verbatim)||(!s.preview&&inputCommand(value))){
             SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
@@ -286,11 +418,20 @@ static void submit(HWND win){
             if(s.preview&&*value)key(VK_ESCAPE,0);
             SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
         }
+        int known=!lstrcmpA(value,"SET");
+        for(int j=0;j<21;j++){
+            int n=lstrlenA(commands[j]);
+            int m=0;while(m<n&&value[m]==commands[j][m])m++;
+            if(m==n&&(!value[n]||value[n]==' '))known=1;
+        }
+        if(!known){
+            notice="Unknown command here. Press F1 for help.";SetFocus(entry);SendMessageA(entry,EM_SETSEL,0,-1);
+            InvalidateRect(win,NULL,FALSE);return;
+        }
         if(!lstrcmpA(value,"SET")&&s.preview)key(VK_ESCAPE,0);
         editSetup(win);
         if(!lstrcmpA(value,"SET"))return;
     }
-    char original[256];lstrcpyA(original,value);
     int startingStage=stage;
     char *p=value;
     const char *err=NULL;
@@ -311,8 +452,31 @@ static void submit(HWND win){
         if(startingStage==COMMAND&&stage!=COMMAND)ready();
         lstrcpyA(feedback,err);SendMessageA(entry,EM_SETSEL,0,-1);
     }else{
-        if(startingStage==COMMAND&&*original&&setup)lstrcpyA(lastCommand,original);
         SetWindowTextA(entry,"");
     }
     InvalidateRect(win,NULL,FALSE);
 }
+static void submit(HWND win){
+    char value[256];GetWindowTextA(entry,value,sizeof value);
+    int start=stage==COMMAND;
+    if(!*value&&!start){
+        if(stage==COUNT)wsprintfA(value,"%d",cfg.count);
+        if(stage==LEFT_SP||stage==RIGHT_SP){int inset=stage==LEFT_SP?cfg.left:cfg.right;wsprintfA(value,"%d.%d",inset/10,inset%10);}
+    }
+    if(start)sequence[0]=0;
+    executeLine(win);
+    recall=-1;
+    if((setup&&*feedback)||GetWindowTextLengthA(entry))return;
+    if(*value&&lstrlenA(sequence)+lstrlenA(value)+!!*sequence<=240){
+        if(*sequence)lstrcatA(sequence," ");
+        lstrcatA(sequence,value);
+    }
+    if(stage==COMMAND){rememberLine(sequence);sequence[0]=0;}
+}
+
+
+
+
+
+
+

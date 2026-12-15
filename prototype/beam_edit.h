@@ -78,7 +78,7 @@ static int editBeamKey(int k,int shift){
         return 1;
     }
     if(editA<0)return 0;
-    if(k==VK_TAB)editSide=(editSide+1)%3;
+    if(k==VK_TAB)editSide=(editSide+(shift?2:1))%3;
     else if(k==VK_UP||k==VK_DOWN){
         int step=k==VK_UP?-1:1;
         adjustBeam(editL,editR,step*(shift?10:grid?(grid+1)/2:2));
@@ -86,10 +86,15 @@ static int editBeamKey(int k,int shift){
         if(editSide!=1)editR=snapOffset(editR,autoR,step);
         commitBeamPosition();
     }
-    else if(k==VK_HOME){editL=editR=0;commitBeamPosition();}
+    else if(k==VK_HOME){if(editSide!=2)editL=0;if(editSide!=1)editR=0;commitBeamPosition();}
     else if(k==VK_RETURN){
         commitBeamPosition();editA=-1;
-    }else if(k==VK_ESCAPE){editA=-1;notice=dragging?"Beam drag cancelled":"Beam deselected";}
+    }else if(k==VK_ESCAPE){
+        if(dragging){editL=originL;editR=originR;}
+        else if(editSide)editSide=0;
+        else{editA=-1;noteFocus=1;}
+        notice="";
+    }
     else if(k==VK_F3){editA=-1;return 0;}
     else return 0;
     return 1;

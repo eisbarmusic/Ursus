@@ -1,7 +1,10 @@
 /* A single history slot swaps all changes made by one range command.
    Store just the active staff, and the marks needed on either side. */
 typedef struct {int a,count,len;Event events[1];} Batch;
+/* The key handler enables merging only for repeated nudges of one target. */
+static int mergeNudge;
 static int saveBatch(int a){
+    if(mergeNudge)return 1;
     int len=endOf(a)+1;
     Batch *b=GlobalAlloc(GPTR,sizeof(Batch)+len*sizeof(Event)+MAXMARK*sizeof(Mark));
     if(!b){notice="Insufficient memory for undo.";return 0;}
@@ -21,7 +24,7 @@ static void swapBatch(int slot){
     static Mark tmp;
     for(int i=0;i<max(b->count,nmarks);i++){tmp=marks[i];marks[i]=stored[i];stored[i]=tmp;}
     int n=nmarks;nmarks=b->count;b->count=n;
-    selected=editA=-1;cancelSpan();
+    selected=editA=-1;noteFocus=1;cancelSpan();
     if(s.preview){CopyMemory(&s,&draft,sizeof s);preview();}
 }
 static void mirrorMark(Mark *m){

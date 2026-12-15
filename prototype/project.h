@@ -1,4 +1,4 @@
-/* .urs v3: little-endian prototype snapshots. Only occupied ticks are stored.
+/* .urs v7: little-endian prototype snapshots. Only occupied ticks are stored.
    Read into staging memory and validate before touching the active draft. */
 #include <commdlg.h>
 typedef struct {
@@ -6,10 +6,13 @@ typedef struct {
     int count,markCount,aligned;
     SystemSpec spec;
 } Project;
+#define LEGACY_HEADER ((unsigned)FIELD_OFFSET(Project,spec.rule))
+static unsigned headerSize(unsigned v){return v<5?LEGACY_HEADER:v==5?FIELD_OFFSET(Project,spec.pageHeight):sizeof(Project);}
 typedef struct {int a,t;Event e;} Onset;
 /* Versions 1 and 2 have the same fixed onset prefix. */
 #define OLD_ONSET ((unsigned)FIELD_OFFSET(Onset,e.signX))
-static unsigned onsetSize(unsigned version){return version<3?OLD_ONSET:sizeof(Onset);}
+static unsigned onsetSize(unsigned version){return version<3?OLD_ONSET:version==3?FIELD_OFFSET(Onset,e.countGrace):version<6?FIELD_OFFSET(Onset,e.restSteps):version==6?FIELD_OFFSET(Onset,e.barRest):sizeof(Onset);}
+static unsigned markSize(unsigned version){return version==1?OLD_MARK_SIZE:version<4?FIELD_OFFSET(Mark,cue):version==4?FIELD_OFFSET(Mark,hidden):version<7?FIELD_OFFSET(Mark,line):sizeof(Mark);}
 static DWORD checksum(Project *p,DWORD size){
     DWORD h=2166136261u;
     for(DWORD i=12;i<size;i++)h=(h^((BYTE *)p)[i])*16777619u;
@@ -17,20 +20,23 @@ static DWORD checksum(Project *p,DWORD size){
 }
 static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
+    if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     SystemSpec *c=&p->spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>3)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>7)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
-       size!=sizeof *p+p->count*onsetSize(p->version)+p->markCount*(p->version==1?OLD_MARK_SIZE:sizeof(Mark))||
+       size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)||
        checksum(p,size)!=p->checksum)return 0;
     if(c->count<1||c->count>STAVES||c->bars<1||c->bars>6||
        !validMeter(c->num,c->den)||c->group<0||c->group>GROUPS||
        c->keySig < -7||c->keySig>7||(unsigned)c->plate>5000||
        (unsigned)c->left>5000||(unsigned)c->right>5000||(unsigned)c->gap>5000)return 0;
+    if(p->version>=6&&(!validPairs(c)||(unsigned)c->pageHeight>5000||(unsigned)c->pageTop>5001))return 0;
     for(int j=0;j<c->group;j++){
         Group g=c->layers[j];
         if(g.top<0||g.bottom<=g.top||g.bottom>=c->count||g.kind<1||g.kind>2)return 0;
     }
     for(int a=0;a<STAVES;a++){
+        if(p->version>=5)for(int b=0;b<=6;b++)if(c->rule[a][b]>=BL_TYPES)return 0;
         if((unsigned)c->gaps[a]>5000||(unsigned)c->leftInset[a]>5000||
            (unsigned)c->rightInset[a]>5000||(c->ras[a]&&(c->ras[a]<100||c->ras[a]>10000)))return 0;
         for(int j=0;j<6;j++){
@@ -39,7 +45,7 @@ static int validProject(Project *p,DWORD size){
         }
         if(a<c->count&&barStart(c,a,c->bars)>LIMIT)return 0;
     }
-    BYTE *o=(BYTE *)(p+1);
+    BYTE *o=(BYTE *)p+headerSize(p->version);
     int prev=-1,next=0;
     for(int i=0;i<p->count;i++){
         Onset record={0};unsigned bytes=onsetSize(p->version);
@@ -50,12 +56,24 @@ static int validProject(Project *p,DWORD size){
            e->clef>2||e->actual>9||e->normal>9||e->written>4096||
            (e->actual&&(!e->written||!e->normal||e->index>=e->actual))||
            (e->beamEnd&&(e->beamEnd<=t||e->beamEnd>=barStart(c,a,c->bars)))||
-           (!e->dur&&(!e->clef||e->n||e->beamEnd)))return 0;
+           (!e->dur&&((!e->clef&&!e->countGrace)||e->n||e->beamEnd)))return 0;
+        if((unsigned)e->barRest>1||e->xOffset < -3200||e->xOffset>3200)return 0;
+        if(e->barRest&&(e->n||e->written!=WHOLE||t!=barStart(c,a,barAt(c,a,t))||
+            t+e->dur!=barStart(c,a,barAt(c,a,t)+1)))return 0;
+        if((unsigned)e->hidden>1||e->restSteps < -64||e->restSteps>64||e->countGrace>MAX_GRACE||e->cue>1)return 0;
+        for(int j=0;j<e->countGrace;j++){
+            Grace *g=e->grace+j;
+            if(g->pitch>60||g->level>7||g->sign>5||g->slash>1||g->cue>1)return 0;
+        }
         for(int j=0;j<e->n;j++)if(e->p[j]>60||e->signX[j]<-3200||e->signX[j]>3200)return 0;
         prev=a;next=t+max(1,e->dur);
     }
     for(int i=0;i<p->markCount;i++){
-        Mark *m=(Mark *)((o+p->count*onsetSize(p->version))+i*(p->version==1?OLD_MARK_SIZE:sizeof(Mark)));
+        Mark *m=(Mark *)((o+p->count*onsetSize(p->version))+i*markSize(p->version));
+        if(p->version>=7&&linear(m->kind)&&!validLine(m->line))return 0;
+        if(p->version>=4&&(unsigned)m->cue>1)return 0;
+        if(p->version>=5&&(unsigned)m->hidden>1)return 0;
+        if(wedge(m->kind)&&(unsigned)m->code>160)return 0;
         if(p->version>=2){
             RichLabel *q=&m->rich;
             if(q->count<0||q->count>RUNS||q->chars[255])return 0;
@@ -66,33 +84,112 @@ static int validProject(Project *p,DWORD size){
             }
         }
         if(m->a<0||m->a>=c->count||m->t<0||m->end<m->t||
-           m->end>=barStart(c,m->a,c->bars)||m->kind<SLUR||m->kind>(p->version==1?ORNAMENT:DIMIN)||
+           m->end>=barStart(c,m->a,c->bars)||m->kind<SLUR||m->kind>(p->version==1?ORNAMENT:p->version<7?DIMIN:LIN)||
            (m->side!=1&&m->side!=-1)||m->text[sizeof m->text-1])return 0;
         for(int j=0;j<=4;j++)if(m->delta[j].x < -50000||m->delta[j].x>50000||
             m->delta[j].y < -50000||m->delta[j].y>50000)return 0;
     }
     return 1;
 }
-static int saveProject(const WCHAR *path){
+static Project *packSlice(DWORD *bytes){
     Score *src=s.preview?&draft:&s;
-    int count=0,version=2;
-    for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++)
-        if(src->notes[a][t].dur||src->notes[a][t].clef){
-            Event *e=&src->notes[a][t];count++;
-            for(int j=0;j<e->n;j++)if(e->signX[j])version=3;
-        }
-    DWORD size=sizeof(Project)+count*onsetSize(version)+nmarks*sizeof(Mark);
-    Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
-    p->magic=0x31535255;p->version=version;p->count=count;p->spec=cfg;
-    p->aligned=src->aligned;p->markCount=nmarks;
-    BYTE *o=(BYTE *)(p+1);
+    int count=0,version=7;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&src->notes[a][t];
-        if(e->dur||e->clef){Onset item={a,t,*e};CopyMemory(o,&item,onsetSize(version));o+=onsetSize(version);}
+        if(e->dur||e->clef||e->countGrace)count++;
     }
-    CopyMemory(o,marks,nmarks*sizeof(Mark));p->checksum=checksum(p,size);
+    DWORD size=headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
+    Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
+    p->magic=0x31535255;p->version=version;p->count=count;CopyMemory(&p->spec,&cfg,headerSize(version)-FIELD_OFFSET(Project,spec));
+    p->aligned=src->aligned;p->markCount=nmarks;
+    BYTE *o=(BYTE *)p+headerSize(p->version);
+    for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
+        Event *e=&src->notes[a][t];
+        if(e->dur||e->clef||e->countGrace){Onset item={a,t,*e};CopyMemory(o,&item,onsetSize(version));o+=onsetSize(version);}
+    }
+    for(int i=0;i<nmarks;i++){CopyMemory(o,marks+i,markSize(version));o+=markSize(version);}
+    p->checksum=checksum(p,size);
+    if(!validProject(p,size)){GlobalFree(p);return NULL;}
+    *bytes=size;return p;
+}
+static void unpackSlice(Project *p){
+        ZeroMemory(&cfg,sizeof cfg);CopyMemory(&cfg,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));setup=0;
+        if(assembly){
+            for(int a=0;a<cfg.count;a++)ZeroMemory(s.notes[a],(endOf(a)+1)*sizeof(Event));
+            s.staff=s.t=s.preview=0;selected=editA=anchor=-1;noteFocus=0;
+        }else reset();
+        dotStaff=-1;s.aligned=p->aligned;
+        BYTE *o=(BYTE *)p+headerSize(p->version);
+        for(int i=0;i<p->count;i++){
+            Onset item={0};unsigned bytes=onsetSize(p->version);
+            CopyMemory(&item,o+i*bytes,bytes);s.notes[item.a][item.t]=item.e;
+        }
+        nmarks=p->markCount;
+        for(int i=0;i<nmarks;i++){
+            ZeroMemory(marks+i,sizeof(Mark));
+            CopyMemory(marks+i,(o+p->count*onsetSize(p->version))+i*markSize(p->version),markSize(p->version));
+            if(p->version>=2)continue;
+            for(int j=0;j<5;j++){marks[i].delta[j].x*=4;marks[i].delta[j].y*=4;}
+        }
+        s.t=tail(0);s.pitch=center(0);notice="Project opened in Input";
+    
+}
+/* One live editor, packed records for the other slices. */
+
+#define FILE_LIMIT (128u*1024*1024)
+typedef struct {Project *data;DWORD bytes;} Slot;
+static Slot slices[MAX_SLICES];
+static void clearSlices(void){
+    for(int i=0;i<sliceCount;i++)if(slices[i].data)GlobalFree(slices[i].data);
+    ZeroMemory(slices,sizeof slices);ZeroMemory(placements,sizeof placements);listDirty=1;sliceIndex=0;sliceCount=1;
+}
+static int storeSlice(void){
+    Slot *at=&slices[sliceIndex];DWORD bytes;
+    Project *p=packSlice(&bytes);if(!p)return 0;
+    if(at->data)GlobalFree(at->data);
+    at->data=p;at->bytes=bytes;return 1;
+}
+static int appendSlice(void){
+    if(sliceCount>=MAX_SLICES||!storeSlice())return 0;
+    listDirty=1;sliceIndex=sliceCount++;return 1;
+}
+static void resetView(void);
+static int goSlice(int index){
+    if(index<0||index>=sliceCount||setup)return 0;
+    if(index==sliceIndex)return 1;
+    int engrave=s.preview;
+    if(!storeSlice())return 0;
+    sliceIndex=index;unpackSlice(slices[index].data);resetView();
+    if(engrave)preview();
+    return 1;
+}
+typedef struct {
+    DWORD magic,version,hash;
+    int count,current;
+    WCHAR styleFile[MAX_PATH];
+} Book;
+typedef struct {Paper sheet;Placement placement[MAX_SLICES];} PageData;
+#define BOOK_MAGIC 0x31425355u
+static int saveProject(const WCHAR *path){
+    if(!assembly&&!storeSlice())return 0;
+    DWORD size=sizeof(Book)+sizeof(PageData);
+    for(int i=0;i<sliceCount;i++){
+        if(slices[i].bytes>FILE_LIMIT-size-4)return 0;
+        size+=4+slices[i].bytes;
+    }
+    Book *p=GlobalAlloc(GPTR,size);if(!p)return 0;
+    p->magic=BOOK_MAGIC;p->version=2;p->count=sliceCount;p->current=sliceIndex;
+    lstrcpynW(p->styleFile,*missingStyle?missingStyle:activeStylePath,MAX_PATH);
+    PageData *pages=(PageData *)(p+1);pages->sheet=paper;
+    CopyMemory(pages->placement,placements,sizeof placements);
+    BYTE *out=(BYTE *)(pages+1);
+    for(int i=0;i<sliceCount;i++){
+        DWORD len=slices[i].bytes;
+        CopyMemory(out,&len,4);CopyMemory(out+4,slices[i].data,len);out+=4+len;
+    }
+    p->hash=checksum((Project *)p,size);
     WCHAR tmp[MAX_PATH];int ok=0;
-    if(validProject(p,size)&&lstrlenW(path)<MAX_PATH-5){
+    if(lstrlenW(path)<MAX_PATH-5){
         lstrcpyW(tmp,path);lstrcatW(tmp,L".tmp");
         HANDLE f=CreateFileW(tmp,GENERIC_WRITE,0,NULL,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,NULL);
         if(f!=INVALID_HANDLE_VALUE){
@@ -105,32 +202,79 @@ static int saveProject(const WCHAR *path){
     }
     GlobalFree(p);return ok;
 }
+static void loadProjectStyle(const WCHAR *project,const WCHAR *ref){
+    StyleValues v;int bad;activeModified=0;
+    if(ref&&*ref){
+        const WCHAR *leaf=ref;
+        for(const WCHAR *p=ref;*p;p++)if(*p=='\\'||*p=='/')leaf=p+1;
+        int n=lstrlenW(leaf);
+        if(n>4&&!lstrcmpiW(leaf+n-4,L".ini")){
+            WCHAR localPath[MAX_PATH];lstrcpynW(localPath,project,MAX_PATH);
+            int i=lstrlenW(localPath);
+            while(i&&localPath[i-1]!='\\'&&localPath[i-1]!='/')i--;
+            if(ref[1]==':'&&ref[2]=='\\'&&GetDriveTypeW((WCHAR[]){ref[0],':','\\',0})==DRIVE_FIXED&&readStyleFile(ref,&v,&bad)){
+                installStyle(&v,ref);return;
+            }
+            if(i&&i+n<MAX_PATH){
+                lstrcpyW(localPath+i,leaf);
+                if(readStyleFile(localPath,&v,&bad)){installStyle(&v,localPath);return;}
+            }
+        }
+    }
+    settings();
+    if(ref&&*ref){lstrcpynW(missingStyle,ref,MAX_PATH);notice="Linked style unavailable. Using default house style.";}
+}
 static int openProject(const WCHAR *path){
     HANDLE f=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
     if(f==INVALID_HANDLE_VALUE)return 0;
     DWORD high=0,size=GetFileSize(f,&high),done;
-    Project *p=(!high&&size>=sizeof(Project)&&size<=sizeof(Project)+STAVES*LIMIT*sizeof(Onset)+
-                MAXMARK*sizeof(Mark))?GlobalAlloc(GPTR,size):NULL;
-    int ok=p&&ReadFile(f,p,size,&done,NULL)&&done==size&&validProject(p,size);
+    BYTE *data=(!high&&size>=LEGACY_HEADER&&size<=FILE_LIMIT)?GlobalAlloc(GPTR,size):NULL;
+    int ok=data&&ReadFile(f,data,size,&done,NULL)&&done==size;
     CloseHandle(f);
-    if(ok){
-        cfg=p->spec;setup=0;reset();dotStaff=-1;s.aligned=p->aligned;
-        BYTE *o=(BYTE *)(p+1);
-        for(int i=0;i<p->count;i++){
-            Onset item={0};unsigned bytes=onsetSize(p->version);
-            CopyMemory(&item,o+i*bytes,bytes);s.notes[item.a][item.t]=item.e;
+    if(!ok){if(data)GlobalFree(data);return 0;}
+    Book *book=(Book *)data;
+    int multi=book->magic==BOOK_MAGIC;
+    int count=1,current=0;
+    DWORD off=0;
+    PageData *pages=NULL;
+    if(multi){
+        count=book->count;current=book->current;off=sizeof(Book);
+        ok=(book->version==1||book->version==2)&&book->hash==checksum((Project *)book,size)&&count>0&&count<=MAX_SLICES&&
+           current>=0&&current<count&&!book->styleFile[MAX_PATH-1];
+        if(ok&&book->version==2){
+            off+=sizeof(PageData);pages=(PageData *)(book+1);
+            ok=off<=size&&validPaper(pages->sheet);
+            for(int j=0;ok&&j<count;j++)if((unsigned)pages->placement[j].breakBefore>1||
+                pages->placement[j].shift < -60000||pages->placement[j].shift>60000)ok=0;
         }
-        nmarks=p->markCount;
-        if(p->version>=2)CopyMemory(marks,o+p->count*onsetSize(p->version),nmarks*sizeof(Mark));
-        else for(int i=0;i<nmarks;i++){
-            ZeroMemory(marks+i,sizeof(Mark));
-            CopyMemory(marks+i,(o+p->count*onsetSize(p->version))+i*OLD_MARK_SIZE,OLD_MARK_SIZE);
-            for(int j=0;j<5;j++){marks[i].delta[j].x*=4;marks[i].delta[j].y*=4;}
-        }
-        s.t=tail(0);s.pitch=center(0);notice="Project opened in Input";
     }
-    if(p)GlobalFree(p);
-    return ok;
+    static Slot incoming[MAX_SLICES];ZeroMemory(incoming,sizeof incoming);
+    int built=0;
+    while(ok&&built<count){
+        DWORD len=size;
+        if(multi){
+            if(size-off<4){ok=0;break;}
+            CopyMemory(&len,data+off,4);off+=4;
+        }
+        if(len>size-off||!validProject((Project *)(data+off),len)){ok=0;break;}
+        Slot *item=incoming+built;
+        item->data=GlobalAlloc(GPTR,len);
+        if(!item->data){ok=0;break;}
+        CopyMemory(item->data,data+off,len);item->bytes=len;
+        off+=len;built++;
+    }
+    if(ok&&off==size){
+        if(assembly)assemblyMode(NULL,0);
+        clearSlices();paper=pages?pages->sheet:defaultPaper;
+        if(pages)CopyMemory(placements,pages->placement,sizeof placements);
+        CopyMemory(slices,incoming,sizeof slices);
+        sliceCount=count;sliceIndex=current;appending=0;
+        unpackSlice(slices[current].data);resetView();
+        loadProjectStyle(path,multi?book->styleFile:NULL);
+    }else{
+        ok=0;for(int i=0;i<built;i++)GlobalFree(incoming[i].data);
+    }
+    GlobalFree(data);return ok;
 }
 static void projectDialog(HWND win,int saving){
     if(saving&&setup){MessageBoxA(win,"Finish setup with INP or DONE before saving.","Ursus",MB_OK);return;}
@@ -148,10 +292,17 @@ static void projectDialog(HWND win,int saving){
             if(saveProject(path))notice="Project saved";
             else MessageBoxA(win,"Could not save. Try a different file name or folder.","Ursus",MB_ICONERROR);
         }else if(MessageBoxA(win,"Replace the current draft with the selected project?","Ursus",MB_YESNO|MB_DEFBUTTON2)==IDYES){
-            if(openProject(path)){SetWindowTextA(entry,"");SetFocus(win);}
+            if(openProject(path)){ready();SetWindowTextA(entry,"");SetFocus(win);}
             else MessageBoxA(win,"Unreadable or incompatible Ursus project. Current draft retained.","Ursus",MB_ICONERROR);
         }
         InvalidateRect(win,NULL,FALSE);
     }
     if(lib)FreeLibrary(lib);
 }
+
+
+
+
+
+
+

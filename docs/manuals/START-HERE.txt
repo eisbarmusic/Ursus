@@ -1,0 +1,30 @@
+Ursus alpha 0.1.22c   |   Windows   |   Build 22c
+
+Extract the entire ZIP. Keep Fonts alongside Ursus.exe. On modern Windows,
+Ursus loads EB-Vivace privately. No font installation is needed. See
+Fonts/NOTICE.txt and Fonts/OFL.txt for attribution and license terms.
+
+Use Ctrl+O to open Assembly.urs, then F11. The five slices demonstrate
+different staff heights and a forced break before the last slice.
+Use Page Down to see page two. Press Enter to engrave the selected slice.
+
+F2 Setup   F3 Input   F4 Engrave   F11 Assembly   F1 Help
+Press / to type a command and Enter to run it. Try PAG to set paper and
+margins in millimetres. SLC lists slices. Ctrl+Page Up/Down changes slice.
+In Assembly, click a slice and drag vertically or use Up/Down. Shift moves
+1 sp. Home clears its offset. B toggles a page break before the slice.
+
+File exports the current assembled page or a selected slice. Include .pdf,
+.svg or .eps in the filename. Check marks near the edges for clipping.
+When printing, match the printer paper and orientation to your page.
+
+Save with Ctrl+S under a new name. Older builds cannot read these saves.
+Keep backup copies. Slice changes clear undo. The alpha has no autosave.
+If reporting a problem, include the build, Windows version, music font,
+commands or clicks, and a small example that reproduces it.
+
+
+
+
+
+

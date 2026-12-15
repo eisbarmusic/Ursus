@@ -5,8 +5,28 @@ static int glyphErrors;
 typedef DWORD (WINAPI *GlyphIndices)(HDC,LPCWSTR,int,LPWORD,DWORD);
 
 static int alternateBraces;
+/* A private face takes precedence over an older system copy for this process.
+   Resolve dynamically to keep the installed-font fallback on NT4. */
+static int loadBundledMusic(void){
+    typedef HANDLE (WINAPI *AddPrivate)(PVOID,DWORD,PVOID,DWORD *);
+    AddPrivate add=(AddPrivate)GetProcAddress(GetModuleHandleA("gdi32.dll"),"AddFontMemResourceEx");
+    WCHAR path[MAX_PATH];DWORD len=GetModuleFileNameW(NULL,path,MAX_PATH);
+    if(!add||!len||len>=MAX_PATH)return 0;
+    while(len&&path[len-1]!=L'\\')len--;
+    if(!len||len+22>=MAX_PATH)return 0;
+    lstrcpyW(path+len,L"Fonts\\EB-Vivace.ttf");
+    HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
+    if(file==INVALID_HANDLE_VALUE)return 0;
+    DWORD size=GetFileSize(file,NULL),got=0,count=0;
+    void *data=size&&size<=8*1024*1024?GlobalAlloc(GMEM_FIXED,size):NULL;
+    int ok=data&&ReadFile(file,data,size,&got,NULL)&&got==size&&add(data,size,NULL,&count)&&count;
+    CloseHandle(file);
+    if(data)GlobalFree(data);
+    return ok;
+}
 static int loadMusic(void){
-    static const char *names[]={"EB-Vivace","Finale Maestro","Bravura","Leland"};
+    loadBundledMusic();
+    static const char *names[]={"EB-Vivace Ursus","EB-Vivace","Finale Maestro","Bravura","Leland"};
     static const WCHAR required[]={
         0xe1e7,0xe080,0xe081,0xe082,0xe083,0xe085,0xe086,0xe087,0xe088,0xe089,0xe08a,0xe260,0xe261,0xe262,0xe263,0xe264,
         0xe003,0xe004,0xe000,0xe050,0xe062,0xe084,0xe0a2,0xe0a3,0xe0a4,
@@ -16,7 +36,7 @@ static int loadMusic(void){
     enum { count=sizeof required/sizeof required[0] };
     GlyphIndices indices=(GlyphIndices)GetProcAddress(GetModuleHandleA("gdi32.dll"),"GetGlyphIndicesW");
     HDC screen=GetDC(NULL);
-    for(int i=0;i<4;i++){
+    for(int i=0;i<5;i++){
         HFONT f=CreateFontA(-40,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
             OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,names[i]);
         if(!f)continue;
@@ -32,12 +52,21 @@ static int loadMusic(void){
             for(int j=0;ok&&j<count;j++)
                 ok=GetGlyphOutlineW(screen,required[j],GGO_METRICS,&gm,0,NULL,&transform)!=GDI_ERROR;
         }
-        if(ok&&indices&&!lstrcmpiA(face,"EB-Vivace")){
+        if(ok&&indices&&i<2){
             WCHAR codes[]={0xf400,0xf401,0xf402,0xf403};
             WORD ids[4];
             alternateBraces=indices(screen,codes,4,ids,1)==4;
             for(int j=0;alternateBraces&&j<4;j++)
                 if(!ids[j]||ids[j]==0xffff)alternateBraces=0;
+        }
+        if(ok){
+            SIZE size;
+            for(int j=0;j<7;j++){
+                WCHAR code=j<5?0xe260+j:j==5?0xe050:0xe062;
+                if(GetTextExtentPoint32W(screen,&code,1,&size)&&size.cx>0){
+                    if(j<5)signAdvance[j]=size.cx;else clefAdvance[j-5]=size.cx;
+                }
+            }
         }
         SelectObject(screen,old);
         if(ok){music=f;break;}
@@ -66,20 +95,20 @@ static void centered(int x,int y,WCHAR c,COLORREF color){
 static void drawDots(int x,int y,int n){
     for(int i=0;i<n;i++)centered(x+6*i,y,0xe1e7,INK);
 }
-static int beamStart,beamUp,beamLast,beamPrevX,beamPrevLevel;
+static int beamStart,beamUp,beamLast;
 static int staffX(int a,int t){return local(a,xpos[a][t]);}
 #include "beam.h"
 #include "beam_edit.h"
 static void startBeam(int a,int t,int y){
     Event *e=&s.notes[a][t];
-    beamStart=t;beamLast=e->beamEnd;beamPrevLevel=0;
+    beamStart=t;beamLast=e->beamEnd;joinCount=0;
     int high=-100,low=100;
     for(int i=t;i<=beamLast;i+=s.notes[a][i].dur){
         Event *q=&s.notes[a][i];
         for(int n=0;n<q->n;n++){high=max(high,q->p[n]);low=min(low,q->p[n]);}
     }
     int mid=pitchCenter(a,t);
-    beamUp=e->stem?e->stem>0:high+low<2*mid;
+    beamUp=stemUp(a,e,high+low<2*mid);
     positionBeam(a,t,y,mid);
     int left=e->adjustL,right=e->adjustR;
     if(s.preview&&editA==a&&editT==t){left=editL;right=editR;}
@@ -87,12 +116,46 @@ static void startBeam(int a,int t,int y){
     base+=left;rise+=right-left;
     recordBeam(a,t,bx,midY+MulDiv(base,1,2),bx+run,midY+MulDiv(base+rise,1,2));
 }
+static HFONT sizedFont(int percent100){
+    return CreateFontA(-max(1,MulDiv(40,percent100,10000)),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
+        OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,face);
+}
+static void graceRun(int a,int t,int px,Event *e){
+    if(!e->countGrace)return;
+    HFONT full=music;
+    int cols[MAXNOTES],x=px-graceWidth(e)-signColumns(e,cols)*(10+signGap[a]);
+    for(int i=0;i<e->countGrace;i++){
+        Grace *g=e->grace+i;
+        int scale=graceScale(g),z=5*(pitchCenter(a,t)-g->pitch);
+        x+=graceSign(g);
+        music=sizedFont(scale);
+        WCHAR ch=g->level==0?0xe0a2:g->level==1?0xe0a3:0xe0a4;
+        int w=advance(ch),left=x-w/2,stem=left+w-1,top=z-MulDiv(style.stem,scale,10000);
+        for(int k=30;k<=magnitude(z);k+=10)box(left-2,z>0?k:-k,w+4,1,INK);
+        glyph(left,z,ch,INK);
+        if(g->sign){WCHAR sign=0xe25f+g->sign;glyph(left-advance(sign)-2,z,sign,INK);}
+        if(g->level){
+            singleStem(headJoin(left,z,w,1,scale,ch),top,stem,g->level>=3?0xe240+2*(g->level-3):0);
+            if(g->slash){
+                int mid=top+(z-top)*2/5;
+                HGDIOBJ pen=SelectObject(dc,GetStockObject(BLACK_PEN));
+                MoveToEx(dc,stem-w,mid+w/2,NULL);LineTo(dc,stem+w+1,mid-w/2-1);
+                SelectObject(dc,pen);
+            }
+        }
+        SelectObject(dc,full);DeleteObject(music);music=full;
+        x+=graceAdvance(e,i);
+    }
+}
 static void event(int a,int t,int x,int y,Event *e,int staffLeft){
     int lo=10000,hi=-10000,level=0;
     for(int d=written(e);d<WHOLE;d*=2)level++;
     level=min(level,11);
     if(!e->n){
-        centered(x,y-(level==0?10:0),0xe4e3+level,INK);
+        y+=restY(a,e);
+        if(e->hidden&&s.preview)return;
+        centered(x,y-(level==0?10:0),0xe4e3+level,e->hidden?RGB(158,176,202):INK);
+        if(e->hidden)return;
         drawDots(x+advance(0xe4e3+level)/2+5,y-5,e->dots);
         return;
     }
@@ -102,14 +165,14 @@ static void event(int a,int t,int x,int y,Event *e,int staffLeft){
     int depths[MAXNOTES+1]={0};
     for(int i=0;i<e->n;i++)if(columns[i]){
         int w=advance(e->accidental[i]);
-        depths[columns[i]]=max(depths[columns[i]],max(13,w+signGap[a]));
+        depths[columns[i]]=max(depths[columns[i]],max(9,w+onsetGap[a][t]));
     }
     for(int i=1;i<=MAXNOTES;i++)depths[i]+=depths[i-1];
     int dotRows[MAXNOTES],joined=t<=beamLast;
     for(int i=0;i<e->n;i++){
         int z=y+(pitchCenter(a,t)-e->p[i])*5;lo=min(lo,z);hi=max(hi,z);
     }
-    int up=joined?beamUp:e->stem?e->stem>0:lo+hi>2*y;
+    int up=joined?beamUp:stemUp(a,e,lo+hi>2*y);
     int leftmost=left,rightmost=left;
     for(int i=0;i<e->n;i++){
         int v=left+chordShift(e,i,up)*(width-1);
@@ -125,10 +188,10 @@ static void event(int a,int t,int x,int y,Event *e,int staffLeft){
             WCHAR sign=e->accidental[i];
             int active=signSelected(a,t,i)&&s.preview&&!setup;
             int shift=active&&signDragging?signPreview:e->signX[i];
-            int w=advance(sign),sx=leftmost-signGap[a]-w-depths[columns[i]-1];
-            /* Round left to preserve minimum clearance. Keep glyph metrics. */
+            int w=advance(sign),sx=leftmost-onsetGap[a][t]-w-depths[columns[i]-1]-voiceShift(a,t)-extraSignSpace(a,t);
+            /* Preserve the locally negotiated gap before adding the manual shift. */
             int rel=4*(sx-staffLeft);
-            POINT start={staffLeft*4+rel-(rel%10+10)%10+shift,0};
+            POINT start={staffLeft*4+rel+shift,0};
             int state=SaveDC(dc);
             ScaleWindowExtEx(dc,4,1,4,1,NULL);LPtoDP(dc,&start,1);
             RestoreDC(dc,state);state=SaveDC(dc);
@@ -145,22 +208,13 @@ static void event(int a,int t,int x,int y,Event *e,int staffLeft){
     }
     if(level){
         int stem=left+(up?width-1:0);
-        int outer=up?lo-style.stem:hi+style.stem;
-        int inner=style.french&&t!=beamStart&&t!=beamLast;
-        int levels=level-2,next=0;
-        if(joined&&t<beamLast)for(int d=written(&s.notes[a][t+e->dur]);d<WHOLE/4;d*=2)next++;
-        /* French inner stems join the innermost continuous strip. */
-        int shared=min(levels,min(beamPrevLevel,next));
-        int end=joined?midY+MulDiv(base+slopeAt(stem),1,2)+
-            (inner?(up?1:-1)*max(0,shared-1)*beamStep():0):outer;
-        box(stem,up?end:lo,1,max(1,up?hi-end+1:end-lo+1),INK);
+        int length=e->cue?MulDiv(style.stem,cuePercent,100):style.stem;
+        int outer=up?lo-length:hi+length;
+        StemJoin q=headJoin(left,up?hi:lo,width,up,e->cue?cuePercent*100:10000,head);
         if(joined){
-            for(int j=0;j<levels;j++){
-                if(j<beamPrevLevel)beamStrip(beamPrevX,stem+1,j);
-                else if(j>=next)beamStrip(stem-(t==beamLast?11:0),stem+(t==beamLast?1:12),j);
-            }
-            beamPrevX=stem;beamPrevLevel=levels;
-        }else if(level>=3)glyph(stem,end,0xe240+2*(level-3)+!up,INK);
+            q.levels=level-2;joins[joinCount++]=q;
+            if(t==beamLast)finishBeams();
+        }else singleStem(q,outer,stem,level>=3?0xe240+2*(level-3)+!up:0);
     }
 }
 
@@ -177,7 +231,10 @@ static void drawBrace(int right,int bottom,int height){
     HFONT normal=music;music=brace;
     WCHAR code=alternateBraces?0xf400+braceSize(height):0xe000;
     static POINT pts[4096];static BYTE types[4096];
+    /* Capture the raw outline locally. Only export the fitted brace. */
+    int output=vectorMode;vectorMode=0;
     BeginPath(dc);glyph(0,0,code,INK);EndPath(dc);
+    vectorMode=output;
     int n=GetPath(dc,pts,types,4096);AbortPath(dc);
     music=normal;SelectObject(dc,normal);DeleteObject(brace);
     if(n<2){glyphErrors++;return;}
@@ -191,7 +248,18 @@ static void drawBrace(int right,int bottom,int height){
         pts[i].x=right-MulDiv(r-pts[i].x,style.brace,r-l);
         pts[i].y=bottom-MulDiv(b-pts[i].y,height,b-t);
     }
+    if(vectorMode){LPtoDP(dc,pts,n);geometry(pts,types,n,0);return;}
     HGDIOBJ brush=SelectObject(dc,GetStockObject(BLACK_BRUSH));
     BeginPath(dc);PolyDraw(dc,pts,types,n);EndPath(dc);FillPath(dc);
     SelectObject(dc,brush);
 }
+
+
+
+
+
+
+
+
+
+

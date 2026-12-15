@@ -1,6 +1,6 @@
-# Ursus 14 | Classic Windows workspaces
+# Ursus alpha 0.1.22c (build 22c) | Classic Windows workspaces
 
-Open Ursus-14.exe. Press F1 for keyboard help or use the native menus. Save the draft with Ctrl+S before closing.
+Open Ursus.exe (local build Ursus-22c.exe). Press F1 for keyboard help or use the native menus. Save the draft with Ctrl+S before closing.
 The program opens in Setup. Click a workspace button or use the function keys.
 
 | Key | Workspace or action |
@@ -11,13 +11,107 @@ The program opens in Setup. Click a workspace button or use the function keys.
 | F8 | Show or hide the side palette |
 | F9 | Select an accidental at the current onset in Engrave |
 | F10 | Load the two-bar Mary Had a Little Lamb sample |
+| F11 | Assembly, including page layout, slice list and nudging |
+| F12 | Show or hide command history |
 | Ctrl+N | New draft |
 
-The native 24 x 24 buttons use the existing 24 x 24 icon templates. Keep three pixels clear inside each edge. Hover over a square tool for its name and command. The command line stays available with /. F5 opens the layout editor from Engrave. Finish with DONE or cancel with Esc. Finish an active Setup prompt or cancel it with Esc before switching. Switching from Engrave to Input restores the draft without the temporary rests.
+The bottom strip has a command row and a status row. Press / from the canvas or click the field. Enter submits one line. Esc clears a draft or cancels a prompt. Up and Down recall submitted lines and restore unfinished text. F12 or HIS opens the last 100 lines of this session. Double-click a line to edit it before submitting. Setup prompts are combined into a single history entry. ENG opens Engrave and SPC runs Lineup and Justify from the score.
+
+When the score exceeds the viewport, native scroll bars appear along the score edges. Use their arrows for 1 sp steps, click the track for a page, or drag the thumb. Page Up and Page Down and their Shift variants remain available. No mouse wheel is required.
+
+## Build 22b | Accidentals and change clefs
+
+Accidental clearance uses the staff size and font widths. A clef change on the first beat of an interior bar prints before the barline with a gap of 1 local sp. Its musical effect still begins at the new bar.
+
+## Build 22 | Beam and stem precision
+
+Each continuous beam level is drawn from end to end. Vector exports join stems to notehead contours and use a single fill for each beam group and for the staff frame. Build 21 was alpha 0.1.21.
+
+## Build 21 | Pages and output
+
+PAG opens project paper settings. Choose ISO A or B, US or music formats or enter custom dimensions. PAG A4, PAG CONCERT and PAG 210 297 are examples. MGN 18 20 18 20 sets left, top, right and bottom in mm. All editing views show the page. Slice commands are available throughout. Their palette buttons are in Setup. SLC opens the list.
+
+F11 or ASM opens Assembly. The layout uses the outer staff lines after merging voices and leaves at least 10 sp between systems before distributing spare space equally. A single system starts at the top margin. Marks can extend beyond these bounds. Check collisions manually.
+
+Select a slice from the list or with Left and Right. Drag vertically or use Up and Down. Shift nudges by 1 sp. Home or RST clears the current offset. B or PBK toggles a break before the selected slice. Page Up and Page Down switch pages. Enter opens Engrave. Ctrl+0 fits the page.
+
+File exports the displayed Assembly page or an individual slice as PDF, EPS or SVG with glyph outlines. Include the matching filename extension. Export one page at a time. Slice output has a fixed border. Check distant markings for clipping. For printing, select matching paper in the driver. Save to a new name to retain older files.
+
+## Build 20 | Spacing, rests and lines
+
+Open Lines.urs and press F4 for the 3/4 example. The upper staff has an explicit centered rest in bar 2. The empty third bar of the lower staff gets a temporary centered rest. Open Voices.urs to compare upper and lower selections on the merged staff.
+
+| Action | How |
+| --- | --- |
+| Centered measure rest | In Input, use MBR at the beginning of an empty bar. HR then MBR hides it. Shift+R repeats it using the next bar's meter. |
+| Move an onset | In Engrave select a note, chord or entered rest. Ctrl+Left/Right moves it horizontally on the grid. Home resets X. Alt+Enter accepts a numeric X offset in sp. |
+| Recalculate spacing | RSP or Space in Engrave recomputes clearance with current offsets. Offsets stay relative to the newly calculated positions. |
+| Arpeggio | Select a chord and enter ARP. Tab cycles through the whole line and both endpoints. |
+| Glissando or portamento | Select two pitched onsets in either order, then GLI or POR. GLI slide supplies a custom label. GLI - suppresses the label. |
+| Generic line | Select a range of onsets, then LIN or LIN 8va. Alternatively start the command at one endpoint and confirm the other with Enter or a double-click. |
+| Line appearance | Alt+Enter opens Properties. Choose solid, dashed, dotted or wavy. Edit the label, dash length, gap and either hook. Hook values are in sp. Positive values point down on a left-to-right horizontal line, negative values point up. Zero omits that hook. |
+| Edit a line | Drag the midpoint or an endpoint in Engrave, or Tab to a handle and use the arrows. Home resets the selected offset. H hides the mark. Delete removes it. |
+
+On each merged staff, blue selection appears behind the upper or lower half according to voice. For rapid runs, the spacing pass tightens individual accidental gaps first and shares spare room across equal short durations. Respace uses onset shifts, accidental columns and displaced mark anchors. It does not measure every label or curve outline. Check dense passages manually. Line labels use a single native text style.
+
+Build 20 reads older files. Its v7 slice records require this build or later. Save a separate copy to preserve backward compatibility.
+
+## Build 19 | Paired voices and projects
+
+Open Voices.urs and press F4 to merge A and B. F3 restores the two input rows. Ctrl+Page Down opens the second slice. Ctrl+Page Up returns to the example.
+
+| In Setup | Result |
+| --- | --- |
+| SYS 3 0 0 | Create three input rows |
+| CLF TR TR BA | Set the two upper rows to treble and the third to bass |
+| VOI A B | Pair adjacent rows. Repeat with other disjoint pairs as needed |
+| VOI A OFF | Separate the pair permanently, preserving both rows |
+| VOI NONE | Clear all pair definitions |
+| PAG 210 297 | Define a 210 by 297 mm project page |
+| TOP 8 | Place the first staff's top line 8 sp below the page edge |
+| GAP A 10 | Leave 10 sp below the merged staff in Engrave |
+| INP | Accept and enter music |
+
+Use matching clefs and the same key and meter changes in each pair. The upper row supplies the merged staff head, small clefs, scale, edges and barlines. Use *2 for a signature change on all rows at bar 2. The upper row defaults to stems up, the lower to stems down. Explicit directions and flips override these defaults. Close simultaneous pitches reserve extra horizontal room. Check dense chords, accidentals and crossings manually.
+
+In Input, Shift+Up/Down switches rows. HR followed by a duration enters a hidden rest. Hidden rests appear pale in Input. In Engrave click a rest, then use Up/Down for half-space moves, or Alt+Enter for a numeric Y offset from its default. H or HID toggles a selected rest or mark. Editing a temporary rest commits that rest to Input. To recover a hidden rest, select its onset with the keyboard or return to Input. F7 cycles marks, including hidden ones.
+
+EXT toggles five blue guide lines on either side of each staff. The guides are view settings. They are excluded from project data. F5 in Engrave opens layout editing. Use GAP, EDGE, PAG or TOP and finish with DONE. TOP AUTO restores the default top inset. Use Assembly to assess final vertical spacing after voice merging.
+
+NXT starts a new slice from the current layout. INP or DONE appends it. Esc cancels. SLC 2 jumps to slice 2. Ctrl+Page Up/Down moves between slices while retaining the workspace. Switching slices clears undo history and selection. Ctrl+N starts a replacement project. Save before replacing it. Project limits are 256 slices and 128 MiB. Earlier single-slice files open as one slice. Use a new name when saving because earlier builds cannot read the new container.
+
+## Changes in Ursus 17
+
+### Barline geometry and signatures
+
+Use System > Barline type or type BLN, a boundary and a type. Bare numbers and *2 apply across the system. A2 means after staff A's second local bar. LAST is the right edge. At 0, START inserts an opening repeat after the staff head and SINGLE removes it. At other boundaries choose SINGLE, DOUBLE, FINAL, START, END or BOTH. BLC connects matching strokes. Dots stay on their respective staves.
+
+- BLN LAST FINAL gives a thin and a thick stroke.
+- BLN *2 BOTH closes and opens repeats after bar 2.
+- BLN LAST END places end-repeat dots before the strokes.
+- BLN LAST SINGLE restores an ordinary thin line.
+
+Space fits music up to the leftmost ink of the ending, including dots. At every barline, including the system end, the target distance is the normal rhythmic interval less half a local staff space. A change clef uses the available gap and widens it only as needed for clearance. If staves share an alignment grid, the earliest left edge constrains them together.
+
+VIS *1 TIME HIDE suppresses the opening meter and releases its room. KEEP hides it and keeps its room. SHOW restores it. KEY works the same way. A bar location here refers to the beginning of that bar. Use DONE to finish layout. Barline overrides, extra visibility options, hidden marks and custom hairpin apertures use project format v5. Save under a new name to keep a copy for older versions.
+
+### Selection and Properties
+
+Click a stroke to select the whole mark. Ctrl-click cycles overlapping marks. Ctrl+F7 and Ctrl+Shift+F7 step through marks covering the onset. F7 also reaches hidden marks. Tab and Shift+Tab cycle handles. In Engrave, arrows nudge the selected part. A held arrow, flip or released drag takes one Undo. Esc during a drag cancels it. After a move Esc leaves the active part or clears the selection. Home resets a part or the whole object. Use Ctrl+Z and Ctrl+Shift+Z for Undo and Redo.
+
+Alt+Enter, PRP or right-click > Properties opens the same panel. Positive Y goes down. Offsets use local staff spaces. Select a specific handle before opening the panel. The paired shoulder control uses relative moves. In Input the note panel edits the pointed pitch, duration key and dots. Beam and tuplet durations are locked. In Engrave the note panel retains stem and cue controls. Beam heights use 0.05 sp steps and accidentals move horizontally. Mark controls include placement, cue size and visibility. Use F7 to select a hidden mark and clear Hidden. Choose Edit text for font and symbol changes.
+
+### Repeated music and labels
+
+Select a continuous passage in Input with Shift+arrows or a drag. RPT 2 copies it twice into empty space immediately following it. Copies include rhythmic events, pitches, grace notes and beams. Separate marks are excluded. GRP 3 groups a selected run of short notes in threes. Groups must be complete within each bar. ALN in Engrave aligns the text labels in the range to the first label. Use Properties on that range to move them together. The status row shows how many events, marks and labels the range contains.
+
+NXT inherits the staff layout, ending clefs and top staff's closing key and meter. It clears the system indent and hides the repeated meter.
+
+The right palette lists actions and their commands or keys. Each workspace remembers its own scroll position. Use the scrollbar or wheel over the palette, or press F8 to hide it. The four square buttons are O (Open), S (Save as), U (Undo) and R (Redo). Hover for details. The command line stays available with /. F5 opens the layout editor from Engrave. Finish with DONE or cancel with Esc. Finish an active Setup prompt or cancel it with Esc before switching. Switching from Engrave to Input restores the draft without the temporary rests.
 
 In Engrave, drag an accidental horizontally and release to commit. Left and Right nudge the selected sign. Tab and Shift+Tab cycle through signs in the chord. Home resets one sign to its automatic column. Esc cancels a drag or leaves selection. Manual offsets survive Space and save in format v3, which requires Ursus 12 or later. Keep a separate copy if you still work with older builds.
 
-For custom icons, see IconKit/README.txt. Run IconKit/Build-Icons.ps1 and copy the resulting ICO files from IconKit/Icons to Icons next to the executable. Application and Document are embedded as icon groups 1 and 2 on rebuild. Toolbar icons and the title bar read external replacements on startup. No file associations are installed.
+Help > About Ursus reopens the startup splash. Click or press Esc to close it. The version comes from URSUS_VERSION in splash.h. The build embeds the supplied 320 x 360 splash and application sizes from Artwork, plus Icons/Document.ico as icon group 2. The renderer draws a live version label over the supplied alpha artwork. Button icon templates remain available for later use. No file associations are installed.
 Use the Setup menu or type a command and press Enter. Enter a complete command such as SYS 2 10 0, or supply any
 prefix and answer the remaining prompts. Up recalls the last command.
 Esc cancels a prompt, then cancels Setup and restores the previous draft.
@@ -45,17 +139,27 @@ Drag from one note to another on the same staff, Shift-click the second note or 
 
 A touched beam is processed once as a unit. A spanning mark is enclosed when both anchors fall in the range. Deleting events in Input also removes marks with a deleted endpoint. Ctrl+Z and Ctrl+Shift+Z undo and redo a range operation as one change. To delete an individual mark, click its stroke or cycle with F7 and press Delete or Backspace. The Marks menu has a dedicated delete command.
 
+## Grace notes and cues
+
+In Input use Edit > Grace notes and cues or type / and a command. GRA starts unslashed grace entry. GRS starts slashed entry. Use pitches, accidentals and duration keys as usual. Each value adds a grace before the current onset without advancing time. Esc ends grace and cue entry. GRA OFF ends grace entry only. Backspace in grace mode or GRA DEL removes the last grace here. A group holds up to eight single pitches, each drawn separately with its own flag when applicable. A slashed grace needs a stem.
+
+For example, type /GRS and Enter, D5, Esc, E6. This produces a slashed grace eighth on D leading to a measured quarter on E. For an existing note, move to it and enter the grace the same way. The last grace keeps the same distance to the principal note for every written value (1 sp between nominal head edges by default, configurable under Grace and cue). Inside a group, an eighth requests 1.6 times the horizontal space of a sixteenth before rounding. Aligned staves share the largest reservation at an onset.
+
+CUE ON and CUE OFF control new entry. CUE toggles a selected mark, an onset or a range of measured events. A beam uses its first note's size. Spanning marks keep their anchor positions. In House Style > Grace and cue the default percentages are 65 and 75. A cue grace uses their product (48.75%). Ordinary cue notes retain their full duration. Staff heads keep their normal size.
+
+Projects with grace or cue data require at least .urs version 4. Earlier versions still open. Use separate names for scores intended for older builds.
+
 ## House Style
 
-Use File > House Style or enter HST in the command strip. The five pages cover staff and plate dimensions, spacing, stems and beams, slurs and taper, and ties. All distances use staff spaces. The reference rastral list also shows the physical size of one space.
+Use File > House Style or enter HST in the command strip. The six pages cover staff and plate dimensions, spacing, stems and beams, slurs and taper, ties, and grace and cue sizes. All distances use staff spaces. The reference rastral list also shows the physical size of one space.
 
 - Open loads a named INI into the dialog. Missing settings inherit built-in values.
-- Save As writes all 19 settings under the name you choose. It does not apply the draft. Use a dedicated style file because saving replaces the whole file.
+- Save As writes all 22 settings under the name you choose. It does not apply the draft. Use a dedicated style file because saving replaces the whole file.
 - Apply redraws the score and leaves the dialog open. OK applies and closes it. Cancel discards changes since the last Apply.
 - Defaults returns the draft to the built-in values. Apply or OK confirms them.
 - Explicit per-staff rastral sizes and plate widths in Setup override the corresponding house defaults.
 
-Styles apply to this Ursus session, including projects opened later. They are separate from the .urs score. To set your startup style, use Save As and select HouseStyle.ini beside the executable. Save a separate copy first if you want to retain the old file. View zoom stays in Ursus.ini.
+One applied house style file is linked per project. Save As and Apply in the style dialog, then save the project. Unsaved style edits are session-only. On open, Ursus checks the linked local INI, then its filename beside the project, then HouseStyle.ini beside the executable and finally built-in values. A missing link is retained until another style is applied. View zoom stays in Ursus.ini.
 
 ## Engrave grid and guides
 
@@ -95,11 +199,11 @@ Press / to focus the command strip. In Input, use the caret or click a note. In 
 
 For a curve, select the first note, invoke the command, then double-click the other endpoint or navigate there and press Enter. Either direction works on one staff. Alternatively, extend the selection with Shift+click or Shift+Left/Right before issuing the command. A tie requires the same staff pitch at both ends. Check accidentals manually. To try a tie, load F10, click the lower C of the first chord in bar two, issue TIE and double-click the next C.
 
-Click a curve or use F7. Tab cycles through paired shoulders (center), start, individual shoulders, end and the whole curve (outer double square). Shift+Tab reverses direction. In Engrave, drag a handle or use the arrows at the selected grid interval. Shift mirrors a shoulder edit. Home clears the offsets. Enter accepts changes, Esc restores the selection's original geometry and Delete removes the mark. Placement considers the endpoints. Adjust manually for intervening notes, beams and other marks. HouseStyle.ini controls SlurEndThickness, SlurCenterThickness, SlurLift, TieInset, TieOffset and TieLift in sp.
+Click a curve or use F7. Tab cycles through paired shoulders (center), start, individual shoulders, end and the whole curve (outer double square). Shift+Tab reverses direction. In Engrave, drag a handle or use the arrows at the selected grid interval. Shift mirrors a shoulder edit. Home resets the active handle or all offsets on Whole. Release or nudge to commit. Esc during a drag cancels that drag. Otherwise Esc leaves a handle and then clears the selection. Delete removes the mark. Placement considers the endpoints. Adjust manually for intervening notes, beams and other marks. HouseStyle.ini controls SlurEndThickness, SlurCenterThickness, SlurLift, TieInset, TieOffset and TieLift in sp.
 
 The Input menu has stem commands and the Marks menu has curves and flip. A stem command on any beamed note applies to its group. X on a selected articulation flips its placement. Try ACC, STA or TEN for accent, staccato or tenuto.
 
-Finish Setup before saving. Ctrl+S asks for a file each time. Prototype .urs files store one system, its input events, explicit rests, marks and committed beam edits. Opening returns to Input. Rests temporarily supplied by Engrave, selection, undo history, fonts and external style settings are excluded. Treat this as a version-specific working format.
+Finish Setup before saving. Ctrl+S asks for a file each time and saves all slices, input events, explicit rests, marks, committed beam edits and the style reference. Opening returns to Input on the last active slice. Temporary rests, selections, undo history and fonts are excluded.
 
 ## Setup reference
 
@@ -180,7 +284,7 @@ the window. F4 previews a plate with a fixed width of 90 sp by default.
 PLT accepts 30 to 500 sp. Margins come out of that width. Thin vertical
 guides show the edges. Ctrl+wheel zooms and Shift+wheel pans. Resizing
 does not respace the plate. The Overfull indicator means the material
-needs more room. Plate height follows the staves. Page assembly is pending.
+needs more room. Paper height is project-wide.
 
 ## Rhythm dots
 
@@ -328,27 +432,36 @@ F4 supplies rests for missing time in the preview only.
 
 ## Music typeface
 
-Ursus requests EB-Vivace first, followed by Finale Maestro, Bravura and
-Leland. The lower right shows the selected family. Install one of these
-fonts separately. Ursus checks the face and required glyphs before use.
-The older Windows fallback checks glyph metrics only.
+Ursus privately loads Fonts/EB-Vivace.ttf on supported Windows versions. Keep the Fonts folder beside Ursus.exe. Systems without private font support require an installed EB-Vivace, Finale Maestro, Bravura or Leland. See Fonts/NOTICE.txt and Fonts/OFL.txt.
 
 GDI draws the brace, clefs, digits, heads, rests and flags without smoothing.
 The nominal em is 4 sp. Braces meet the outer staff lines. Brackets have separate hooks.
 Spacing reserves room before accidentals throughout each bar. The gap from
-an accidental to its head stays at 0.4 sp and can tighten to 0.3 sp. Stems use head advances for placement.
+an accidental to its head normally measures 0.4 sp and can tighten locally to 0.3 sp. Stems use head advances for placement.
 Font-specific engraving anchors and optical spacing are still pending.
 
 ## Scope and build
 
 This is a temporary GDI drawing study. The duration weights approximate a
 1.6 ratio per doubling. Dense passages can overlap. No optical collision
-handling, nested tuplets, cross-staff beams,
-page assembly or export yet. Limit eight pitches per chord
+handling, nested tuplets or cross-staff beams yet. Limit eight pitches per chord
 and twelve steps either side of the center line. Legacy Windows untested.
 
 Run .\build-local.ps1 in this folder to rebuild and check the walkthrough
 using the existing experiment's cached x86 import libraries and bundled Zig.
 The alternative .\build.ps1 -Test uses the regular Zig driver where its cache
 renames work. Both use the experiment's CRT-free startup.
+
+
+
+
+
+
+
+
+
+
+
+
+
 

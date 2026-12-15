@@ -21,9 +21,21 @@ static HFONT ui;
 #define DIM RGB(90,90,90)
 #define RED RGB(199,55,40)
 #define PAPER RGB(255,255,255)
+#include "vector.h"
 static void box(int x,int y,int w,int h,COLORREF color){
+    if(w<=0||h<=0)return;
+    if(vectorMode){
+        POINT q[]={{x,y},{x+w,y},{x+w,y+h},{x,y+h}};
+        vectorPoints(dc,q,4,0);return;
+    }
     RECT r={x,y,x+w,y+h};
-    HBRUSH b=CreateSolidBrush(color);FillRect(dc,&r,b);DeleteObject(b);
+    int savedDC=0;
+    if(w<=3||h<=3){
+        LPtoDP(dc,(POINT *)&r,2);savedDC=SaveDC(dc);
+        SetMapMode(dc,MM_TEXT);SetViewportOrgEx(dc,0,0,NULL);
+        r.right=max(r.left+1,r.right);r.bottom=max(r.top+1,r.bottom);
+    }
+    HBRUSH b=CreateSolidBrush(color);FillRect(dc,&r,b);DeleteObject(b);if(savedDC)RestoreDC(dc,savedDC);
 }
 static void label(int x,int y,HFONT font,COLORREF c,const char *str){
     SelectObject(dc,font);SetTextColor(dc,c);TextOutA(dc,x,y,str,lstrlenA(str));
@@ -43,12 +55,53 @@ static void digits(int x,int y,int n){
 static int keyOffset(int n){return cfg.keySig<0?(102*n+5)/10:12*n;}
 static int keyWidth(void){return keyOffset(max(cfg.keySig,-cfg.keySig));}
 static int hitY[STAVES];
-static void smallClef(int x,int y,int bass){
+static void smallClef(int a,int t,int px,int y,Event *e){
     HFONT old=music;
     music=CreateFontA(-MulDiv(40,style.small,100),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
         OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,face);
-    glyph(x,y+(bass?-10:10),bass?0xe062:0xe050,INK);
-    SelectObject(dc,old);DeleteObject(music);music=old;
+    int b=clefBar(a,t),bass=e->clef==2,state=SaveDC(dc);
+    WCHAR code=bass?0xe062:0xe050;
+    int x=px-graceWidth(e)-signReach(a,t,onsetGap[a][t])-6-clefSlot(e,0);
+    if(b){
+        /* Align the actual outline with the rule, independent of the
+           following accidental, note offset, or time/key change. */
+        static POINT pts[2048];static BYTE types[2048];
+        int mode=vectorMode;vectorMode=0;
+        BeginPath(dc);glyph(0,0,code,INK);EndPath(dc);vectorMode=mode;
+        int temp=deviceSpace(),n=GetPath(dc,pts,types,2048);
+        RestoreDC(dc,temp);AbortPath(dc);
+        int edge=n>0?pts[0].x:deviceScale(advance(code),1);
+        for(int j=1;j<n;j++)edge=max(edge,pts[j].x);
+        OffsetViewportOrgEx(dc,MulDiv(lines[a][b],zoom,10)-deviceScale(SP(1),1)-edge,0,NULL);
+        x=0;
+    }
+    glyph(x,y+(bass?-10:10),code,INK);
+    RestoreDC(dc,state);SelectObject(dc,old);DeleteObject(music);music=old;
+}
+/* Use the same reference-space x coordinates for staves and connectors. */
+static void ruleStroke(int x,int y,int width,int height){
+    POINT p[2]={{x,y},{x+width,y+height}};
+    LPtoDP(dc,p,2);
+    int state=SaveDC(dc);SetMapMode(dc,MM_TEXT);
+    int w=max(1,p[1].x-p[0].x);
+    box(p[1].x-w,p[0].y,w,max(1,p[1].y-p[0].y),INK);RestoreDC(dc,state);
+}
+static void drawRule(int kind,int x,int top,int height,int staff){
+    const Rule *r=rules+kind;
+    ruleStroke(x+r->thin,top,1,height);
+    if(r->second>=0)ruleStroke(x+r->second,top,1,height);
+    if(r->thick>=0)ruleStroke(x+r->thick,top,5,height);
+    if(staff<0)return;
+    for(int i=0;i<2;i++){
+        int d=i?r->dotR:r->dotL;
+        if(d<0)continue;
+        HGDIOBJ brush=SelectObject(dc,GetStockObject(BLACK_BRUSH)),pen=SelectObject(dc,GetStockObject(NULL_PEN));
+        for(int j=0;j<2;j++){
+            int y=top+scaled(staff,15+10*j);
+            Ellipse(dc,x+d-3,y-3,x+d+3,y+3);
+        }
+        SelectObject(dc,brush);SelectObject(dc,pen);
+    }
 }
 static void drawStaff(int a,int x,int y,int right){
     hitY[a]=MulDiv(y,zoom,10);
@@ -66,15 +119,19 @@ static void drawStaff(int a,int x,int y,int right){
             box(staffX(a,i)-7,-20,max(1,staffX(a,next)-staffX(a,i)-2),41,RGB(255,214,215));i=next;
         }
     }
-    if(anchor>=0&&!setup&&s.staff==a){
-        int l=staffX(a,min(anchor,s.t)),r=staffX(a,max(anchor,s.t));
-        box(l-9,-20,r-l+18,41,RGB(195,220,255));
+    if(!merged(a)){
+    char name[6]={(char)('A'+a),0};
+    if(voice(a)){
+        if(s.preview&&setup!=NEW_SYSTEM)wsprintfA(name,"%c/%c",'A'+a,'B'+a);
+        else name[1]=voice(a)>0?'+':'-';
     }
-    char name[2]={(char)('A'+a),0};
-    label(6,y-9,ui,!setup&&s.staff==a?TEAL:DIM,name);
-    for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
-    for(int i=1;i<cfg.bars;i++)box(local(a,lines[a][i]),y-20,1,41,INK);
-    box(right,y-20,2,41,INK);
+    if(extensions&&!setup&&!assembly)for(int i=3;i<=7;i++){
+        box(x,y-i*10,right-x,1,RGB(218,232,250));
+        box(x,y+i*10,right-x,1,RGB(218,232,250));
+    }
+    if(!assembly)label(6,y-9,ui,!setup&&s.staff==a?TEAL:DIM,name);
+    if(!vectorMode)for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
+
     int bass=cfg.bass[a];
     glyph(x+10,y+(bass?-10:10),bass?0xe062:0xe050,INK);
     static const int sharp[]={4,1,5,2,-1,3,0},flat[]={0,3,-1,2,-2,1,-3};
@@ -82,34 +139,37 @@ static void drawStaff(int a,int x,int y,int right){
         int step=(cfg.keySig>0?sharp[i]:flat[i])-2*bass;
         centered(x+50+keyOffset(i),y-5*step,cfg.keySig>0?0xe262:0xe260,INK);
     }
-    int meter=x+keyWidth()+64;
+    int meter=x+(reserves(cfg.change[a][0],2)?keyWidth():0)+64;
     if(cfg.change[a][0].hidden&1){}else if(cfg.common)centered(meter,y,0xe08a,INK);
     else {digits(meter,y-10,cfg.num);digits(meter,y+10,cfg.den);}
     int previousKey=cfg.change[a][0].hidden&2?0:cfg.keySig;
     for(int b=1;b<cfg.bars;b++){
-        int left=local(a,lines[a][b])+12;
+        int left=local(a,lines[a][b]+rules[cfg.rule[a][b]].width-1)+12;
         Signature q=cfg.change[a][b];
         if(q.key){
             int value=q.key-8,k=value?value:previousKey;
             int low=setup==NEW_SYSTEM?bass:pitchCenter(a,barStart(&cfg,a,b))==22;
-            for(int j=0;j<magnitude(k);j++){
+            if(reserves(q,2))for(int j=0;j<magnitude(k);j++){
                 int step=(k>0?sharp[j]:flat[j])-2*low;
-                centered(left,y-step*5,!value?0xe261:value>0?0xe262:0xe260,INK);
+                if(!(q.hidden&2))centered(left,y-step*5,!value?0xe261:value>0?0xe262:0xe260,INK);
                 left+=12;
             }
-            previousKey=value;left+=8;
+            previousKey=value;if(reserves(q,2))left+=8;
         }
         if(q.num&&!(q.hidden&1)){
             if(q.common)centered(left+9,y,0xe08a,INK);
             else{digits(left+9,y-10,q.num);digits(left+9,y+10,q.den);}
         }
     }
+    }
     int last=tail(a);
     for(int t=0;t<last;){
         Event *e=&s.notes[a][t];
         int px=staffX(a,t);
-        if(e->clef)smallClef(px-36,y,e->clef==2);
+        graceRun(a,t,px,e);
+        if(e->clef&&!merged(a))smallClef(a,t,px,y,e);
         if(e->dur){
+            HFONT original=music;if(e->cue)music=sizedFont(cuePercent*100);
             if(e->beamEnd&&beamable(a,t,e->beamEnd))startBeam(a,t,y);
             if(e->actual&&!e->index){
                 int lastTime=t+tupletTime(e->actual-1,e->written,e->actual,e->normal);
@@ -135,23 +195,29 @@ static void drawStaff(int a,int x,int y,int right){
                     RestoreDC(dc,tupletDC);
                 }
             }
-            event(a,t,px,y,e,x);t+=e->dur;}
+            event(a,t,px,y,e,x);
+            if(e->cue){SelectObject(dc,original);DeleteObject(music);music=original;}
+            t+=e->dur;}
         else{
             t+=capacity(a,t);
         }
     }
+    if(!setup&&last<endOf(a))graceRun(a,last,staffX(a,last),&s.notes[a][last]);
     if(!setup)renderMarks(a,x);
-    if(!setup&&s.preview&&noteFocus&&a==s.staff){
+    if(!assembly&&!setup&&s.preview&&noteFocus&&a==s.staff){
         box(staffX(a,s.t)-9,-20,2,41,TEAL);
-        box(staffX(a,s.t)-12,(center(a)-s.pitch)*5-1,5,2,TEAL);
+        Event *focus=&s.notes[a][s.t];
+        int at=focus->dur&&!focus->n?restY(a,focus):(center(a)-s.pitch)*5;
+        box(staffX(a,s.t)-12,at-1,5,2,TEAL);
+        if(focus->hidden)label(staffX(a,s.t)-5,at-7,ui,TEAL,"H");
     }
     if(!setup&&!s.preview&&a==s.staff){
         int px=staffX(a,s.t),z=y+5*(center(a)-s.pitch);
-        if(s.t==last&&s.notes[a][s.t].clef)smallClef(px-36,y,s.notes[a][s.t].clef==2);
+        if(s.t==last&&s.notes[a][s.t].clef)smallClef(a,s.t,px,y,&s.notes[a][s.t]);
         box(px-11,y-66,2,132,TEAL);
         for(int i=0;i<7;i++)box(px-10+i,z-6+i,1,13-2*i,TEAL);
         if(s.pendingSign)centered(px-21,z,s.pendingSign,TEAL);
-        if(s.rest)label(px-4,z-10,ui,TEAL,"R");
+        if(s.rest)label(px-4,z-10,ui,TEAL,s.rest==2?"H":"R");
         else if(!s.notes[a][s.t].dur){
             int w=advance(0xe0a4);
             for(int j=30;j<=magnitude(z-y);j+=10)
@@ -161,83 +227,121 @@ static void drawStaff(int a,int x,int y,int right){
     }
     RestoreDC(dc,state);
 }
+#undef TextOutA
+#undef TextOutW
+#undef Ellipse
+#undef Polygon
+#undef Polyline
+#undef LineTo
 #include "workspace.h"
-static int viewSpan,panning,startPan,startScroll;
+#include "splash.h"
+#include "console.h"
+#include "properties.h"
+static int panning,startPan,startScroll;
 static POINT panOrigin;
 static void zoomAt(HWND win,int target,int x,int y){
     RECT r;GetClientRect(win,&r);
     y-=TOPBAR;
-    int next=max(5,min(48,target));
-    int oldTop=max(104,(MulDiv(r.bottom-48-TOPBAR,10,zoom)-viewSpan)/2);
-    int newTop=max(104,(MulDiv(r.bottom-48-TOPBAR,10,next)-viewSpan)/2);
+    int next=max(1,min(48,target));
     panX+=MulDiv(x,10,zoom)-MulDiv(x,10,next);
-    scrollY+=MulDiv(y,10,zoom)-MulDiv(y,10,next)+newTop-oldTop;
+    scrollY+=MulDiv(y,10,zoom)-MulDiv(y,10,next);
     follow=0;zoom=next;InvalidateRect(win,NULL,FALSE);
 }
-static void scoreView(int w,int h){
-    signCount=0;
-    hitCount=0;ZeroMemory(markVisible,sizeof markVisible);
-    char pos[32],status[128];
-    int screenW=w,screenH=h;
+static int systemRows(const SystemSpec *spec,int merge,int *pos){
+    int bottom=0,last=0;
+    for(int a=0;a<spec->count;a++){
+        if(merge&&a&&spec->pair[a-1]){
+            if(pos)pos[a]=pos[a-1];
+            continue;
+        }
+        int half=MulDiv(20,spec->ras[a]?spec->ras[a]:style.reference,style.reference);
+        if(a){
+            int gap=spec->gaps[last]?spec->gaps[last]:spec->gap;
+            bottom+=gap?gap:172;
+        }
+        if(pos)pos[a]=bottom+half;
+        bottom+=2*half;last=a;
+    }
+    return bottom;
+}
+/* Use the staff's own transform for both line edges. Emit overlapping
+   rectangles in one nonzero fill so antialiasing covers each corner once. */
+static int staffEdge(int a,int y,int line){
+    return MulDiv(y,zoom,10)+MulDiv(line,zoom*staffSpace(a),10*style.reference);
+}
+static void addInkRect(POINT *p,BYTE *types,int *n,int x,int y,int right,int bottom){
+    int i=*n;
+    p[i]=(POINT){x,y};p[i+1]=(POINT){right,y};p[i+2]=(POINT){right,bottom};p[i+3]=(POINT){x,bottom};
+    types[i]=PT_MOVETO;types[i+1]=types[i+2]=PT_LINETO;types[i+3]=PT_LINETO|PT_CLOSEFIGURE;*n+=4;
+}
+static void staffFrame(int x,int right,int *posY,int systemic){
+    static POINT p[4*(5*STAVES+1)];static BYTE types[4*(5*STAVES+1)];
+    int n=0,last=cfg.count-1;
+    if(merged(last))last--;
+    if(systemic){
+        int top=staffEdge(0,posY[0],-20),bottom=staffEdge(last,posY[last],21);
+        int l=MulDiv(x,zoom,10),r=MulDiv(x+2,zoom,10);
+        if(vectorMode)addInkRect(p,types,&n,l,top,r,bottom);
+        else{
+            int state=deviceSpace();
+            box(l,top,max(1,r-l),bottom-top,INK);RestoreDC(dc,state);
+        }
+    }
+    if(!vectorMode)return;
+    for(int a=0;a<cfg.count;a++)if(!merged(a)){
+        int l=MulDiv(x+cfg.leftInset[a],zoom,10),r=MulDiv(right-cfg.rightInset[a],zoom,10);
+        for(int k=-20;k<=20;k+=10)
+            addInkRect(p,types,&n,l,staffEdge(a,posY[a],k),r,staffEdge(a,posY[a],k+1));
+    }
+    geometry(p,types,n,-1);
+}
+static void paintSystem(int origin,int topLine,int h){
+    signCount=hitCount=0;ZeroMemory(markVisible,sizeof markVisible);
     int state=SaveDC(dc);
     SetMapMode(dc,MM_ANISOTROPIC);
-    SetWindowExtEx(dc,SP(1),SP(1),NULL);
-    SetViewportExtEx(dc,zoom,zoom,NULL);
-    w=MulDiv(w-DOCK,SP(1),zoom);
-    h=MulDiv(h-48-TOPBAR,SP(1),zoom)+48;
-    int posY[STAVES]={0},depth[STAVES]={0},offset[GROUPS];
-    int plate=s.preview&&setup!=NEW_SYSTEM;
-    int autoStep=plate?SP(21.2):max(142,min(212,(h-48)/cfg.count));
-    for(int a=1;a<cfg.count;a++){
-        int gap=cfg.gaps[a-1]?cfg.gaps[a-1]:cfg.gap;
-        posY[a]=posY[a-1]+scaled(a-1,20)+scaled(a,20)+(gap?gap:autoStep-40);
-    }
-    int span=posY[cfg.count-1],room=h-48;
-    viewSpan=span;scrollMax=max(0,span+208-room);
-    scrollY=max(0,min(scrollY,scrollMax));
-    if(follow&&!setup){
-        int at=posY[s.staff];
-        if(at<scrollY)scrollY=at;
-        if(at+208>room+scrollY)scrollY=at+208-room;
-        follow=0;
-    }
-    int first=max(104,(room-span)/2)-scrollY;
-    for(int a=0;a<cfg.count;a++)posY[a]+=first+MulDiv(TOPBAR,10,zoom);
-    int gutter=46;
+    SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
+    int posY[STAVES],depth[STAVES]={0},offset[GROUPS];
+    systemRows(&cfg,s.preview&&setup!=NEW_SYSTEM,posY);
+    int span=posY[cfg.count-1]-posY[0];
+    for(int a=0;a<cfg.count;a++)posY[a]+=topLine;
     for(int i=0;i<cfg.group;i++){
-        Group g=cfg.layers[i];
-        int inset=0;
+        Group g=cfg.layers[i];int inset=0;
         for(int a=g.top;a<=g.bottom;a++)inset=max(inset,depth[a]);
         offset[i]=inset;
-
         int thickness=g.kind==1?style.brace+1:20-style.hook;
         for(int a=g.top;a<=g.bottom;a++)depth[a]=inset+thickness;
-        gutter=max(gutter,depth[g.top]+24);
     }
-    int x=gutter+cfg.left,right=(plate?gutter+plateWidth():w-SP(4.8))-cfg.right;
-    int l=0,r=0;
-    for(int a=0;a<cfg.count;a++){
-        l=max(l,cfg.leftInset[a]);r=max(r,cfg.rightInset[a]);
-    }
+    int x=origin+cfg.left,right=origin+plateWidth()-cfg.right;
     int headWidth=0;
-    for(int i=0;i<cfg.count;i++)headWidth=max(headWidth,scaled(i,keyWidth()+100));
-    int minimum=x+headWidth+14+(l+r)+cfg.bars*62;
-    minimum=plate?right:max(minimum,right);
-    layout(x+headWidth,minimum-14);
-    if(!plate)minimum+=overflow;
-    panMax=max(0,minimum+overflow+cfg.right+SP(4.8)-w);panX=min(panMax,max(0,panX));
-    right=minimum-panX;x-=panX;systemX=MulDiv(x,zoom,SP(1));
-    layout(x+headWidth,right-14);
-    box(0,0,w+2,h,PAPER);
-    if(plate){
-        box(x-cfg.left-SP(0.2),0,1,h+100,RGB(207,207,207));
-        box(right+cfg.right+SP(0.2),0,1,h+100,RGB(207,207,207));
+    for(int i=0;i<cfg.count;i++){
+        if(merged(i))continue;
+        Signature q=cfg.change[i][0];
+        int width=scaled(i,62+(reserves(q,2)?keyWidth():0)+(reserves(q,1)?38:0));
+        headWidth=max(headWidth,width);
     }
-    if(cfg.line)box(x,posY[0]-scaled(0,20),2,span+scaled(0,20)+scaled(cfg.count-1,20)+1,INK);
+    systemX=MulDiv(x,zoom,10);
+    layout(x+headWidth,right);
+    if(topLine==-100000){RestoreDC(dc,state);return;}
+    /* Paint all selection backgrounds before connectors, staves and music. */
+    if(!setup&&!assembly){
+        int a=s.staff,first=s.t,last=s.t;
+        if(anchor>=0){first=min(anchor,s.t);last=max(anchor,s.t);}
+        else if(selected>=0){a=marks[selected].a;first=marks[selected].t;last=marks[selected].end;}
+        else if(editA>=0){a=editA;first=editT;last=s.notes[a][first].beamEnd;}
+        int part=s.preview?voice(a):0;
+        if(anchor>=0||part){
+            int x1=xpos[a][first],x2=xpos[a][last],pad=scaled(a,9);
+            int top=posY[a]-(part<0?0:scaled(a,20));
+            int bottom=posY[a]+(part>0?0:scaled(a,20));
+            box(min(x1,x2)-pad,top,magnitude(x2-x1)+2*pad,bottom-top+1,RGB(195,220,255));
+        }
+    }
+    staffFrame(x,right,posY,cfg.line&&span);
     for(int i=0;i<cfg.group;i++){
         Group g=cfg.layers[i];
         int top=posY[g.top]-scaled(g.top,20),bottom=posY[g.bottom]+scaled(g.bottom,20),edge=x-offset[i];
-        if(bottom<0||top>h+100)continue;
+        if(posY[g.top]==posY[g.bottom])continue;
+        if(!assembly&&(bottom<0||top>h+100))continue;
         if(g.kind==1)drawBrace(edge-1,bottom,bottom-top);
         else{
             edge+=style.hook;
@@ -246,58 +350,75 @@ static void scoreView(int w,int h){
             glyph(edge-18,bottom+2,0xe004,INK);
         }
     }
-    for(int a=0;a<cfg.count;a++)if(posY[a]>-110&&posY[a]<room+110+MulDiv(TOPBAR,10,zoom))
+    for(int a=0;a<cfg.count;a++)hitY[a]=MulDiv(posY[a],zoom,10);
+    for(int a=0;a<cfg.count;a++)if(assembly||(posY[a]>-110&&posY[a]<h+110))
         drawStaff(a,x+cfg.leftInset[a],posY[a],right-cfg.rightInset[a]);
-    for(int a=0;a+1<cfg.count;a++)if(cfg.join[a]){
-        int y=posY[a]+scaled(a,20),length=posY[a+1]-scaled(a+1,20)-y;
-        for(int b=1;b<cfg.bars;b++)if(lines[a][b]==lines[a+1][b])box(lines[a][b],y,1,length,INK);
-        int end=right-cfg.rightInset[a];
-        if(cfg.rightInset[a]==cfg.rightInset[a+1])box(end,y,2,length,INK);
+    for(int a=0;a<cfg.count;a++)for(int b=0;b<=cfg.bars;b++){
+        if(merged(a))continue;
+        int kind=cfg.rule[a][b];
+        if(!b&&!kind)continue;
+        int edge=right-cfg.rightInset[a],xx=b==cfg.bars?edge-rules[kind].width:lines[a][b];
+        int y=posY[a],half=scaled(a,20);
+        drawRule(kind,xx,y-half,2*half+1,a);
+        int next=a+1;
+        if(next<cfg.count&&merged(next))next++;
+        if(next>=cfg.count||(!cfg.join[a]&&!cfg.join[next-1])||kind!=cfg.rule[next][b])continue;
+        if(b==cfg.bars?cfg.rightInset[a]!=cfg.rightInset[next]:xx!=lines[next][b])continue;
+        int len=posY[next]-scaled(next,20)-y-half;
+        if(len>0)drawRule(kind,xx,y+half,len,-1);
     }
-    RestoreDC(dc,state);drawGuides(screenW,screenH-48);handles();markHandles();signHandles(screenW-DOCK,screenH-48);w=screenW;h=screenH;
-    RECT bar={0,h-48,w,h};
-    FillRect(dc,&bar,GetSysColorBrush(COLOR_BTNFACE));
-    DrawEdge(dc,&bar,EDGE_ETCHED,BF_TOP);
-    if(setup){
-        label(8,h-40,ui,GetSysColor(COLOR_BTNTEXT),prompt);
-        wsprintfA(status,"%d staves    %d bars    %d/%d    Margins %d.%d, %d.%d sp    Key %d",
-            cfg.count,cfg.bars,cfg.num,cfg.den,cfg.left/10,cfg.left%10,cfg.right/10,cfg.right%10,cfg.keySig);
-        if(cfg.group&&cfg.layers[cfg.group-1].kind==1){
-            const char *sizes[]={"small","regular","large","largest"};
-            Group g=cfg.layers[cfg.group-1];
-            int span=posY[g.bottom]-posY[g.top]+scaled(g.top,20)+scaled(g.bottom,20);
-            wsprintfA(status+lstrlenA(status),"    %d.%d sp %s",span/10,span%10,
-                alternateBraces?sizes[braceSize(span)]:"standard");
-        }
-        if(w>960)wsprintfA(status+lstrlenA(status),"   %d.%03d mm/sp",style.reference/1000,style.reference%1000);
-        label(330,h-40,ui,GetSysColor(COLOR_BTNTEXT),status);
-        label(8,h-19,ui,*feedback?RED:GetSysColor(COLOR_BTNTEXT),
-            !*feedback&&setup==ENGRAVE_LAYOUT?"GAP A 12     EDGE B 2 4     BRK A B BRACKET     DONE   Apply and respace     Esc   Cancel":
-            *feedback?feedback:"SYS   SBL   CLF   KSG   TSG   BRK   BAR   GAP   EDGE   BLC   PLT    INP   Apply      Esc   Cancel      F1   Help");
-        return;
+
+    RestoreDC(dc,state);
+}
+#include "assembly.h"
+#include "output.h"
+static void scoreView(int w,int h){
+    int pw=physical(paper.width),ph=physical(paper.height),top=physical(paper.top);
+    int rows[STAVES];int height=systemRows(&cfg,s.preview&&setup!=NEW_SYSTEM,rows);
+    int inset=cfg.pageTop?cfg.pageTop-1:0;
+    int extra=0;
+    if(!assembly){paintSystem(physical(paper.left),-100000,0);extra=overflow;}
+    int contentW=pw+32+extra,contentH=max(ph,top+inset+height+65)+32;
+    if(assembly){
+        preparePages();
+        int fit=min((w-DOCK-32)*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph);
+        zoom=max(1,fit+assemblyZoom);contentW=pw+32;contentH=ph+32;
     }
-    address(pos);
-    wsprintfA(status,"%s    %s    %c%d    %s",s.preview?"Engrave":"Input",pos,
-              "CDEFGAB"[s.pitch%7],s.pitch/7,s.chord?"Chord":s.rest?"Rest":"");
-    if(s.pendingSign){
-        static const char *signs[]={"Flat","Natural","Sharp","Double sharp","Double flat"};
-        lstrcatA(status,"  ");lstrcatA(status,signs[s.pendingSign-0xe260]);
+    for(int pass=0;pass<3;pass++){
+        panMax=max(0,contentW-MulDiv(w-DOCK-barW,10,zoom));
+        scrollMax=max(0,contentH-MulDiv(h-STRIP-logHeight-barH-TOPBAR,10,zoom));
+        if(scrollMax)barW=GetSystemMetrics(SM_CXVSCROLL);
+        if(panMax)barH=GetSystemMetrics(SM_CYHSCROLL);
     }
-    COLORREF text=GetSysColor(COLOR_BTNTEXT);
-    if(tupletN)wsprintfA(status+lstrlenA(status),"  %d:%d",tupletN,tupletD);
-    if(s.dots)lstrcatA(status,&"...."[4-s.dots]);
-    label(10,h-42,ui,text,"Command");
-    label(324,h-42,ui,text,status);
-    char plateLabel[60];
-    int physical=MulDiv(plateWidth(),style.reference,1000);
-    wsprintfA(plateLabel,"%d.%d sp  /  %d.%d mm%s",plateWidth()/10,plateWidth()%10,physical/10,physical%10,overflow?"  Overfull":"");
-    label(w<750?482:530,h-42,ui,text,plate?plateLabel:s.aligned?"Lineup + Justify":"Independent staves");
-    if(w>860){
-        char sizeText[80];int um=staffSpace(s.staff);
-        wsprintfA(sizeText,"%s   %d.%03d mm/sp",face,um/1000,um%1000);
-        label(w-186,h-42,ui,text,sizeText);
+    int room=MulDiv(h-STRIP-logHeight-barH-TOPBAR,10,zoom);
+    int wide=MulDiv(w-DOCK-barW,10,zoom);
+    if(follow&&!setup&&!assembly){
+        int at=16+top+inset+rows[s.staff];
+        if(at-78<scrollY)scrollY=at-78;
+        if(at+78>room+scrollY)scrollY=at+78-room;
     }
-    label(10,h-22,ui,text,*notice?notice:"F5   Setup / layout      F1   Keyboard help");
+    follow=0;scrollY=max(0,min(scrollY,scrollMax));panX=max(0,min(panX,panMax));
+    int ox=max(16,(wide-pw)/2)-panX,oy=MulDiv(TOPBAR,10,zoom)+max(16,(room-ph)/2)-scrollY;
+    int left=ox+physical(paper.left),start=oy+top;
+    int state=SaveDC(dc);
+    IntersectClipRect(dc,0,TOPBAR,w-DOCK-barW,h-STRIP-barH-logHeight);
+    box(0,TOPBAR,w,h,RGB(182,184,186));
+    SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
+    box(ox+4,oy+4,pw,ph,RGB(110,110,110));box(ox,oy,pw,ph,PAPER);
+    int uw=usableWidth(),uh=usableHeight();
+    COLORREF guide=RGB(214,220,227);
+    box(left,start,uw,1,guide);box(left,start,1,uh,guide);
+    box(left+uw,start,1,uh,guide);box(left,start+uh,uw,1,!assembly&&height+inset>uh?RED:guide);
+    if(assembly)drawAssembly(left,start);
+    else paintSystem(left,start+inset,MulDiv(h,10,zoom));
+    RestoreDC(dc,state);
+    if(!assembly){drawGuides(w,h-STRIP-logHeight-barH);handles();markHandles();signHandles(w-DOCK,h-STRIP-logHeight-barH);}
+    RECT corner={w-DOCK-barW,h-STRIP-logHeight-barH,w-DOCK,h-STRIP-logHeight};
+    FillRect(dc,&corner,GetSysColorBrush(COLOR_BTNFACE));
+    int cw=max(1,corner.left),ch=max(1,corner.top-TOPBAR);
+    placeScroll(hbar,0,corner.top,cw,barH,max(1,MulDiv(cw,10,zoom)),panMax,panX);
+    placeScroll(vbar,corner.left,TOPBAR,barW,ch,max(1,MulDiv(ch,10,zoom)),scrollMax,scrollY);
+    drawConsole(w,h);
 }
 static const char *actions[]={"BEM","UNB","SU","SD","SO","CLF TR","CLF BA","CLF NONE"};
 static int rangeDrag,rangeX;
@@ -308,6 +429,24 @@ static int pickNote(int x,int y,int extend,int confirm){
     }
     if(staff<0||distance>zoom*8)return 0;
     int best=-1;distance=zoom*3;
+    if(s.preview&&cfg.pair[staff]){
+        int upper=staff,bestCost=100000;
+        for(int a=upper;a<=upper+1;a++){
+            if((selecting||extend)&&s.staff>=upper&&s.staff<=upper+1&&s.staff!=a)continue;
+            for(int t=0;t<endOf(a);t++){
+                Event *ev=&s.notes[a][t];if(!ev->dur||ev->hidden)continue;
+                int dx=magnitude(x-MulDiv(xpos[a][t],zoom,10));
+                if(dx>=zoom*3)continue;
+                for(int j=0;j<max(1,ev->n);j++){
+                    int z=ev->n?(pitchCenter(a,t)-ev->p[j])*5:restY(a,ev);
+                    int dy=magnitude(y-hitY[a]-MulDiv(scaled(a,z),zoom,10));
+                    int cost=dx*2+dy;
+                    if(cost<bestCost){staff=a;best=t;bestCost=cost;}
+                }
+            }
+        }
+        distance=0;
+    }
     for(int i=0;i<endOf(staff);i++)if(s.notes[staff][i].dur){
         int d=magnitude(x-MulDiv(xpos[staff][i],zoom,10));
         if(d<distance){best=i;distance=d;}
@@ -333,10 +472,51 @@ static HMENU gridMenu,arts,dyn,edit,range,curves;
 static const int grids[]={40,20,10,5,0};
 static const char *markActions[]={"CRE","DIM","ACC","STA","TEN","STI","MAR","FER","TR","TURN","MOR","INV",
     "DYN ppp","DYN pp","DYN p","DYN mp","DYN mf","DYN f","DYN ff","DYN fff","DYN sfz","DYN fp"};
+static void resetView(void){
+    panX=scrollY=0;follow=1;signStaff=-1;noteFocus=1;ready();
+}
+static void restEdit(int step){
+    if(selected>=0){
+        if(!step&&saveBatch(marks[selected].a))marks[selected].hidden^=1;
+        return;
+    }
+    Event *e=&s.notes[s.staff][s.t];
+    if(!e->dur||e->n||editA>=0||signStaff>=0){notice="Choose a rest or a mark.";return;}
+    if(step&&(!s.preview||magnitude(e->restSteps+step)>64))return;
+    if(!saveBatch(s.staff))return;
+    if(step)e->restSteps+=step;
+    else e->hidden^=1;
+    if(s.preview)draft.notes[s.staff][s.t]=*e;
+    notice=e->hidden?"Rest hidden   H to show":"Rest   H to hide";
+}
+static int projectCommand(HWND win,const char *v){
+    if(!lstrcmpA(v,"HID"))restEdit(0);
+    else if(!lstrcmpA(v,"HR")&&!s.preview){
+        s.rest=2;s.pendingSign=graceMode=0;s.pitch=center(s.staff);
+        notice="Hidden rest   Enter duration";
+    }else if(!lstrcmpA(v,"EXT"))SendMessageA(win,WM_COMMAND,766,0);
+    else if(v[0]=='S'&&v[1]=='L'&&v[2]=='C'&&v[3]==' '){
+        if(!goSlice(decimal(v+4)-1))notice="Choose an existing slice number.";
+    }else return 0;
+    return 1;
+}
 static HMENU menus(void){
     HMENU menu=CreateMenu(),file=CreatePopupMenu();edit=CreatePopupMenu();
     AppendMenuA(file,MF_STRING,510,"&Open project...\tCtrl+O");
     AppendMenuA(file,MF_STRING,511,"&Save project as...\tCtrl+S");
+    AppendMenuA(file,MF_SEPARATOR,0,NULL);
+    AppendMenuA(file,MF_STRING,870,"Export current page...");
+    AppendMenuA(file,MF_STRING,871,"Export selected slice...");
+    AppendMenuA(file,MF_STRING,872,"Print current page...\tCtrl+P");
+    AppendMenuA(file,MF_STRING,873,"Print selected slice...");
+    AppendMenuA(file,MF_SEPARATOR,0,NULL);
+    AppendMenuA(file,MF_STRING,860,"Slice list...\tSLC");
+    AppendMenuA(file,MF_STRING,619,"Page setup...\tPAG");
+    AppendMenuA(file,MF_STRING,514,"Append slice from previous\tNXT");
+    AppendMenuA(file,MF_STRING,515,"Previous slice\tCtrl+PgUp");
+    AppendMenuA(file,MF_STRING,516,"Next slice\tCtrl+PgDn");
+    AppendMenuA(edit,MF_STRING,517,"Hidden rest entry\tHR");
+    AppendMenuA(edit,MF_STRING,518,"Hide / show rest or mark\tH");
     AppendMenuA(file,MF_STRING,512,"&New draft\tCtrl+N");
     AppendMenuA(file,MF_STRING,VK_F10,"&Mary Had a Little Lamb\tF10");
     AppendMenuA(file,MF_SEPARATOR,0,NULL);
@@ -345,38 +525,67 @@ static HMENU menus(void){
     AppendMenuA(file,MF_STRING,500,"E&xit");
     AppendMenuA(edit,MF_STRING,UNDO_EDIT,"&Undo\tCtrl+Z");
     AppendMenuA(edit,MF_STRING,REDO_EDIT,"&Redo\tCtrl+Shift+Z");
+    AppendMenuA(edit,MF_STRING,PROP,"&Properties...\tAlt+Enter");
+    AppendMenuA(edit,MF_STRING,LOCAL_MARK,"Cycle marks at onset\tCtrl+F7");
+    AppendMenuA(edit,MF_STRING,END_TUPLET,"End tuplet entry\tTUP OFF");
     AppendMenuA(edit,MF_STRING,VK_BACK,"Delete &previous\tBackspace");
     AppendMenuA(edit,MF_STRING,VK_DELETE,"&Delete event\tDel");
     AppendMenuA(edit,MF_STRING,VK_TAB,"Toggle &chord mode\tTab");
     AppendMenuA(edit,MF_STRING,501,"&Repeat\tShift+R");
+    AppendMenuA(edit,MF_STRING,850,"Centered bar rest\tMBR");
+    AppendMenuA(edit,MF_STRING,851,"Respace with offsets\tRSP");
     AppendMenuA(edit,MF_STRING,VK_SPACE,"&Space (Lineup and Justify)\tSpace");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)file,"&File");
     HMENU nav=CreatePopupMenu();
     AppendMenuA(nav,MF_STRING,VK_F2,"&Setup\tF2");
     AppendMenuA(nav,MF_STRING,VK_F3,"&Input\tF3");
     AppendMenuA(nav,MF_STRING,VK_F4,"&Engrave\tF4");
+    AppendMenuA(nav,MF_STRING,VK_F11,"&Assembly\tF11");
     AppendMenuA(nav,MF_SEPARATOR,0,NULL);
+    AppendMenuA(nav,MF_STRING,VK_F12,"Command &history\tF12");
     AppendMenuA(nav,MF_STRING|MF_CHECKED,VK_F8,"Tool &palette\tF8");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)nav,"&Workspace");
     HMENU tools=CreatePopupMenu();
     AppendMenuA(tools,MF_STRING,VK_F5,"&Edit current system / layout\tF5");
     for(int i=0;i<16;i++)if(i!=7&&i!=10)AppendMenuA(tools,MF_STRING,600+i,findButton(600+i)->caption);
+    AppendMenuA(tools,MF_STRING,616,"Barline type...\tBLN");
+    AppendMenuA(tools,MF_STRING,618,"Pair voices...\tVOI");
+    AppendMenuA(tools,MF_STRING,620,"Top staff inset...\tTOP");
+    AppendMenuA(tools,MF_STRING,619,"Page dimensions...\tPAG");
+    AppendMenuA(tools,MF_STRING,617,"Signature visibility...\tVIS");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)tools,"&System");
     AppendMenuA(edit,MF_SEPARATOR,0,NULL);
     const char *names[]={"Beam (BEM)\tShift+B","Remove beam (UNB)","Stem up (SU)","Stem down (SD)",
         "Default stem (SO)","Treble change","Bass change","Remove clef change"};
     for(int i=0;i<8;i++)AppendMenuA(edit,MF_STRING,700+i,names[i]);
+    HMENU sizeMenu=CreatePopupMenu();
+    AppendMenuA(sizeMenu,MF_STRING,520,"Unslashed grace entry\tGRA");
+    AppendMenuA(sizeMenu,MF_STRING,521,"Slashed grace entry\tGRS");
+    AppendMenuA(sizeMenu,MF_STRING,522,"End grace entry\tGRA OFF");
+    AppendMenuA(sizeMenu,MF_STRING,523,"Remove last grace\tGRA DEL");
+    AppendMenuA(sizeMenu,MF_SEPARATOR,0,NULL);
+    AppendMenuA(sizeMenu,MF_STRING,524,"Toggle cue size\tCUE");
+    AppendMenuA(sizeMenu,MF_STRING,525,"Begin cue entry\tCUE ON");
+    AppendMenuA(sizeMenu,MF_STRING,526,"End cue entry\tCUE OFF");
+    AppendMenuA(edit,MF_POPUP,(UINT_PTR)sizeMenu,"Grace notes and cues");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)edit,"&Edit");
     range=CreatePopupMenu();
     const char *bulk[]={"Delete events (Input)","Delete enclosed marks","Flip stems and marks","Flip marks only",
         "Force stems up","Force stems down","Automatic stems","Unbeam","Flip stems only"};
     for(int j=0;j<9;j++)AppendMenuA(range,MF_STRING,770+j,bulk[j]);
+    AppendMenuA(range,MF_STRING,ALIGN_TEXT,"Align text to first label\tALN");
+    AppendMenuA(range,MF_STRING,REPEAT_PASSAGE,"Repeat passage...\tRPT");
+    AppendMenuA(range,MF_STRING,GROUP_BEAMS,"Beam in groups...\tGRP");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)range,"&Range");
     curves=CreatePopupMenu();
     AppendMenuA(curves,MF_STRING,720,"&Slur (SLR)\tShift+S");
     AppendMenuA(curves,MF_STRING,721,"&Flat slur (FSL)");
     AppendMenuA(curves,MF_STRING,722,"&Tie (TIE)");
     AppendMenuA(curves,MF_STRING,730,"Crescendo (CRE)");
+    AppendMenuA(curves,MF_STRING,852,"Arpeggio\tARP");
+    AppendMenuA(curves,MF_STRING,853,"Glissando\tGLI");
+    AppendMenuA(curves,MF_STRING,854,"Portamento\tPOR");
+    AppendMenuA(curves,MF_STRING,855,"Line with hooks...\tLIN");
     AppendMenuA(curves,MF_STRING,731,"Diminuendo (DIM)");
     arts=CreatePopupMenu();dyn=CreatePopupMenu();
     const char *artNames[]={"Accent","Staccato","Tenuto","Staccatissimo","Marcato","Fermata","Trill","Turn","Mordent","Inverted turn"};
@@ -394,10 +603,14 @@ static HMENU menus(void){
     for(int i=0;i<5;i++)AppendMenuA(gridMenu,MF_STRING,760+i,sizes[i]);
     CheckMenuRadioItem(gridMenu,760,764,762,MF_BYCOMMAND);
     AppendMenuA(gridMenu,MF_SEPARATOR,0,NULL);
+    AppendMenuA(gridMenu,MF_STRING,766,"Staff extensions\tEXT");
     AppendMenuA(gridMenu,MF_STRING|MF_CHECKED,765,"Red crosshairs");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)gridMenu,"&Grid");
 
-    AppendMenuA(menu,MF_STRING,VK_F1,"&Help (F1)");
+    HMENU help=CreatePopupMenu();
+    AppendMenuA(help,MF_STRING,VK_F1,"&Keyboard help\tF1");
+    AppendMenuA(help,MF_STRING,ABOUT_URSUS,"&About Ursus...");
+    AppendMenuA(menu,MF_POPUP,(UINT_PTR)help,"&Help");
     return menu;
 }
 static void invokeTool(HWND win,int id){
@@ -417,36 +630,87 @@ static void invokeTool(HWND win,int id){
         SendMessageA(win,WM_COMMAND,id,0);
     }
 }
+static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp);
 static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
+    static int lastKey,lastHead;
+    if(msg==WM_KEYUP||msg==WM_KILLFOCUS||msg==WM_LBUTTONDOWN||msg==WM_COMMAND)lastKey=0;
+    if(msg!=WM_KEYDOWN)return processWindow(win,msg,wp,lp);
+    int arrow=wp>=VK_LEFT&&wp<=VK_DOWN;
+    int merge=arrow&&(lp&(1L<<30))&&wp==lastKey&&head==lastHead;
+    lastKey=0;mergeNudge=merge;
+    int old=head;
+    LRESULT result=processWindow(win,msg,wp,lp);
+    mergeNudge=0;
+    if(arrow&&(head!=old||merge)){lastKey=wp;lastHead=head;}
+    return result;
+}
+static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     RECT client;GetClientRect(win,&client);
+    if(msg==WM_KEYDOWN&&wp=='P'&&GetKeyState(VK_CONTROL)<0&&!setup){
+        if(!(lp&(1L<<30)))printScore(win,!assembly);
+        return 0;
+    }
+    if(assembly&&assemblyEvent(win,msg,wp,lp))return 0;
     switch(msg){
     case WM_INITMENU:
-        EnableMenuItem((HMENU)wp,3,MF_BYPOSITION|(setup?MF_GRAYED:MF_ENABLED));
-        EnableMenuItem((HMENU)wp,4,MF_BYPOSITION|(setup?MF_GRAYED:MF_ENABLED));
-        EnableMenuItem((HMENU)wp,5,MF_BYPOSITION|(setup?MF_GRAYED:MF_ENABLED));
+        for(int i=870;i<=873;i++)EnableMenuItem(GetSubMenu((HMENU)wp,0),i,setup||(!(i&1)&&!assembly)?MF_GRAYED:MF_ENABLED);
+        EnableMenuItem((HMENU)wp,2,MF_BYPOSITION|(assembly?MF_GRAYED:MF_ENABLED));
+        EnableMenuItem((HMENU)wp,3,MF_BYPOSITION|(setup||assembly?MF_GRAYED:MF_ENABLED));
+        EnableMenuItem((HMENU)wp,4,MF_BYPOSITION|(setup||assembly?MF_GRAYED:MF_ENABLED));
+        EnableMenuItem((HMENU)wp,5,MF_BYPOSITION|(setup||assembly?MF_GRAYED:MF_ENABLED));
         EnableMenuItem((HMENU)wp,6,MF_BYPOSITION|(workspace()==4?MF_ENABLED:MF_GRAYED));
+        EnableMenuItem(edit,850,s.preview?MF_GRAYED:MF_ENABLED);
+        EnableMenuItem(edit,517,s.preview?MF_GRAYED:MF_ENABLED);
         EnableMenuItem(edit,VK_TAB,s.preview?MF_GRAYED:MF_ENABLED);
         EnableMenuItem(edit,501,s.preview?MF_GRAYED:MF_ENABLED);
         for(int i=705;i<=707;i++)EnableMenuItem(edit,i,s.preview?MF_GRAYED:MF_ENABLED);
+        EnableMenuItem(range,ALIGN_TEXT,s.preview?MF_ENABLED:MF_GRAYED);
+        EnableMenuItem(range,REPEAT_PASSAGE,s.preview?MF_GRAYED:MF_ENABLED);
+        EnableMenuItem(edit,END_TUPLET,s.preview?MF_GRAYED:MF_ENABLED);
         EnableMenuItem(range,770,s.preview?MF_GRAYED:MF_ENABLED);
         return 0;
     case WM_SYSCOLORCHANGE:
-        if(entry)updateImages(win);InvalidateRect(win,NULL,FALSE);return 0;
+        InvalidateRect(win,NULL,FALSE);return 0;
     case WM_GETMINMAXINFO:
         ((MINMAXINFO*)lp)->ptMinTrackSize.x=690;
         ((MINMAXINFO*)lp)->ptMinTrackSize.y=440;return 0;
+    case WM_RBUTTONUP:{
+        if(setup||dragging||markDrag||signDragging)return 0;
+        POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};
+        if(pt.y<TOPBAR||pt.y>=client.bottom-STRIP-logHeight-barH||pt.x>=client.right-DOCK-barW)return 0;
+        if(!ranged()){
+            signStaff=-1;
+            if(hitSign(pt.x,pt.y))signDragging=0;
+            else if(!hitMark(pt.x,pt.y)){
+                selected=-1;
+                if(!s.preview||!hitBeam(pt.x,pt.y)){editA=-1;pickNote(pt.x,pt.y,0,0);}
+            }
+        }
+        HMENU pop=CreatePopupMenu();
+        AppendMenuA(pop,MF_STRING,PROP,"Properties...\tAlt+Enter");
+        if(ranged()&&s.preview)AppendMenuA(pop,MF_STRING,ALIGN_TEXT,"Align text");
+        if(signStaff<0)AppendMenuA(pop,MF_STRING,723,"Flip\tX");
+        if(s.preview&&!ranged()&&(selected>=0||signStaff>=0||editA>=0))AppendMenuA(pop,MF_STRING,RESET_OFFSET,"Reset\tHome");
+        if(selected>=0&&marks[selected].kind==WORDS)AppendMenuA(pop,MF_STRING,724,"Edit text...");
+        if(selected>=0)AppendMenuA(pop,MF_STRING,725,"Delete mark");
+        ClientToScreen(win,&pt);InvalidateRect(win,NULL,FALSE);
+        int id=TrackPopupMenu(pop,TPM_RIGHTBUTTON|TPM_RETURNCMD,pt.x,pt.y,0,win,NULL);
+        DestroyMenu(pop);if(id)SendMessageA(win,WM_COMMAND,id,0);return 0;
+    }
     case WM_LBUTTONDBLCLK:
     case WM_LBUTTONDOWN:{
         int mx=(short)LOWORD(lp),my=(short)HIWORD(lp);
-        if(mx>=client.right-DOCK||my<TOPBAR||my>=client.bottom-48)return 0;
+        if(my>=client.bottom-STRIP&&my<client.bottom-19){SetFocus(entry);return 0;}
+        if(mx>=client.right-DOCK-barW||my<TOPBAR||my>=client.bottom-STRIP-logHeight-barH)return 0;
         if(!setup){
             SetFocus(win);
+            cycleHit=GetKeyState(VK_CONTROL)<0;
             int x=(short)LOWORD(lp),y=(short)HIWORD(lp);
             signStaff=-1;
-            if(!selecting&&!(wp&MK_SHIFT)&&hitSign(x,y)){SetCapture(win);}
+            if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&hitSign(x,y)){SetCapture(win);}
             else if(!selecting&&!(wp&MK_SHIFT)&&hitMark(x,y)){
-                if(msg==WM_LBUTTONDBLCLK&&marks[selected].kind==WORDS)textDialog(win);
-                else if(s.preview){markDrag=1;SetCapture(win);}
+                if(!cycleHit&&msg==WM_LBUTTONDBLCLK&&marks[selected].kind==WORDS)textDialog(win);
+                else if(s.preview&&!cycleHit){markDrag=1;SetCapture(win);}
             }
             else if(!selecting&&!(wp&MK_SHIFT)&&s.preview&&hitBeam(x,y)){
                 selected=-1;noteFocus=0;dragging=1;SetCapture(win);
@@ -456,7 +720,7 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                     rangeDrag=1;rangeX=x;SetCapture(win);
                 }
             }
-            InvalidateRect(win,NULL,FALSE);
+            cycleHit=0;InvalidateRect(win,NULL,FALSE);
         }
         return 0;
     }
@@ -508,15 +772,34 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             marks[selected]=mouseMark;
             moveOnGrid(dragUnits(mouseMark.a,(short)LOWORD(lp)-mouseStart.x),
                 dragUnits(mouseMark.a,(short)HIWORD(lp)-mouseStart.y),wp&MK_SHIFT);
-            beforeMark=marks[selected];InvalidateRect(win,NULL,FALSE);
+            commitOffsets(&mouseMark);markDrag=0;InvalidateRect(win,NULL,FALSE);
         }
-        if(dragging||markDrag||rangeDrag)ReleaseCapture();
-        markDrag=dragging=0;return 0;
+        /* End the gesture before WM_CAPTURECHANGED, including click-only marks. */
+        markDrag=dragging=rangeDrag=0;
+        if(!panning&&GetCapture()==win)ReleaseCapture();
+        return 0;
+    case WM_CANCELMODE:
+        if(GetCapture()==win)ReleaseCapture();
+        return DefWindowProcA(win,msg,wp,lp);
     case WM_CAPTURECHANGED:
+        if(markDrag&&selected>=0){marks[selected]=mouseMark;InvalidateRect(win,NULL,FALSE);}
         if(signDragging){signDragging=0;InvalidateRect(win,NULL,FALSE);}
         if(dragging){editL=originL;editR=originR;InvalidateRect(win,NULL,FALSE);}
         rangeDrag=panning=markDrag=dragging=0;return 0;
     case WM_MOUSEWHEEL:
+        if(showPalette&&scrollWidth&&!LOWORD(wp)){
+            POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};
+            RECT r;GetClientRect(win,&r);ScreenToClient(win,&pt);
+            if(pt.x>=r.right-DOCK&&pt.x<r.right&&pt.y>=TOPBAR&&pt.y<r.bottom-STRIP){
+                static int delta;
+                delta+=GET_WHEEL_DELTA_WPARAM(wp);
+                while(delta>=WHEEL_DELTA||delta<=-WHEEL_DELTA){
+                    scrollPalette(win,delta>0?SB_LINEUP:SB_LINEDOWN);
+                    delta+=delta>0?-WHEEL_DELTA:WHEEL_DELTA;
+                }
+                return 0;
+            }
+        }
         if(s.preview&&!setup&&(LOWORD(wp)&MK_CONTROL)){
             static int remainder;
             remainder+=GET_WHEEL_DELTA_WPARAM(wp);
@@ -527,7 +810,7 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(LOWORD(wp)&MK_CONTROL){
-            zoom=max(8,min(20,zoom+GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA));
+            zoom=max(1,min(32,zoom+GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA));
             follow=1;InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(LOWORD(wp)&MK_SHIFT)panX-=GET_WHEEL_DELTA_WPARAM(wp)*80/WHEEL_DELTA;
@@ -535,15 +818,54 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         InvalidateRect(win,NULL,FALSE);return 0;
     case WM_SIZE:
         follow=1;
-        if(entry)MoveWindow(entry,144,HIWORD(lp)-46,170,24,TRUE);
+        arrangeConsole(win,LOWORD(lp),HIWORD(lp));
+        return 0;
+    case WM_HSCROLL:case WM_VSCROLL:
+        if((HWND)lp==paletteScroll){scrollPalette(win,wp);return 0;}
+        if((HWND)lp==hbar||(HWND)lp==vbar)scrollScore(win,(HWND)lp,wp);
         return 0;
     case WM_COMMAND:
+        if(lp&&(HWND)lp==sliceList){
+            if(assembly&&HIWORD(wp)==LBN_SELCHANGE)selectSlice(win,SendMessageA(sliceList,LB_GETCURSEL,0,0));
+            if(assembly&&HIWORD(wp)==LBN_DBLCLK)switchWorkspace(win,VK_F4);
+            return 0;
+        }
+        if(!lp&&wp>=870&&wp<=873){
+            if(!setup&&(assembly||(wp&1))){
+                if(wp<872)exportDialog(win,wp&1);else printScore(win,wp&1);
+            }
+            return 0;
+        }
+        if(!lp&&(wp==514||wp==515||wp==516||wp==860)){navigateSlice(win,wp);return 0;}
+        if(!lp&&wp==619){pageDialog(win);return 0;}
+        if(!lp&&assembly&&(wp==512||wp==VK_F10||wp==513))assemblyMode(win,0);
+        if(!lp&&assembly&&wp!=510&&wp!=511&&wp!=500&&wp!=ABOUT_URSUS&&wp!=VK_F1&&wp!=VK_F12&&
+            wp!=VK_F11&&(wp<VK_F2||wp>VK_F4))return 0;
+        if(!lp&&wp==ABOUT_URSUS){showSplash(win,0);return 0;}
+        if(!lp&&wp==VK_F12){toggleLog(win);return 0;}
+        if((HWND)lp==cmdLog){
+            if(HIWORD(wp)==LBN_DBLCLK&&stage==COMMAND){recallAt(SendMessageA(cmdLog,LB_GETCURSEL,0,0));SetFocus(entry);}
+            return 0;
+        }
+        if(!lp&&wp>=PROP&&wp<=LOCAL_MARK){
+            if(setup)return 0;
+            SetFocus(win);
+            if(wp==PROP)properties(win);
+            if(wp==ALIGN_TEXT)moveLabels(1,0,0);
+            if(wp==RESET_OFFSET)SendMessageA(win,WM_KEYDOWN,VK_HOME,0);
+            if(wp==LOCAL_MARK){signStaff=-1;localMark(0);}
+            if(wp==END_TUPLET&&!s.preview)inputCommand("TUP OFF");
+            if(wp==GROUP_BEAMS||wp==REPEAT_PASSAGE){
+                SetWindowTextA(entry,wp==GROUP_BEAMS?"GRP 3":"RPT 1");SetFocus(entry);SendMessageA(entry,EM_SETSEL,4,-1);
+            }
+            InvalidateRect(win,NULL,FALSE);return 0;
+        }
         if(!lp&&wp!=UNDO_EDIT&&wp!=REDO_EDIT&&wp!=VK_SPACE&&wp!=VK_F8)signStaff=-1;
         if(lp){
             int id=LOWORD(wp);
             if((HWND)lp==entry&&HIWORD(wp)==EN_CHANGE&&setup)EnableWindow(findButton(800)->control,!!SendMessageA(entry,EM_CANUNDO,0,0));
             if(HIWORD(wp)==BN_CLICKED){
-                if(id>=MODE_BASE&&id<MODE_BASE+3)switchWorkspace(win,VK_F2+id-MODE_BASE);
+                if(id>=MODE_BASE&&id<MODE_BASE+4)switchWorkspace(win,id==MODE_BASE+3?VK_F11:VK_F2+id-MODE_BASE);
                 else if(findButton(id-TOOL_BASE)){
                     SetFocus(setup?entry:win);
                     invokeTool(win,id-TOOL_BASE);
@@ -551,6 +873,15 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 InvalidateRect(win,NULL,FALSE);
             }
             return 0;
+        }
+        if(wp==766){
+            extensions=!extensions;CheckMenuItem(gridMenu,766,MF_BYCOMMAND|(extensions?MF_CHECKED:MF_UNCHECKED));
+            InvalidateRect(win,NULL,FALSE);return 0;
+        }
+        if(wp==517||wp==518){
+            if(setup)lstrcpyA(feedback,"Finish Setup first.");
+            else projectCommand(win,wp==517?"HR":"HID");
+            InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(wp==512){if(setup)finishSetup(win,0);beginSetup(win);return 0;}
         if(wp>=770&&wp<=778){
@@ -562,6 +893,16 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             else{grid=grids[wp-760];CheckMenuRadioItem(gridMenu,760,764,wp,MF_BYCOMMAND);}
             InvalidateRect(win,NULL,FALSE);return 0;
         }
+        if(wp>=850&&wp<=855){
+            static const char *verbs[]={"ARP","GLI","POR","LIN"};
+            if(!setup){
+                if(wp==850){if(!s.preview)barRest();}
+                else if(wp==851)key(VK_SPACE,0);
+                else markCommand(verbs[wp-852],NULL);
+                SetFocus(win);InvalidateRect(win,NULL,FALSE);
+            }
+            return 0;
+        }
         if(wp==724||wp==725||(wp>=730&&wp<752)){
             if(!setup){
                 if(wp==724)textDialog(win);
@@ -569,6 +910,11 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 else markCommand(markActions[wp-730],markActions[wp-730]);
                 SetFocus(win);InvalidateRect(win,NULL,FALSE);
             }
+            return 0;
+        }
+        if(wp>=520&&wp<=526){
+            static const char *cmds[]={"GRA","GRS","GRA OFF","GRA DEL","CUE","CUE ON","CUE OFF"};
+            if(!setup){markCommand(cmds[wp-520],NULL);SetFocus(win);InvalidateRect(win,NULL,FALSE);}
             return 0;
         }
         if(wp==513){houseDialog(win);return 0;}
@@ -585,13 +931,13 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==UNDO_EDIT||wp==REDO_EDIT){
             if(!setup){
                 int slot=wp==UNDO_EDIT?(head+63)%64:head;
-                if(s.preview&&batchHistory[slot])restore(wp==REDO_EDIT);
+                if(s.preview&&batchHistory[slot]){signStaff=-1;restore(wp==REDO_EDIT);}
                 else key(wp,0);
             }
             InvalidateRect(win,NULL,FALSE);return 0;
         }
-        if(wp>=600&&wp<616){
-            if(s.preview&&!setup&&wp!=608&&wp!=609&&wp!=612&&wp!=613&&wp!=605&&wp!=611&&wp!=601)switchWorkspace(win,VK_F2);
+        if(wp>=600&&wp<621){
+            if((wp==618&&s.preview&&!setup)||(s.preview&&!setup&&wp!=608&&wp!=609&&wp!=612&&wp!=613&&wp!=605&&wp!=611&&wp!=601&&wp<616))switchWorkspace(win,VK_F2);
             if(!setup&&(wp==607||wp==610))return 0;
             editSetup(win);
             SetWindowTextA(entry,commands[wp-600]);submit(win);return 0;
@@ -601,15 +947,18 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==501){key('R',1);InvalidateRect(win,NULL,FALSE);return 0;}
         return SendMessageA(win,WM_KEYDOWN,wp,0);
     case WM_SYSKEYDOWN:
+        if(wp==VK_RETURN&&!setup&&!markDrag&&!dragging&&!signDragging){if(!(lp&(1L<<30)))properties(win);return 0;}
         if(wp==VK_F10&&!(lp&(1L<<29)))return SendMessageA(win,WM_KEYDOWN,wp,lp);
         break;
     case WM_SYSKEYUP:
         if(wp==VK_F10)return 0;
         break;
     case WM_KEYDOWN:
+        if(wp==VK_F12){if(!(lp&(1L<<30)))toggleLog(win);return 0;}
+        if(markDrag||dragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
         if(signDragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
         if(signKey(wp,GetKeyState(VK_SHIFT)<0)){InvalidateRect(win,NULL,FALSE);return 0;}
-        if(wp!=VK_SHIFT&&wp!=VK_CONTROL&&wp!=VK_SPACE&&wp!=VK_F8&&wp!='Z')signStaff=-1;
+        if(wp!=VK_SHIFT&&wp!=VK_CONTROL&&wp!=VK_SPACE&&wp!=VK_F8&&wp!=VK_MENU&&wp!=VK_OEM_2&&wp!=VK_DIVIDE&&wp!='Z')signStaff=-1;
         if(wp==VK_F8){
             if(!(lp&(1L<<30))){
                 showPalette=!showPalette;
@@ -618,13 +967,13 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             }
             return 0;
         }
-        if(dragging&&wp==VK_ESCAPE){editBeamKey(VK_ESCAPE,0);ReleaseCapture();InvalidateRect(win,NULL,FALSE);return 0;}
-        if(wp>=VK_F2&&wp<=VK_F4){if(!(lp&(1L<<30)))switchWorkspace(win,wp);return 0;}
+        if((wp==VK_PRIOR||wp==VK_NEXT)&&GetKeyState(VK_CONTROL)<0){navigateSlice(win,wp==VK_PRIOR?515:516);return 0;}
+        if(wp==VK_F11||(wp>=VK_F2&&wp<=VK_F4)){if(!(lp&(1L<<30)))switchWorkspace(win,wp);return 0;}
         if(wp=='N'&&GetKeyState(VK_CONTROL)<0)return SendMessageA(win,WM_COMMAND,512,0);        if(s.preview&&!setup&&GetKeyState(VK_CONTROL)<0&&
            (wp==VK_ADD||wp==VK_SUBTRACT||wp==VK_OEM_PLUS||wp==VK_OEM_MINUS||wp=='0')){
             RECT r;GetClientRect(win,&r);
             int step=(wp==VK_ADD||wp==VK_OEM_PLUS)?1:-1;
-            zoomAt(win,wp=='0'?style.zoom:zoom+step*max(1,zoom/6),(r.right-DOCK)/2,(r.bottom-48+TOPBAR)/2);
+            zoomAt(win,wp=='0'?style.zoom:zoom+step*max(1,zoom/6),(r.right-DOCK)/2,(r.bottom-STRIP-logHeight-barH+TOPBAR)/2);
             return 0;
         }
         if((wp=='S'||wp=='O')&&GetKeyState(VK_CONTROL)<0){
@@ -634,15 +983,35 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(!setup){
             int shift=GetKeyState(VK_SHIFT)<0;
             if(s.preview&&shift&&(wp==VK_LEFT||wp==VK_RIGHT)&&selected<0&&editA<0)noteFocus=1;
+            if((wp==VK_PRIOR||wp==VK_NEXT)&&GetKeyState(VK_CONTROL)<0)
+                return SendMessageA(win,WM_COMMAND,wp==VK_PRIOR?515:516,0);
+            if(wp=='H'&&GetKeyState(VK_CONTROL)>=0){
+                if(!(lp&(1L<<30)))restEdit(0);
+                InvalidateRect(win,NULL,FALSE);return 0;
+            }
+            if(s.preview&&noteFocus&&selected<0&&editA<0&&!selecting&&
+               (wp==VK_HOME||((wp==VK_LEFT||wp==VK_RIGHT)&&GetKeyState(VK_CONTROL)<0))){
+                Event *e=&s.notes[s.staff][s.t];
+                if(e->dur&&draft.notes[s.staff][s.t].dur){
+                    int step=grid?grid:4;
+                    int x=wp==VK_HOME?0:e->xOffset+(wp==VK_LEFT?-step:step);
+                    if(x!=e->xOffset&&magnitude(x)<=3200&&saveBatch(s.staff)){
+                        e->xOffset=x;draft.notes[s.staff][s.t].xOffset=x;
+                        notice="Onset shifted   RSP to respace   Home to reset";
+                    }
+                }
+                InvalidateRect(win,NULL,FALSE);return 0;
+            }
             if(wp==VK_DELETE&&ranged()){
                 applyRange(s.preview?DROP_MARKS:DROP_EVENTS);InvalidateRect(win,NULL,FALSE);return 0;
             }
             if(wp==VK_ESCAPE&&ranged()){cancelSpan();InvalidateRect(win,NULL,FALSE);return 0;}
             if(wp==VK_F7){
+                if(GetKeyState(VK_CONTROL)<0){localMark(shift);InvalidateRect(win,NULL,FALSE);return 0;}
                 int start=selected<0?(shift?0:nmarks-1):selected;
                 for(int i=1;i<=nmarks;i++){
                     int j=(start+nmarks+(shift?-i:i))%nmarks;
-                    if(markVisible[j]){selectMark(j);break;}
+                    if(markVisible[j]||marks[j].hidden){selectMark(j);break;}
                 }
                 InvalidateRect(win,NULL,FALSE);return 0;
             }
@@ -652,12 +1021,14 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 InvalidateRect(win,NULL,FALSE);return 0;
             }
             if(wp=='S'&&shift){beginRange(SLUR);InvalidateRect(win,NULL,FALSE);return 0;}
-            if(s.preview&&noteFocus&&!shift&&(wp==VK_UP||wp==VK_DOWN)){
-                s.pitch=max(center(s.staff)-12,min(center(s.staff)+12,s.pitch+(wp==VK_UP?1:-1)));
+            if(s.preview&&selected<0&&editA<0&&noteFocus&&!shift&&(wp==VK_UP||wp==VK_DOWN)){
+                Event *ev=&s.notes[s.staff][s.t];
+                if(ev->dur&&!ev->n)restEdit(wp==VK_UP?-1:1);
+                else s.pitch=max(center(s.staff)-12,min(center(s.staff)+12,s.pitch+(wp==VK_UP?1:-1)));
                 InvalidateRect(win,NULL,FALSE);return 0;
             }
             if(markKey(wp,shift)){InvalidateRect(win,NULL,FALSE);return 0;}
-            if(wp==VK_F6&&s.preview){noteFocus=!noteFocus;editA=-1;cancelSpan();InvalidateRect(win,NULL,FALSE);return 0;}
+            if(wp==VK_F6&&s.preview){noteFocus=!noteFocus;selected=editA=-1;cancelSpan();InvalidateRect(win,NULL,FALSE);return 0;}
             if(s.preview&&(selecting||noteFocus)&&(wp==VK_LEFT||wp==VK_RIGHT)){
                 spanKey(wp,shift);InvalidateRect(win,NULL,FALSE);return 0;
             }
@@ -681,7 +1052,7 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             finishRange();InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(!setup&&(wp==VK_OEM_2||wp==VK_DIVIDE||wp=='S'||wp=='I')){
-            SetFocus(entry);
+            recall=-1;SetFocus(entry);
             SetWindowTextA(entry,wp=='S'?"S":wp=='I'?"I":"");
             SendMessageA(entry,EM_SETSEL,-1,-1);return 0;
         }
@@ -706,7 +1077,7 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             "SYS    Staves, left and right margin in sp\nSBL    Toggle systemic barline\n"
             "CLF    TR or BA for each staff\nKSG    Sharps 1 to 7, flats -1 to -7, none 0\n"
             "TSG    Meter such as 6/8 or COMMON\nBRK    Top, bottom, BRACE or BRACKET\n"
-            "GAP A 12    Space below A     GAP 12    All gaps\nEDGE B 2 4    Extra margins on B     EDGE ALL 2 4    System margins\nBRK POP    Remove outermost addition     BRK NONE    Clear groups\nBAR    Number of bars\nRAS A 3 or RAS B 1.5mm    Staff size\nKSC A2 -3    TSC *2 3/4    Changes at bar 2\nPLT 90    Plate width in sp\nBLC A B    Connect barlines    BLC NONE    Clear\nINP    Start input\nEsc    Cancel prompt, then setup",
+            "VOI A B   Pair voices    VOI A OFF   Split    PAG A4   Page size    MGN 18 20 18 20   Margins in mm\nGAP A 12    Space below A     GAP 12    All gaps\nEDGE B 2 4    Extra margins on B     EDGE ALL 2 4    System margins\nBRK POP    Remove outermost addition     BRK NONE    Clear groups\nBAR    Number of bars\nRAS A 3 or RAS B 1.5mm    Staff size\nKSC A2 -3    TSC *2 3/4    Changes at bar 2\nPLT 90    Plate width in sp\nBLC A B    Connect barlines    BLC NONE    Clear\nBLN LAST END    End repeat    BLN 2 DOUBLE    Double barline\nVIS *1 TIME HIDE    Hide meter    KEEP reserves room\nINP    Start input\nEsc    Cancel prompt, then setup",
             "System setup",MB_OK);return 0;
         }
 
@@ -718,36 +1089,36 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 "Del    Clear event     Shift+Del    Remove chord member\n"
                 "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR or CLF BA    Clef at caret\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
                 "Shift+Left/Right or drag notes in either direction    Range menu for bulk edits\nTXT    Mixed fonts    CRE / DIM    Hairpins    DYN mf    Dynamics\n"
-                "TUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nSLR / FSL / TIE    TIE joins all common pitches    X flips    SU / SD / SO    Stems\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nF6    Note focus    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
+                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nSLR / FSL / TIE    TIE joins all common pitches    X flips    SU / SD / SO    Stems\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
                 "Ursus keyboard commands",MB_OK);return 0;
         }
         if(wp==VK_F10){
             if(lp&(1L<<30))return 0;
-            if((hasMusic()||(setup==NEW_SYSTEM&&s.notes[0][0].dur))&&MessageBoxA(win,"Replace the current draft?","Ursus",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return 0;
+            if((sliceCount>1||hasMusic()||(setup==NEW_SYSTEM&&s.notes[0][0].dur))&&MessageBoxA(win,"Replace the current draft?","Ursus",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return 0;
             if(setup)finishSetup(win,0);
-            example();
+            clearSlices();example();
         }else key(wp>=VK_NUMPAD1&&wp<=VK_NUMPAD8?wp-VK_NUMPAD0+'0':wp,GetKeyState(VK_SHIFT)<0);
         InvalidateRect(win,NULL,FALSE);return 0;
     case WM_PAINT:{
         PAINTSTRUCT ps;RECT r;
-        syncControls(win,client.right);
+        syncControls(win,client.right);arrangeConsole(win,client.right,client.bottom);
         HDC out=BeginPaint(win,&ps);
         GetClientRect(win,&r);
         dc=CreateCompatibleDC(out);
         HBITMAP b=CreateCompatibleBitmap(out,r.right,r.bottom);
         HGDIOBJ old=SelectObject(dc,b);
-        SetBkMode(dc,TRANSPARENT);scoreView(r.right,r.bottom);
-        paintOK=!glyphErrors && GetPixel(dc,systemX,(r.bottom-48+TOPBAR)/2)==INK && GetPixel(dc,5,60)==PAPER;
+        barW=barH=0;SetBkMode(dc,TRANSPARENT);scoreView(r.right,r.bottom);
+        paintOK=!glyphErrors && GetPixel(dc,systemX+scaled(0,zoom*2),hitY[0])==INK;
         chrome(r.right,r.bottom);
         BitBlt(out,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
         SelectObject(dc,old);DeleteObject(b);DeleteDC(dc);EndPaint(win,&ps);return 0;
     }
     case WM_CLOSE:
         if(setup)finishSetup(win,0);
-        if(hasMusic()&&MessageBoxA(win,"Close this draft? Unsaved changes will be lost.","Ursus",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return 0;
+        if((assembly||sliceCount>1||hasMusic())&&MessageBoxA(win,"Close this draft? Unsaved changes will be lost.","Ursus",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return 0;
         DestroyWindow(win);return 0;
     case WM_DESTROY:
-        for(int i=0;i<COUNT_OF(buttons);i++)if(buttons[i].stock)DestroyIcon(buttons[i].stock);
+        DeleteObject(paletteFont);
         PostQuitMessage(0);return 0;
     }
     return DefWindowProcA(win,msg,wp,lp);
@@ -964,7 +1335,7 @@ static int test(HWND win){
     s.t=0;line(win,"SLR");CHECK(selecting==2);s.t=512;
     SendMessageA(win,WM_KEYDOWN,VK_RETURN,0);
     CHECK(selected==0&&marks[0].kind==SLUR);
-    nudgeMark(2,3,0);
+    CHECK(handle==5);markKey(VK_TAB,0);nudgeMark(2,3,0);
     CHECK(marks[0].delta[2].x==2&&marks[0].delta[3].y==3&&!marks[0].delta[0].x&&!marks[0].delta[1].y);
     markKey(VK_TAB,1);CHECK(handle==5);
     nudgeMark(4,5,0);CHECK(marks[0].delta[0].x==4&&marks[0].delta[2].x==2);
@@ -991,6 +1362,20 @@ static int test(HWND win){
     int savedZoom=zoom;
     zoomAt(win,32,400,250);SendMessageA(win,WM_PAINT,0,0);
     CHECK(zoom==32&&panX>0&&scrollMax>0&&markVisible[0]);
+    CHECK(barW>0&&barH>0);
+    int px=panX,py=scrollY;
+    SendMessageA(win,WM_HSCROLL,SB_BOTTOM,(LPARAM)hbar);
+    SendMessageA(win,WM_VSCROLL,SB_BOTTOM,(LPARAM)vbar);
+    SendMessageA(win,WM_PAINT,0,0);
+    CHECK(panX==panMax&&scrollY==scrollMax);
+    CHECK(GetScrollPos(hbar,SB_CTL)==panMax&&GetScrollPos(vbar,SB_CTL)==scrollMax);
+    SendMessageA(win,WM_HSCROLL,SB_LINEUP,(LPARAM)hbar);
+    SendMessageA(win,WM_VSCROLL,SB_PAGEUP,(LPARAM)vbar);
+    CHECK(panX<panMax&&scrollY<scrollMax);
+    SendMessageA(win,WM_HSCROLL,MAKEWPARAM(SB_THUMBTRACK,panMax/2),(LPARAM)hbar);
+    SendMessageA(win,WM_VSCROLL,MAKEWPARAM(SB_THUMBPOSITION,scrollMax/2),(LPARAM)vbar);
+    CHECK(panX==panMax/2&&scrollY==scrollMax/2);
+    panX=px;scrollY=py;SendMessageA(win,WM_PAINT,0,0);
     int oldPan=panX;
     SendMessageA(win,WM_MBUTTONDOWN,0,MAKELPARAM(400,250));
     SendMessageA(win,WM_MOUSEMOVE,MK_MBUTTON,MAKELPARAM(336,218));
@@ -1018,7 +1403,7 @@ static int test(HWND win){
     s.t=0;line(win,"TIE");s.t=512;finishRange();CHECK(nmarks==1&&selecting==2);
     cancelSpan();line(win,"ACC");CHECK(selected==1);
     flipObject();CHECK(marks[1].side==1);
-    markKey(VK_ESCAPE,0);CHECK(marks[1].side==-1);
+    markKey(VK_ESCAPE,0);CHECK(marks[1].side==1);
     selectMark(0);SendMessageA(win,WM_KEYDOWN,VK_DELETE,0);CHECK(nmarks==1&&a[2048].n==2);
     key(UNDO_EDIT,0);CHECK(nmarks==2&&marks[0].kind==TIE);
     anchor=1024;s.t=0;SendMessageA(win,WM_KEYDOWN,VK_DELETE,0);
@@ -1112,6 +1497,22 @@ static int test(HWND win){
     reset();
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(findButton('6')->visible&&!findButton(600)->visible);
+    char caption18[64];
+    for(int i=0;i<4;i++){
+        GetWindowTextA(buttons[i].control,caption18,64);
+        CHECK(caption18[0]=="OSUR"[i]&&!caption18[1]);
+    }
+    GetWindowTextA(findButton(600)->control,caption18,64);
+    CHECK(lstrlenA(caption18)==17&&!lstrcmpA(caption18+14,"SYS"));
+    HBITMAP art=LoadBitmapA(GetModuleHandleA(NULL),MAKEINTRESOURCEA(100));
+    BITMAP dims;CHECK(art&&GetObjectA(art,sizeof dims,&dims));
+    CHECK(dims.bmWidth==320&&dims.bmHeight==360);DeleteObject(art);
+    if(scrollWidth){
+        SendMessageA(win,WM_VSCROLL,SB_BOTTOM,(LPARAM)paletteScroll);
+        SendMessageA(win,WM_PAINT,0,0);CHECK(findButton(830)->visible);
+        SendMessageA(win,WM_VSCROLL,SB_TOP,(LPARAM)paletteScroll);
+        SendMessageA(win,WM_PAINT,0,0);CHECK(findButton('6')->visible);
+    }
     SendMessageA(findButton('6')->control,BM_CLICK,0,0);CHECK(a[0].dur==512);
     SendMessageA(modes[2],BM_CLICK,0,0);
     CHECK(s.preview&&workspace()==4);
@@ -1145,10 +1546,14 @@ static int test(HWND win){
     SendMessageA(win,WM_LBUTTONDOWN,MK_LBUTTON,at);CHECK(signDragging&&signMember==1);
     SendMessageA(win,WM_MOUSEMOVE,MK_LBUTTON,moved);
     SendMessageA(win,WM_LBUTTONUP,0,moved);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(signHits[1].center.x==pos.x-zoom&&xpos[0][512]==stable);
+    int beforeSpace=xpos[0][0];
     SendMessageA(win,WM_KEYDOWN,VK_SPACE,0);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(a->signX[1]==-40&&draft.notes[0][0].signX[1]==-40&&!a->signX[0]);
-    CHECK(signHits[1].center.x==pos.x-zoom&&signHits[1].center.y==pos.y&&xpos[0][512]==stable);
+    CHECK(signHits[1].center.x-xpos[0][0]==pos.x-beforeSpace-zoom&&signHits[1].center.y==pos.y);
+    CHECK(xpos[0][0]>=beforeSpace);
     SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!a->signX[1]);
     SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(a->signX[1]==-40);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
@@ -1185,6 +1590,36 @@ static int test(HWND win){
     s.t=0;anchor=512;line(win,"TIE");CHECK(nmarks==3&&marks[1].side==-1);
     key(UNDO_EDIT,0);a[512].accidental[1]=0xe262;
     s.t=0;anchor=512;line(win,"TIE");CHECK(nmarks==2&&marks[1].pitch==32);
+    cfg=initial;reset();s.staff=0;s.pitch=31;
+    line(win,"GRA");key('4',0);CHECK(!s.t&&!tail(0)&&a->countGrace==1&&!a->dur);
+    int shortGrace=graceStep(a->grace),singleWidth=graceWidth(a);
+    for(int level=0;level<=7;level++){
+        a->grace[0].level=level;CHECK(graceWidth(a)==singleWidth);
+    }
+    a->grace[0].level=4;
+    CHECK(singleWidth==graceGap+6+MulDiv(6,gracePercent,100));
+    graceGap++;CHECK(graceWidth(a)==singleWidth+1);graceGap--;
+    line(win,"GRS");key('5',0);CHECK(!s.t&&a->countGrace==2&&a->grace[1].slash);
+    CHECK(magnitude(graceStep(a->grace+1)*5-8*shortGrace)<=6);
+    CHECK(graceWidth(a)==shortGrace+singleWidth&&graceAdvance(a,1)==singleWidth);
+    key(VK_BACK,0);CHECK(a->countGrace==1);key(UNDO_EDIT,0);CHECK(a->countGrace==2);
+    line(win,"CUE ON");line(win,"GRA");key('5',0);
+    CHECK(a->countGrace==3&&graceScale(a->grace+2)==gracePercent*cuePercent);
+    line(win,"GRA OFF");key('6',0);CHECK(s.t==512&&a->cue&&a->dur==512);
+    line(win,"CUE OFF");key('6',0);CHECK(!a[512].cue&&s.t==1024);
+    layout(100,800);CHECK(xpos[0][0]==100+graceWidth(a));
+    s.t=512;line(win,"ACC");line(win,"CUE");CHECK(marks[0].cue);
+    CHECK(onsetSize(3)==64&&GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    CHECK(openProject(path)&&DeleteFileW(path)&&marks[0].cue&&a->cue&&a->countGrace==3&&a->grace[1].slash);
+    preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(paintOK&&!glyphErrors);
+    for(int file=0;file<2;file++){
+        const WCHAR *sample=file?L"usertests/Tuplet spacing test.urs":L"usertests/Marks test 1.urs";
+        if(GetFileAttributesW(sample)!=INVALID_FILE_ATTRIBUTES){
+            CHECK(openProject(sample));preview();
+            InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);CHECK(paintOK);
+        }
+    }
     /* Native style controls, staged edits and complete file round trips. */
     static WCHAR originalPath[MAX_PATH];
     lstrcpyW(originalPath,activeStylePath);
@@ -1193,7 +1628,7 @@ static int test(HWND win){
     HWND hs=CreateDialogIndirectParamW(GetModuleHandleW(NULL),&hsTemplate.d,win,hsProc,0);
     CHECK(hs&&hsRead(hs,&changed)<0);
     for(int j=0;j<FIELD_COUNT;j++)CHECK(original.v[j]==changed.v[j]);
-    for(int j=0;j<5;j++){
+    for(int j=0;j<6;j++){
         hsPage(hs,j);
         for(int k=0;k<FIELD_COUNT;k++)
             CHECK(!!(GetWindowLongW(GetDlgItem(hs,HS_INPUT+k),GWL_STYLE)&WS_VISIBLE)==(fields[k].page==j));
@@ -1218,6 +1653,182 @@ static int test(HWND win){
     CHECK(WritePrivateProfileStringW(L"Engraving",L"StemLength",L"wrong",path));
     CHECK(!readStyleFile(path,&reloaded,&badStyle)&&badStyle==8&&style.plate==1234);
     CHECK(DeleteFileW(path));installStyle(&original,originalPath);
+    cfg=initial;reset();beginSetup(win);
+    line(win,"SYS 2 3 0");line(win,"BAR 2");line(win,"BLC ALL");
+    line(win,"BLN 0 START");line(win,"BLN *1 BOTH");line(win,"BLN LAST FINAL");
+    CHECK(!*feedback&&cfg.rule[0][0]==BL_START&&cfg.rule[1][1]==BL_BOTH&&cfg.rule[0][2]==BL_FINAL);
+    line(win,"VIS *1 TIME KEEP");CHECK(cfg.change[0][0].hidden==5);
+    line(win,"INP");key('5',0);key('5',0);key('5',0);s.t=512;anchor=0;
+    line(win,"GRP 3");CHECK(a[0].beamEnd==512);
+    line(win,"RPT 1");CHECK(s.t==1536&&a[768].beamEnd==1280);
+    key(UNDO_EDIT,0);CHECK(!a[768].dur);key(REDO_EDIT,0);CHECK(a[768].beamEnd==1280);
+    anchor=0;s.t=512;line(win,"RPT 1");CHECK(ranged()&&!a[1536].dur);cancelSpan();
+    layout(100,950);CHECK(xpos[0][END]==950-rules[BL_FINAL].width);
+    CHECK(xpos[0][BAR]-lines[0][1]==rules[BL_BOTH].width+19);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    CHECK(openProject(path)&&DeleteFileW(path)&&cfg.rule[0][2]==BL_FINAL&&cfg.rule[1][0]==BL_START);
+    line(win,"NXT");CHECK(setup==NEW_SYSTEM&&cfg.left==0&&cfg.join[0]&&!cfg.rule[1][0]&&cfg.change[0][0].hidden==1);
+    finishSetup(win,0);CHECK(cfg.left==30&&a[768].dur);
+    line(win,"ENG");s.t=0;anchor=512;line(win,"SLR");CHECK(selected==0&&handle==5);
+    markKey(VK_RETURN,0);s.t=0;line(win,"DYN p");CHECK(selected==1);
+    SendMessageA(win,WM_KEYDOWN,VK_RIGHT,0);SendMessageA(win,WM_KEYDOWN,VK_RIGHT,1L<<30);
+    SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);CHECK(marks[1].delta[0].x==20);
+    selectMark(0);markKey(VK_UP,0);markKey(VK_ESCAPE,0);CHECK(marks[0].delta[0].y==-10);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(hitCount>=2);chooseBeam(0,0);editBeamKey(VK_UP,0);editBeamKey(VK_ESCAPE,0);
+    CHECK(a[0].adjustL<0);SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!a[0].adjustL);
+    SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!marks[0].delta[0].y);
+    SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!marks[1].delta[0].x);
+    SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(marks[1].delta[0].x==20);
+    selectMark(0);handle=2;int priorHead=head;
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    POINT node=grips[0][2];LPARAM start17=MAKELPARAM(node.x,node.y),end17=MAKELPARAM(node.x,node.y-zoom);
+    SendMessageA(win,WM_LBUTTONDOWN,0,start17);CHECK(markDrag&&handle==2);
+    SendMessageA(win,WM_MOUSEMOVE,MK_LBUTTON,end17);SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);
+    CHECK(head==priorHead&&!markDrag&&!marks[0].delta[2].y);
+    SendMessageA(win,WM_LBUTTONDOWN,0,start17);SendMessageA(win,WM_LBUTTONUP,0,end17);CHECK(GetCapture()!=win);
+    CHECK(marks[0].delta[2].y==-40);
+    SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!marks[0].delta[2].y);
+    int read17;CHECK(readOffset("-0.125",&read17)&&read17==-5&&!readOffset("1.01",&read17));
+    s.t=0;line(win,"TXT 1");s.t=256;line(win,"TXT 2");markKey(VK_UP,0);markKey(VK_RETURN,0);
+    anchor=0;s.t=256;line(win,"ALN");CHECK(!marks[3].delta[0].y);
+    CHECK(moveLabels(0,0,20)&&marks[3].delta[0].y==20&&marks[2].delta[0].y==20);
+    SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!marks[2].delta[0].y);
+    SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(marks[3].delta[0].y==-10);
+    selectMark(0);Properties props17;
+    CHECK(readTarget(&props17)&&props17.type==PT_MARK);
+    Properties changed17=props17;changed17.hidden=1;
+    CHECK(applyTarget(props17,5,-10,props17.side,1,FLAT,48,0,&changed17));
+    CHECK(marks[0].hidden&&marks[0].kind==FLAT&&marks[0].delta[0].y==-10);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    CHECK(openProject(path)&&DeleteFileW(path)&&marks[0].hidden&&marks[0].cue&&marks[0].delta[0].x==5);
+    key(VK_SPACE,0);CHECK(a[0].beamEnd==512&&marks[0].end==512&&marks[0].delta[0].y==-10);
+    cfg=initial;reset();beginSetup(win);
+    SendMessageA(cmdLog,LB_RESETCONTENT,0,0);
+    line(win,"SYS");line(win,"2");line(win,"4");line(win,"0");
+    CHECK(SendMessageA(cmdLog,LB_GETCOUNT,0,0)==1);
+    char buf16[256];SetWindowTextA(entry,"draft");historyStep(1);GetWindowTextA(entry,buf16,256);
+    CHECK(!lstrcmpA(buf16,"SYS 2 4 0"));historyStep(0);GetWindowTextA(entry,buf16,256);
+    CHECK(!lstrcmpA(buf16,"draft"));
+    line(win,"INP");key('6',0);line(win,"SPC");CHECK(s.aligned);
+    line(win,"ENG");CHECK(s.preview);line(win,"HIS");CHECK(logOpen&&logHeight);
+    line(win,"UNKNOWN");CHECK(!setup&&s.preview&&GetWindowTextLengthA(entry));
+    SendMessageA(win,WM_COMMAND,VK_F12,0);CHECK(!logOpen&&!logHeight);
+    /* Paired voices remain two independent sources in every stored slice. */
+    clearSlices();cfg=initial;reset();beginSetup(win);
+    line(win,"SYS 3 0 0");line(win,"CLF TR TR BA");line(win,"VOI A B");
+    line(win,"VOI B C");CHECK(cfg.pair[0]&&!cfg.pair[1]);
+    line(win,"PAG A4");line(win,"PLT 78");line(win,"TOP 6");CHECK(cfg.pageTop==61);line(win,"GAP A 10");line(win,"INP");
+    CHECK(!setup&&voice(0)==1&&voice(1)==-1&&paper.height==29700&&plateWidth()==780);
+    s.pitch=36;key('6',0);s.pitch=34;key('6',0);key('R',0);key('6',0);
+    line(win,"HR");CHECK(s.rest==2);key('6',0);CHECK(a[1536].hidden&&!a[1536].n);
+    key(VK_DOWN,1);s.pitch=35;key('6',0);s.pitch=32;key('6',0);key('R',0);key('6',0);
+    CHECK(stemPointsUp(0,0)&&!stemPointsUp(1,0));
+    s.t=1024;line(win,"ENG");CHECK(s.preview&&merged(1));
+    SendMessageA(win,WM_PAINT,0,0);
+    CHECK(hitY[0]==hitY[1]&&hitY[2]>hitY[1]);
+    CHECK(xpos[1][0]>xpos[0][0]&&xpos[1][512]==xpos[0][512]);
+    CHECK(restY(0,a+1024)==-30&&restY(1,s.notes[1]+1024)==30);
+    CHECK(pickNote(MulDiv(xpos[1][1024],zoom,10),hitY[1]+3*zoom,0,0)&&s.staff==1&&s.t==1024);
+    noteFocus=1;SendMessageA(win,WM_KEYDOWN,VK_DOWN,0);CHECK(draft.notes[1][1024].restSteps==1);
+    line(win,"HID");CHECK(draft.notes[1][1024].hidden);
+    SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!s.notes[1][1024].hidden);
+    SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(s.notes[1][1024].hidden);
+    line(win,"EXT");CHECK(extensions);line(win,"EXT");CHECK(!extensions);
+    line(win,"INP");CHECK(!merged(1)&&!s.notes[1][1536].dur);
+    line(win,"SET");line(win,"VOI A OFF");CHECK(!cfg.pair[0]);
+    line(win,"VOI A B");line(win,"INP");
+    line(win,"NXT");finishSetup(win,0);CHECK(sliceCount==1&&s.notes[1][1024].hidden);
+    line(win,"NXT");line(win,"INP");CHECK(sliceCount==2&&sliceIndex==1&&!tail(0)&&cfg.pair[0]);
+    s.pitch=31;key('8',0);s.t=0;line(win,"DYN p");CHECK(nmarks==1);
+    line(win,"SLC 1");CHECK(sliceIndex==0&&!nmarks&&a[0].p[0]==36);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    clearSlices();CHECK(openProject(path)&&DeleteFileW(path));
+    CHECK(sliceCount==2&&sliceIndex==0&&paper.height==29700&&cfg.pair[0]&&a[1536].hidden);
+    CHECK(s.notes[1][1024].hidden&&s.notes[1][1024].restSteps==1);
+    line(win,"ENG");line(win,"SLC 2");CHECK(s.preview&&nmarks==1&&a[0].p[0]==31);
+    line(win,"SLC 1");CHECK(s.preview&&!nmarks&&a[0].p[0]==36);
+    line(win,"INP");
+    static WCHAR linked19[MAX_PATH];
+    CHECK(GetTempFileNameW(folder,L"sty",0,linked19)&&DeleteFileW(linked19)&&lstrlenW(linked19)<MAX_PATH-5);
+    lstrcatW(linked19,L".ini");CHECK(writeStyleFile(linked19,&changed));
+    installStyle(&changed,linked19);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    installStyle(&original,originalPath);
+    CHECK(openProject(path)&&!lstrcmpiW(activeStylePath,linked19)&&style.plate==1234);
+    CHECK(DeleteFileW(linked19)&&openProject(path)&&!lstrcmpiW(missingStyle,linked19)&&DeleteFileW(path));
+    installStyle(&original,originalPath);
+    lstrcpyW(activeStylePath,L"C:\\Ursus-not-present-19.ini");
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    CHECK(openProject(path)&&DeleteFileW(path)&&lstrcmpW(activeStylePath,L"C:\\Ursus-not-present-19.ini"));
+    clearSlices();cfg=initial;cfg.num=3;cfg.den=4;cfg.bars=2;reset();
+    line(win,"MBR");CHECK(s.t==1536&&a[0].barRest&&written(a)==WHOLE);
+    line(win,"ENG");CHECK(a[1536].barRest&&a[1536].dur==1536&&!draft.notes[0][1536].dur);
+    layout(100,701);CHECK(xpos[0][0]==(100+lines[0][1])/2&&xpos[0][1536]==(lines[0][1]+1+700)/2);
+    line(win,"INP");CHECK(!a[1536].dur&&a[0].barRest);
+    cfg=initial;cfg.num=1;cfg.den=8;reset();
+    for(int j=0;j<4;j++){if(j%2)key(VK_OEM_PLUS,0);key('3',0);}
+    preview();layout(100,204);
+    CHECK(onsetGap[0][64]==style.tightGap&&xpos[0][64]-xpos[0][0]==28&&xpos[0][128]-xpos[0][64]==28);
+    layout(100,400);CHECK(onsetGap[0][64]==style.normalGap);
+    s.t=0;noteFocus=1;static Properties target20;CHECK(readTarget(&target20));
+    CHECK(applyTarget(target20,40,0,0,0,0,0,0,&target20)&&a[0].xOffset==40);
+    line(win,"RSP");CHECK(manual[0][0].right==10);
+    s.t=0;line(win,"ARP");CHECK(selected==0&&marks[0].kind==ARP);
+    s.t=64;anchor=128;line(win,"GLI slide");CHECK(nmarks==2&&marks[1].line.pattern==WAVY&&!lstrcmpA(marks[1].text,"slide"));
+    s.t=128;anchor=192;line(win,"POR -");CHECK(nmarks==3&&!marks[2].text[0]);
+    s.t=192;anchor=0;line(win,"LIN 8va");CHECK(nmarks==4&&selected==3&&marks[3].kind==LIN);
+    static Properties lin20,mod20;CHECK(readTarget(&lin20));mod20=lin20;
+    mod20.line=(LineStyle){DASHED,32,20,-40,60};
+    CHECK(applyTarget(lin20,0,-60,-1,0,LIN,48,0,&mod20));
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(markVisible[0]&&markVisible[1]&&markVisible[2]&&markVisible[3]&&lastGrip(LIN)==2);
+    CHECK(hitMark(grips[3][2].x,grips[3][2].y)&&handle==2);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    CHECK(openProject(path)&&DeleteFileW(path)&&nmarks==4&&marks[3].line.endHook==60&&a->xOffset==40);
+    /* A boundary clef occupies the outgoing bar, never the incoming
+       accidental clearance. Check a reduced staff and a narrow natural. */
+    clearSlices();cfg=initial;cfg.bars=2;cfg.ras[0]=1375;reset();
+    key('7',0);key('7',0);key('0',0);key('6',0);
+    CHECK(a[WHOLE].accidental[0]==0xe261);
+    preview();layout(100,950);
+    int afterRule=xpos[0][WHOLE]-lines[0][1],oldRule=lines[0][1];
+    CHECK(afterRule==rules[0].width+scaled(0,6+signAdvance[1]+2*style.normalGap));
+    a[WHOLE].clef=2;layout(100,950);
+    CHECK(clefBar(0,WHOLE)==1&&!clefBar(0,WHOLE+1)&&lines[0][1]==oldRule);
+    CHECK(xpos[0][WHOLE]-lines[0][1]==afterRule);
+    CHECK(clefSlot(&a[WHOLE],1)==MulDiv(clefAdvance[1],style.small,100)+10);
+    layout(100,185);
+    CHECK(lines[0][1]-xpos[0][WHOLE/2]>=scaled(0,clefSlot(&a[WHOLE],1))+7+style.tightGap);
+    /* Equal quarters must have the same closing interval at simple,
+       repeat and system-final rules, measured to the leftmost ink. */
+    clearSlices();cfg=initial;cfg.bars=3;cfg.rule[0][2]=BL_BOTH;cfg.rule[0][3]=BL_FINAL;reset();
+    for(int i=0;i<12;i++)key('6',0);
+    preview();layout(100,850);
+    int stride=xpos[0][512]-xpos[0][0];
+    for(int b=1;b<=3;b++){
+        int edge=b==3?850-rules[BL_FINAL].width:lines[0][b];
+        CHECK(magnitude(edge-xpos[0][b*WHOLE-512]+5-stride)<=1);
+    }
+    clearSlices();example();
+    line(win,"PAG CONCERT");CHECK(paper.width==22860);
+    line(win,"PAG A4");line(win,"MGN 18 20 18 20");CHECK(paper.width==21000&&paper.left==1800);
+    CHECK(appendSlice());cfg=initial;reset();key('E',0);key('8',0);
+    CHECK(appendSlice());example();CHECK(appendSlice());example();
+    SendMessageA(win,WM_KEYDOWN,VK_F11,0);CHECK(assembly&&sliceCount==4);
+    SendMessageA(win,WM_KEYDOWN,'B',0);CHECK(pageCount==2&&assemblyPage==1);
+    SendMessageA(win,WM_KEYDOWN,VK_LEFT,0);
+    CHECK(!assemblyPage&&systemHeight[0]!=systemHeight[1]);
+    int difference=nominalY[2]-nominalY[1]-systemHeight[1]-(nominalY[1]-systemHeight[0]);
+    CHECK(difference>=-1&&difference<=1);
+    SendMessageA(win,WM_KEYDOWN,VK_UP,0);CHECK(placements[2].shift<0);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    SendMessageA(win,WM_KEYDOWN,VK_F3,0);
+    CHECK(openProject(path)&&DeleteFileW(path)&&placements[2].shift<0&&placements[3].breakBefore&&paper.left==1800);
+    SendMessageA(win,WM_KEYDOWN,VK_F11,0);CHECK(assembly&&pageCount==2);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,0)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,0)&&DeleteFileW(path));
     return 0;
 }
 int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
@@ -1237,38 +1848,53 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
         CW_USEDEFAULT,CW_USEDEFAULT,min(1210,GetSystemMetrics(SM_CXSCREEN)),min(770,GetSystemMetrics(SM_CYSCREEN)-44),NULL,menus(),inst,NULL);
     if(!win)return 2;
     RECT r;GetClientRect(win,&r);
-    entry=CreateWindowExA(WS_EX_CLIENTEDGE,"EDIT","",WS_CHILD|ES_AUTOHSCROLL,
-        144,r.bottom-46,170,24,win,NULL,inst,NULL);
-    if(!entry||!createControls(win,inst))return 4;
-    HICON small=loadCustom("Application",16);
-    if(!small)small=(HICON)LoadImageA(inst,MAKEINTRESOURCEA(1),IMAGE_ICON,16,16,0);
+    consoleFont=interfaceFont(13,400,"Courier New",0);
+    entry=CreateWindowExA(0,"EDIT","",WS_CHILD|WS_VISIBLE|ES_AUTOHSCROLL,0,0,1,1,win,NULL,inst,NULL);
+    cmdLog=CreateWindowExA(WS_EX_CLIENTEDGE,"LISTBOX","",WS_CHILD|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|WS_VSCROLL|WS_HSCROLL|LBS_HASSTRINGS,0,0,1,1,win,NULL,inst,NULL);
+    hbar=CreateWindowA("SCROLLBAR","",WS_CHILD|SBS_HORZ,0,0,1,1,win,NULL,inst,NULL);
+    vbar=CreateWindowA("SCROLLBAR","",WS_CHILD|SBS_VERT,0,0,1,1,win,NULL,inst,NULL);
+    if(!entry||!cmdLog||!hbar||!vbar||!createControls(win,inst))return 4;
+    HICON small=(HICON)LoadImageA(inst,MAKEINTRESOURCEA(1),IMAGE_ICON,16,16,0);
+    if(!small)small=loadCustom("Application",16);
     if(small)SendMessageA(win,WM_SETICON,ICON_SMALL,(LPARAM)small);
-    SendMessageA(entry,WM_SETFONT,(WPARAM)ui,TRUE);
+    SendMessageA(entry,WM_SETFONT,(WPARAM)consoleFont,TRUE);
+    SendMessageA(cmdLog,WM_SETFONT,(WPARAM)consoleFont,TRUE);
+    arrangeConsole(win,r.right,r.bottom);
     SendMessageA(entry,EM_SETLIMITTEXT,240,0);
     if(lstrlenA(cmd)>=6&&!lstrcmpA(cmd+lstrlenA(cmd)-6,"--test"))return test(win);
     ShowWindow(win,show);beginSetup(win);UpdateWindow(win);
+    if(IsWindowVisible(win)&&!IsIconic(win))showSplash(win,1);
     while(GetMessageA(&m,NULL,0,0)>0){
+        if(splash&&(m.message==WM_KEYDOWN||m.message==WM_SYSKEYDOWN||m.message==WM_LBUTTONDOWN||m.message==WM_NCLBUTTONDOWN)){
+            int consume=m.hwnd==splash||(m.message==WM_KEYDOWN&&m.wParam==VK_ESCAPE);
+            DestroyWindow(splash);
+            if(consume)continue;
+        }
         toolHover(win,&m);
+        if(m.message==WM_KEYDOWN&&m.wParam==VK_F12){if(!(m.lParam&(1L<<30)))toggleLog(win);continue;}
+        if(m.hwnd==cmdLog&&m.message==WM_KEYDOWN){
+            if(m.wParam==VK_ESCAPE){toggleLog(win);continue;}
+            if(m.wParam==VK_RETURN){SendMessageA(win,WM_COMMAND,MAKEWPARAM(0,LBN_DBLCLK),(LPARAM)cmdLog);continue;}
+        }
         if((m.message==WM_SYSKEYDOWN||m.message==WM_SYSKEYUP)&&m.wParam==VK_F10&&!(m.lParam&(1L<<29))){
             if(m.message==WM_SYSKEYDOWN)SendMessageA(win,WM_KEYDOWN,VK_F10,m.lParam);
             continue;
         }
-        if(setup&&m.message==WM_MOUSEWHEEL){SendMessageA(win,WM_MOUSEWHEEL,m.wParam,m.lParam);continue;}
+        if(m.hwnd!=cmdLog&&m.message==WM_MOUSEWHEEL){SendMessageA(win,WM_MOUSEWHEEL,m.wParam,m.lParam);continue;}
         if(m.hwnd==entry&&m.message==WM_KEYDOWN){
             if((m.wParam=='O'||m.wParam=='S'||m.wParam=='N')&&GetKeyState(VK_CONTROL)<0){
                 SendMessageA(win,WM_KEYDOWN,m.wParam,m.lParam);continue;
             }
-            if(!setup&&m.wParam==VK_ESCAPE){SetWindowTextA(entry,"");SetFocus(win);continue;}
-            if(m.wParam==VK_UP&&stage==COMMAND&&*lastCommand){
-                SetWindowTextA(entry,lastCommand);SendMessageA(entry,EM_SETSEL,0,-1);continue;
-            }
+            if(m.wParam==VK_UP||m.wParam==VK_DOWN){historyStep(m.wParam==VK_UP);continue;}
             if(m.wParam==VK_RETURN){submit(win);continue;}
             if(m.wParam==VK_ESCAPE){
-                if(stage==COMMAND)finishSetup(win,0);
+                recall=-1;
+                if(!setup|| (stage==COMMAND&&GetWindowTextLengthA(entry))){SetWindowTextA(entry,"");if(!setup)SetFocus(win);}
+                else if(stage==COMMAND)finishSetup(win,0);
                 else beginSetup(win);
                 continue;
             }
-            if((m.wParam>=VK_F1&&m.wParam<=VK_F5)||m.wParam==VK_F8||m.wParam==VK_F10||m.wParam==VK_PRIOR||m.wParam==VK_NEXT){
+            if((m.wParam>=VK_F1&&m.wParam<=VK_F5)||m.wParam==VK_F11||m.wParam==VK_F8||m.wParam==VK_F10||m.wParam==VK_PRIOR||m.wParam==VK_NEXT){
                 SendMessageA(win,WM_KEYDOWN,m.wParam,0);continue;
             }
         }
@@ -1277,5 +1903,20 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     }
     return 0;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 

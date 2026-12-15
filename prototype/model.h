@@ -14,13 +14,38 @@ typedef struct {
     int join[STAVES],plate;
     int ras[STAVES];
     Signature change[STAVES][6];
+    /* Project v5 appends the opening boundary and the right edge of each bar. */
+    unsigned char rule[STAVES][7];
+    int pageHeight,pageTop;
+    int pair[STAVES]; /* true on the upper row of a two-row pair */
 } SystemSpec;
+static int validPairs(const SystemSpec *c){
+    for(int a=0;a<STAVES;a++)if(c->pair[a]){
+        if(c->pair[a]!=1||a+1>=c->count||c->pair[a+1])return 0;
+        for(int b=0;b<c->bars;b++){
+            Signature u=c->change[a][b],v=c->change[a+1][b];
+            if(u.num!=v.num||u.den!=v.den||u.key!=v.key)return 0;
+        }
+    }
+    return 1;
+}
 static const SystemSpec piano={2,SP(10),0,2,4,4,0,0,{0,1},1,1,0,{{0,1,1}}};
 static const SystemSpec initial={1,0,0,1,4,4};
 static SystemSpec cfg;
+enum {BL_SINGLE,BL_DOUBLE,BL_FINAL,BL_START,BL_END,BL_BOTH,BL_TYPES};
+static const char *ruleNames[]={"SINGLE","DOUBLE","FINAL","START","END","BOTH"};
+/* Offsets in tenths of a reference space from the leftmost ink, dots included. */
+typedef struct {int width,thin,thick,second,dotL,dotR;} Rule;
+static const Rule rules[]={
+    {1,0,-1,-1,-1,-1},{6,0,-1,5,-1,-1},{10,0,5,-1,-1,-1},
+    {19,9,0,-1,-1,16},{19,9,14,-1,3,-1},{33,9,14,23,3,30}
+};
+static int saveBatch(int a);
 enum {INPUT_MODE,NEW_SYSTEM,EDIT_SYSTEM,ENGRAVE_LAYOUT};
+static int merged(int a);
 #include "style.h"
-static int plateWidth(void){return cfg.plate?cfg.plate:style.plate;}
+#include "paper.h"
+static int plateWidth(void){return cfg.plate?min(cfg.plate,usableWidth()):usableWidth();}
 static int setup,scrollY,scrollMax,follow=1;
 #define UNIT (WHOLE/cfg.den)
 #define BAR (cfg.num*UNIT)
@@ -41,6 +66,9 @@ static int barAt(const SystemSpec *c,int a,int t){
 static int endOf(int a){return barStart(&cfg,a,cfg.bars);}
 #define END endOf(s.staff)
 #define MAXNOTES 8
+#define MAX_GRACE 8
+typedef struct {unsigned char pitch,level,sign,slash,cue;} Grace;
+static int graceMode,cueMode;
 typedef struct {
     unsigned short dur,beamEnd,written;
     signed char adjustL,adjustR;
@@ -49,6 +77,10 @@ typedef struct {
     unsigned char clef,n,dots,p[MAXNOTES];
     WCHAR accidental[MAXNOTES];
     short signX[MAXNOTES]; /* manual shifts in fortieths of a staff space */
+    unsigned char countGrace,cue;
+    Grace grace[MAX_GRACE];
+    int restSteps,hidden;
+    int barRest,xOffset; /* X in local fortieths */
 } Event;
 typedef struct {
     Event notes[STAVES][LIMIT+1];
@@ -56,6 +88,17 @@ typedef struct {
     WCHAR pendingSign;int dots;
 } Score;
 static Score s,draft;
+static int voice(int a){return cfg.pair[a]?1:a&&cfg.pair[a-1]?-1:0;}
+static int merged(int a){return s.preview&&setup!=NEW_SYSTEM&&voice(a)<0;}
+static int restY(int a,const Event *e){return 5*e->restSteps-voice(a)*30;}
+static int stemUp(int a,Event *e,int automatic){
+    return e->stem?e->stem>0:voice(a)?voice(a)>0:automatic;
+}
+static int sliceIndex,sliceCount=1,appending,extensions;
+static int appendSlice(void);
+static void clearSlices(void);
+static int goSlice(int index);
+static int projectCommand(HWND win,const char *v);
 static int tupletN,tupletD;
 static int written(Event *e){return e->written?e->written:e->dur;}
 static int tupletTime(int i,int d,int n,int m){return MulDiv(i*d,m,n);}
@@ -73,6 +116,7 @@ static int editA=-1,editT,editSide,editL,editR;
 static void clearEdits(void){editA=-1;tupletN=tupletD=0;}
 static int anchor=-1,selecting,stemMode;
 static int pitchCenter(int a,int t){
+    if(merged(a))a--;
     for(int i=t;i>=0;i--)if(s.notes[a][i].clef)return s.notes[a][i].clef==2?22:34;
     return cfg.bass[a]?22:34;
 }
@@ -98,13 +142,13 @@ static const char *notice;
 static int center(int a){return pitchCenter(a,a==s.staff?s.t:0);}
 static int tail(int a){
     if(setup==NEW_SYSTEM)return 0;
-    for(int i=endOf(a)-1;i>=0;i--)if(s.notes[a][i].dur)return i+s.notes[a][i].dur;
+    for(int i=endOf(a)-1;i>=0;i--)if(s.notes[a][i].dur||s.notes[a][i].countGrace)return i+s.notes[a][i].dur;
     return 0;
 }
 static void resetMarks(void);
 static void reset(void){
     for(int i=0;i<64;i++)freeBatch(i);
-    resetMarks();ZeroMemory(&s,sizeof s);
+    graceMode=cueMode=0;resetMarks();ZeroMemory(&s,sizeof s);
     clearEdits();anchor=dotStaff=-1;selecting=stemMode=0;s.pitch=center(0);
     past=future=0;scrollY=0;follow=1;
     notice="Ready   /   Enter a pitch, then a duration";
@@ -140,17 +184,37 @@ static void restore(int redo){
 static int capacity(int a,int t){
     if(t>=endOf(a))return 0;
     int end=barStart(&cfg,a,barAt(&cfg,a,t)+1);
-    for(int i=t+1;i<end;i++)if(s.notes[a][i].dur)return i-t;
+    for(int i=t+1;i<end;i++)if(s.notes[a][i].dur||s.notes[a][i].countGrace)return i-t;
     return end-t;
 }
 static int previous(int a,int t){
     while(t>0)if(s.notes[a][--t].dur)return t;
     return -1;
 }
+static int wholeBar(int a,int t){
+    if(t>=endOf(a)||barStart(&cfg,a,barAt(&cfg,a,t))!=t)return 0;
+    int end=barStart(&cfg,a,barAt(&cfg,a,t)+1);
+    for(int i=t;i<end;i++){
+        Event *e=&s.notes[a][i];
+        if(e->dur||e->countGrace||(i!=t&&e->clef))return 0;
+    }
+    return end-t;
+}
+static void barRest(void){
+    int a=s.staff,t=s.t,len=wholeBar(a,t);
+    if(!len){notice="Choose the beginning of an empty bar.";return;}
+    save();
+    Event *e=&s.notes[a][t];
+    e->barRest=1;e->dur=len;e->written=WHOLE;e->hidden=s.rest==2;
+    s.t+=len;s.chord=s.rest=s.pendingSign=s.dots=s.aligned=graceMode=tupletN=tupletD=0;
+    notice="Centered bar rest";
+}
+static void captureSpacing(void);
 static void dot(DWORD now){
     int a=s.staff,t=s.chord&&s.notes[a][s.t].dur?s.t:previous(a,s.t);
     if(t<0){notice="Enter a duration first.";return;}
     Event *e=&s.notes[a][t];
+    if(e->barRest){notice="Bar rests follow the meter.";return;}
     if(e->actual){notice="Use equal values inside a tuplet.";return;}
     if(t!=s.t&&t+e->dur!=s.t){notice="Point just after the event.";return;}
     if(e->dots>=4||(e->dots&&(dotStaff!=a||dotOnset!=t||now-dotTime>GetDoubleClickTime())))return;
@@ -168,6 +232,7 @@ static int removeChange(int a,int t){
     Signature *q=&cfg.change[a][b];
     int keyHere=b?q->key:cfg.keySig&&!(q->hidden&2);
     if(!keyHere&&((b&&!q->num)||(q->hidden&1)))return 0;
+    if(keyHere&&b&&voice(a)){notice="Use KSC on both voices in Setup.";return 1;}
     save();Change *u=history+((head+63)%64);u->sigIndex=b;u->sig=*q;
     if(keyHere){if(b)q->key=0;else q->hidden|=2;notice="Key signature removed";}
     else{q->hidden|=1;notice="Time signature hidden. Meter retained.";}
@@ -177,8 +242,19 @@ static void put(int d,int repeat){
     dotStaff=-1;
     int a=s.staff,t=s.t,prev=previous(a,t);
     Event *e=&s.notes[a][t],*prior=prev<0?NULL:&s.notes[a][prev];
+    if(graceMode){
+        if(t>=endOf(a)||repeat||s.rest||e->countGrace>=MAX_GRACE){
+            notice="Choose an onset and enter up to eight pitched grace notes.";return;
+        }
+        int level=0;for(int v=d;v<WHOLE;v*=2)level++;
+        if(graceMode==2&&!level){notice="A slashed grace needs a stem.";return;}
+        save();
+        e->grace[e->countGrace++]=(Grace){s.pitch,level,s.pendingSign?s.pendingSign-0xe260+1:0,graceMode==2,cueMode};
+        s.pendingSign=s.aligned=0;notice="Grace added    Esc returns to measured entry";return;
+    }
     if(repeat){
         if(!prior||s.chord){notice="Finish a chord or enter a note first";return;}
+        if(prior->barRest){s.rest=prior->hidden?2:1;barRest();return;}
         d=written(prior);
     }else if(e->n&&s.chord&&e->dots&&d*(2*(1<<e->dots)-1)/(1<<e->dots)==written(e))s.dots=e->dots;
     int nominal=repeat?d:d*(2*(1<<s.dots)-1)/(1<<s.dots);
@@ -203,17 +279,20 @@ static void put(int d,int repeat){
     if(!repeat&&!s.rest&&j>=MAXNOTES){notice="Eight notes per chord.";return;}
     save();
     if(repeat){
-        int clef=e->clef;*e=*prior;e->clef=clef;e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
+        Event target=*e;int clef=e->clef;*e=*prior;
+        e->countGrace=target.countGrace;CopyMemory(e->grace,target.grace,sizeof e->grace);e->clef=clef;e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
     }else if(!s.rest){
         if(j==e->n)e->n++;
         e->p[j]=s.pitch;e->accidental[j]=s.pendingSign;e->signX[j]=0;
     }
+    if(!repeat&&!e->dur)e->cue=cueMode;
     e->actual=n;e->normal=m;e->index=index;e->written=nominal;e->dur=length;
-    if(!repeat){e->dots=s.dots;e->stem=stemMode;}
+    if(!repeat){e->hidden=s.rest==2;e->restSteps=0;e->dots=s.dots;e->stem=stemMode;}
     tupletN=tupletD=s.pendingSign=s.rest=s.dots=s.aligned=0;
     if(!s.chord)s.t+=length;
 }
 static void eraseEvent(Event *e){
+    e->countGrace=e->cue=e->hidden=e->restSteps=0;
     if(e->actual){
         e->n=0;e->beamEnd=0;
         ZeroMemory(e->accidental,sizeof e->accidental);ZeroMemory(e->signX,sizeof e->signX);
@@ -230,7 +309,8 @@ static void moveMember(int delta){
     notice="Point at a chord member first.";
 }
 static void preview(void){
-    CopyMemory(&draft,&s,sizeof s);
+    graceMode=cueMode=0;
+    if(!assembly)CopyMemory(&draft,&s,sizeof s);
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);){
         Event *e=&s.notes[a][t];
         if(!e->dur){
@@ -244,6 +324,8 @@ static void preview(void){
                     e->written=q->written;e->dots=q->dots;t+=len;continue;
                 }
             }
+            int full=wholeBar(a,t);
+            if(full){e->barRest=1;e->written=WHOLE;e->dur=full;t+=full;continue;}
             int d=WHOLE;
             int offset=t-barStart(&cfg,a,barAt(&cfg,a,t));
             while(d>capacity(a,t)||offset%d)d/=2;
@@ -251,11 +333,12 @@ static void preview(void){
         }
         t+=e->dur;
     }
-    s.preview=s.aligned=1;
+    s.preview=s.aligned=1;captureSpacing();
     notice="Rests filled   /   Lineup + Justify   /   Esc returns to Input";
 }
 #include "spans.h"
 static void key(int k,int shift){
+    if(k==VK_ESCAPE){graceMode=cueMode=0;}
     if(k==VK_ESCAPE)tupletN=tupletD=0;
     if(k!=VK_OEM_PERIOD&&k!=VK_DECIMAL)dotStaff=-1;
     if(!s.preview&&spanKey(k,shift))return;
@@ -263,11 +346,17 @@ static void key(int k,int shift){
     Event *e=&s.notes[a][t];
     notice="";
     if(s.preview){
-        if(k==VK_SPACE){s.aligned=1;notice="Lineup + Justify";return;}
+        if(k==VK_SPACE){s.aligned=1;captureSpacing();notice="Respaced with current offsets";return;}
         if(k==VK_ESCAPE||k==VK_F3)CopyMemory(&s,&draft,sizeof s);
         return;
     }
     if(k==UNDO_EDIT||k==REDO_EDIT){restore(k==REDO_EDIT);return;}
+    if(graceMode&&(k==VK_BACK||k==VK_DELETE)){
+        if(e->countGrace){save();e->countGrace--;s.aligned=0;}
+        else notice="No grace notes here.";
+        return;
+    }
+    if(graceMode&&(k==VK_TAB||k=='R'||k==VK_OEM_PERIOD||k==VK_DECIMAL)){notice="Esc ends grace entry.";return;}
     if(k==VK_OEM_PERIOD||k==VK_DECIMAL){dot(GetTickCount());return;}
     if(k==VK_ESCAPE||k==VK_LEFT||k==VK_RIGHT||k==VK_DELETE||k==VK_BACK||
        (shift&&(k==VK_UP||k==VK_DOWN)))s.dots=0;
@@ -316,3 +405,9 @@ static void key(int k,int shift){
         s.pitch=max(center(a)-12,min(center(a)+12,s.pitch));s.rest=0;
     }
 }
+
+
+
+
+
+

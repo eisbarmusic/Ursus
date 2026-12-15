@@ -1,0 +1,20 @@
+EB-Vivace Ursus Regular 0.002
+Music notation font for Ursus
+
+EB-Vivace Ursus is a modified derivative of Finale Maestro by MakeMusic, Inc.
+Original font copyright (c) 2021 MakeMusic, Inc.
+Finale and Maestro are Reserved Font Names.
+EB-Vivace modifications by Eisbär Music.
+
+This edition updates the internal naming and licensing records of EB-Vivace.
+It preserves the musical glyphs of the supplied EB-Vivace font.
+MakeMusic does not sponsor or endorse this edition.
+
+The font is distributed under the SIL Open Font License, version 1.1.
+See OFL.txt for the complete terms. The license applies to the font.
+It does not license the Ursus program or require scores to use the OFL.
+
+Original licensing information
+https://makemusic.zendesk.com/hc/en-us/articles/1500013053461
+
+

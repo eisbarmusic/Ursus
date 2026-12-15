@@ -36,7 +36,7 @@ static void commitBeam(void){
         int owner=beamOwner(a,i);
         if(owner>=0&&owner!=l){notice="Remove the overlapping beam with UNB first.";return;}
     }
-    saveAt(a,l);s.notes[a][l].beamEnd=r;s.notes[a][l].adjustL=s.notes[a][l].adjustR=0;
+    if(!saveBatch(a))return;s.notes[a][l].beamEnd=r;s.notes[a][l].adjustL=s.notes[a][l].adjustR=0;
     if(s.preview)draft.notes[a][l]=s.notes[a][l];
     cancelSpan();notice="Beam applied";
 }
@@ -57,13 +57,13 @@ static int inputCommand(const char *v){
         else notice="Start on an eighth note or shorter.";
     }else if(!lstrcmpA(v,"UNB")){
         int owner=beamOwner(a,t);
-        if(owner>=0){saveAt(a,owner);s.notes[a][owner].beamEnd=0;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];}
+        if(owner>=0){if(!saveBatch(a))return 1;s.notes[a][owner].beamEnd=0;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];}
         cancelSpan();notice="Beam selection cleared";
     }else if(!lstrcmpA(v,"SU")||!lstrcmpA(v,"SD")||!lstrcmpA(v,"SO")){
         int direction=v[1]=='U'?1:v[1]=='D'?-1:0;
         if(e->n){
             int owner=beamOwner(a,t);if(owner<0)owner=t;
-            saveAt(a,owner);s.notes[a][owner].stem=direction;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];
+            if(!saveBatch(a))return 1;s.notes[a][owner].stem=direction;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];
         }else stemMode=direction;
         notice=direction>0?"Stems up":direction<0?"Stems down":"Default stems";
     }else if(!lstrcmpA(v,"CLF TR")||!lstrcmpA(v,"CLF BA")||!lstrcmpA(v,"CLF NONE")){

@@ -3,7 +3,7 @@ static Mark mouseMark;
 static POINT trace[MAXMARK][41];
 static int markVisible[MAXMARK];
 static RECT bounds[MAXMARK];
-static int lastGrip(int kind){return kind<=TIE?5:wedge(kind)?2:0;}
+static int lastGrip(int kind){return kind<=TIE?5:(wedge(kind)||linear(kind))?2:0;}
 static void crosshair(POINT p,int w,int h){
     if(!guides||!s.preview||setup||p.x<0||p.y<0||p.x>=w||p.y>=h)return;
     box(0,p.y,w,1,RED);box(p.x,0,1,h,RED);
@@ -62,7 +62,7 @@ static int curveWeight(int distance,int length){
     int u=MulDiv(min(distance,length-distance),2000,length);
     return MulDiv(u*u,3000-2*u,1000000);
 }
-static void ribbon(POINT *p,int flat){
+static void ribbon(POINT *p,int flat,int cue){
     static POINT path[101],band[202];
     static int arc[101];
     for(int i=0;i<=100;i++){
@@ -71,6 +71,7 @@ static void ribbon(POINT *p,int flat){
     }
     for(int i=0;i<=100;i++){
         int width=penStyle.tip+MulDiv(penStyle.belly-penStyle.tip,curveWeight(arc[i],arc[100]),1000);
+        if(cue)width=max(1,MulDiv(width,cuePercent,100));
         POINT q=path[i],a=path[max(0,i-1)],b=path[min(100,i+1)];
         int dx=b.x-a.x,dy=b.y-a.y,len=segmentLength(dx,dy);
         if(!len){dx=len=1;dy=0;}
@@ -103,11 +104,12 @@ static int tieHead(int a,int t,int pitch){
         return chordShift(e,j,stemPointsUp(a,t))*(width-1);
     return 0;
 }
+#include "linear.h"
 static void renderMarks(int a,int staffLeft){
     int origin=staffLeft*4;
     for(int i=0;i<nmarks;i++){
         Mark *m=&marks[i];
-        if(m->a!=a||m->end>=endOf(a))continue;
+        if(m->hidden||m->a!=a||m->end>=endOf(a))continue;
         Event *l=&s.notes[a][m->t],*r=&s.notes[a][m->end];
         if(!l->dur||!r->dur)continue;
         POINT *p=grips[i];
@@ -115,6 +117,7 @@ static void renderMarks(int a,int staffLeft){
         int pitch=l->n?nearPitch(l,side<0):pitchCenter(a,m->t);
         int y=(pitchCenter(a,m->t)-pitch)*5;
         SetRectEmpty(&bounds[i]);
+        if(linear(m->kind)){drawLinear(i,x,end,origin);continue;}
         if(wedge(m->kind)){
             int state=SaveDC(dc);
             ScaleWindowExtEx(dc,4,1,4,1,NULL);
@@ -122,7 +125,9 @@ static void renderMarks(int a,int staffLeft){
             bases[i][0]=bases[i][1];
             p[0]=(POINT){(p[1].x+p[2].x)/2,(p[1].y+p[2].y)/2};
             POINT tip=p[m->kind==CRESC?1:2],mouth=p[m->kind==CRESC?2:1];
-            POINT path[3]={{mouth.x,mouth.y-24},tip,{mouth.x,mouth.y+24}};
+            int opening=m->code?m->code:24;
+            if(m->cue)opening=MulDiv(opening,cuePercent,100);
+            POINT path[3]={{mouth.x,mouth.y-opening},tip,{mouth.x,mouth.y+opening}};
             HPEN pen=CreatePen(PS_SOLID,4,INK);
             HGDIOBJ old=SelectObject(dc,pen);Polyline(dc,path,3);SelectObject(dc,old);DeleteObject(pen);
             LPtoDP(dc,p,3);LPtoDP(dc,path,3);RestoreDC(dc,state);
@@ -141,6 +146,10 @@ static void renderMarks(int a,int staffLeft){
                 x+=tieHead(a,m->t,m->pitch);end+=tieHead(a,m->end,m->pitch);
                 int inset=min(penStyle.tieInset+(l->n>1||r->n>1?5:0),max(0,(end-x-5)/2));
                 x+=inset;end-=inset;
+            }
+            if(voice(a)&&!tie){
+                if(written(l)<WHOLE&&stemPointsUp(a,m->t)==(side<0))y+=side*style.stem;
+                if(written(r)<WHOLE&&stemPointsUp(a,m->end)==(side<0))y2+=side*style.stem;
             }
             int clearance=side*(tie?penStyle.tieOffset:9);
             int lift=side*(tie?penStyle.tieLift:penStyle.lift);
@@ -165,7 +174,7 @@ static void renderMarks(int a,int staffLeft){
             bases[i][0]=bases[i][1];
             for(int j=1;j<=4;j++){p[j].x*=5;p[j].y*=5;}
             p[0]=curvePoint(p,flat,500);
-            ribbon(p,flat);
+            ribbon(p,flat,m->cue);
             for(int k=0;k<=40;k++){
                 POINT q=curvePoint(p,flat,k*25);
                 trace[i][k]=q;
@@ -182,6 +191,7 @@ static void renderMarks(int a,int staffLeft){
             ScaleWindowExtEx(dc,4,1,4,1,NULL);LPtoDP(dc,p,1);
             RestoreDC(dc,state);state=SaveDC(dc);
             SetViewportOrgEx(dc,p[0].x,p[0].y,NULL);
+            if(m->cue)ScaleViewportExtEx(dc,cuePercent,100,cuePercent,100,NULL);
             x=v=0;
             if(m->kind==WORDS){
                 if(m->rich.count)drawRich(&m->rich,a,x,v,&bounds[i]);
@@ -214,32 +224,46 @@ static void markHandles(void){
         if(handle!=j)box(p.x-2,p.y-2,5,5,PAPER);
     }
 }
+static int cycleHit;
 static int hitMark(int x,int y){
     int best=-1,grip=0,cost=100;
-    for(int i=nmarks-1;i>=0;i--)if(markVisible[i]){
+    for(int rank=0;rank<nmarks;rank++){
+        int i=cycleHit&&selected>=0?(selected+1+rank)%nmarks:nmarks-1-rank;
+        if(!markVisible[i])continue;
+        if(cycleHit&&best>=0)break;
         for(int j=0;j<=lastGrip(marks[i].kind);j++){
             if(i!=selected&&j>0)break;
             POINT p=grips[i][j];
             if((magnitude(x-p.x)<=7&&magnitude(y-p.y)<=7)||(!j&&PtInRect(&bounds[i],(POINT){x,y}))){
                 int d=(x-p.x)*(x-p.x)+(y-p.y)*(y-p.y);
                 if(!j&&PtInRect(&bounds[i],(POINT){x,y}))d=0;
-                if(d<cost){best=i;grip=j;cost=d;}
+                if(d<cost){best=i;grip=i==selected?j:wholeGrip(marks[i].kind);cost=d;}
             }
         }
-        if(marks[i].kind<=TIE||wedge(marks[i].kind))for(int k=1;k<=40;k++){
+        if(marks[i].kind<=TIE||wedge(marks[i].kind)||linear(marks[i].kind))for(int k=1;k<=40;k++){
             POINT a=trace[i][k-1],b=trace[i][k];
             int dx=b.x-a.x,dy=b.y-a.y;
             int t=dx||dy?MulDiv((x-a.x)*dx+(y-a.y)*dy,1000,dx*dx+dy*dy):0;
             t=max(0,min(1000,t));
             int ex=x-blend(a.x,b.x,t),ey=y-blend(a.y,b.y,t);
             if(magnitude(ex)<=6&&magnitude(ey)<=6&&ex*ex+ey*ey+4<cost){
-                best=i;grip=0;cost=ex*ex+ey*ey+4;
+                best=i;grip=wholeGrip(marks[i].kind);cost=ex*ex+ey*ey+4;
             }
         }
     }
     if(best<0)return 0;
     if(best!=selected)selectMark(best);
     handle=grip;mouseStart=(POINT){x,y};mouseMark=marks[best];return 1;
+}
+static int differentOffsets(const Mark *m,const Mark *n){
+    for(int j=0;j<5;j++)if(m->delta[j].x!=n->delta[j].x||m->delta[j].y!=n->delta[j].y)return 1;
+    return 0;
+}
+static void commitOffsets(const Mark *old){
+    Mark *m=marks+selected;
+    if(!differentOffsets(old,m))return;
+    POINT next[5];CopyMemory(next,m->delta,sizeof next);CopyMemory(m->delta,old->delta,sizeof next);
+    if(saveBatch(m->a))CopyMemory(m->delta,next,sizeof next);
 }
 static void nudgeMark(int dx,int dy,int mirror){
     Mark *m=&marks[selected];
@@ -255,7 +279,7 @@ static void nudgeMark(int dx,int dy,int mirror){
 }
 static void moveOnGrid(int dx,int dy,int mirror){
     Mark *m=marks+selected;
-    int j=handle==5?1:!handle&&m->kind<=TIE?2:!handle&&wedge(m->kind)?1:handle;
+    int j=handle==5?1:!handle&&m->kind<=TIE?2:!handle&&(wedge(m->kind)||linear(m->kind))?1:handle;
     POINT pos=bases[selected][j];
     pos.x+=m->delta[0].x;pos.y+=m->delta[0].y;
     if(j){pos.x+=m->delta[j].x;pos.y+=m->delta[j].y;}
@@ -273,13 +297,26 @@ static int markKey(int k,int shift){
         if(k==VK_SHIFT||k==VK_CONTROL||k==VK_F3||k==VK_OEM_2||k==VK_DIVIDE)return 0;
         selected=-1;return 0;
     }
+    Mark prior=*m;
     int count=lastGrip(m->kind)+1,step=grid?grid:4;
     if(k==VK_TAB)handle=(handle+(shift?count-1:1))%count;
     else if(k>=VK_LEFT&&k<=VK_DOWN)moveOnGrid(step*((k==VK_RIGHT)-(k==VK_LEFT)),step*((k==VK_DOWN)-(k==VK_UP)),shift);
-    else if(k==VK_ESCAPE){*m=beforeMark;selected=-1;notice="Mark edit cancelled";}
-    else if(k==VK_RETURN){selected=-1;notice="Mark applied";}
-    else if(k==VK_HOME)ZeroMemory(m->delta,sizeof m->delta);
+    else if(k==VK_ESCAPE){
+        if(handle!=wholeGrip(m->kind))handle=wholeGrip(m->kind);
+        else{selected=-1;noteFocus=1;}
+        notice="";
+    }
+    else if(k==VK_RETURN){selected=-1;noteFocus=1;notice="Mark applied";}
+    else if(k==VK_HOME){
+        if(handle==wholeGrip(m->kind))ZeroMemory(m->delta,sizeof m->delta);
+        else if(!handle)m->delta[2]=m->delta[3]=(POINT){0,0};
+        else m->delta[handle]=(POINT){0,0};
+    }
     else return 0;
+    if(selected>=0)commitOffsets(&prior);
     return 1;
 }
+
+
+
 

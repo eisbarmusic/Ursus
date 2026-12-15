@@ -1,4 +1,5 @@
 /* See docs/BEAM_PLACEMENT.md. Candidate centers use twentieths of an sp. */
+static int beamPercent=100;
 static int bx,run,rise,base,midY;
 static int magnitude(int v){return v<0?-v:v;}
 static int nearPitch(Event *e,int up){
@@ -15,6 +16,7 @@ static int snapPenalty(int y,int direction){
 }
 static void positionBeam(int a,int t,int y,int mid){
     Event *notes=s.notes[a];
+    beamPercent=notes[t].cue?cuePercent:100;
     int shift=beamUp?advance(0xe0a4)-1-advance(0xe0a4)/2:-advance(0xe0a4)/2;
     bx=staffX(a,t)+shift;run=max(1,staffX(a,beamLast)+shift-bx);midY=y;
     int first=nearPitch(notes+t,beamUp),last=nearPitch(notes+beamLast,beamUp);
@@ -33,7 +35,7 @@ static void positionBeam(int a,int t,int y,int mid){
             int p=nearPitch(notes+i,beamUp),level=0;
             for(int d=written(notes+i);d<WHOLE/4;d*=2)level++;
             int h=(mid-p)*10;
-            int minimum=max(2*style.stem-style.beam-10,30+style.beam+(level-1)*2*(style.beam+penStyle.gap));
+            int minimum=MulDiv(max(2*style.stem-style.beam-10,30+style.beam+(level-1)*2*(style.beam+penStyle.gap)),beamPercent,100);
             int need=sign*h+minimum;
             if(sign*h<=-60)need=max(need,-style.beam);
             required=max(required,need-sign*MulDiv(staffX(a,i)+shift-bx,r*dir,run));
@@ -55,14 +57,85 @@ static int projected(int width,int span,int delta){
     return MulDiv(width,root,512);
 }
 static int beamThickness(int span,int delta){return projected(style.beam,span,delta);}
-static int beamStep(void){return projected(style.beam+penStyle.gap,2*run,rise);}
-static void beamStrip(int left,int right,int level){
-    int thick=beamThickness(2*run,rise);
-    int dy=(beamUp?1:-1)*level*beamStep();
-    int l=midY+MulDiv(base+slopeAt(left)-thick,1,2)+dy;
-    int r=midY+MulDiv(base+slopeAt(right)-thick,1,2)+dy;
-    POINT p[]={{left,l},{right,r},{right,r+thick},{left,l+thick}};
-    HGDIOBJ brush=SelectObject(dc,GetStockObject(BLACK_BRUSH));
-    HGDIOBJ pen=SelectObject(dc,GetStockObject(NULL_PEN));
-    Polygon(dc,p,4);SelectObject(dc,pen);SelectObject(dc,brush);
+/* All joins below use device coordinates. Each uninterrupted beam level
+   has exactly two endpoints, even if the group contains inner stems. */
+typedef struct {int x,y,w,levels;} StemJoin;
+static StemJoin joins[LIMIT+1];
+static int joinCount;
+static int deviceScale(int n,int denominator){
+    SIZE view,window;GetViewportExtEx(dc,&view);GetWindowExtEx(dc,&window);
+    return MulDiv(n,view.cx,window.cx*denominator);
 }
+static int deviceSpace(void){
+    int state=SaveDC(dc);SetMapMode(dc,MM_TEXT);SetViewportOrgEx(dc,0,0,NULL);
+    SelectObject(dc,GetStockObject(BLACK_BRUSH));SelectObject(dc,GetStockObject(NULL_PEN));
+    return state;
+}
+static void strip(int x,int right,int l,int r,int thick){
+    POINT p[]={{x,l},{right,r},{right,r+thick},{x,l+thick}};
+    if(vectorMode)appendGeometry(p,NULL,4,1);else Polygon(dc,p,4);
+}
+static void finishBeams(void){
+    StemJoin *last=joins+joinCount-1;
+    int left=joins[0].x,span=max(1,last->x+last->w-left);
+    POINT m={0,midY};LPtoDP(dc,&m,1);
+    int start=m.y+deviceScale(base,2),delta=deviceScale(rise,2);
+    int thick=max(1,projected(deviceScale(style.beam*beamPercent,100),span,delta));
+    int step=projected(deviceScale((style.beam+penStyle.gap)*beamPercent,100),span,delta);
+    int hook=max(1,deviceScale(11*beamPercent,100));
+    int state=deviceSpace(),from[10]={0};
+    if(!beamUp)step=-step;
+    /* One winding fill prevents antialiasing the common edge twice. */
+    if(vectorMode)beginGeometry(-1);
+    for(int i=0;i<joinCount;i++){
+        StemJoin q=joins[i];
+        int prev=i?joins[i-1].levels:0,next=i+1<joinCount?joins[i+1].levels:0;
+        int inner=style.french?max(0,min(q.levels,min(prev,next))-1):0;
+        int end=start+inner*step+MulDiv(q.x+q.w/2-left,delta,span);
+        int top=min(end,q.y),height=max(1,magnitude(end-q.y));
+        if(vectorMode)strip(q.x,q.x+q.w,top,top,height);
+        else box(q.x,top,q.w,height,INK);
+        for(int j=0;j<q.levels;j++){
+            if(j>=prev)from[j]=q.x;
+            if(j<next)continue;
+            int x=from[j],right=q.x+q.w;
+            if(j>=prev){if(next)right+=hook;else x-=hook;}
+            int y=start+j*step-thick/2;
+            strip(x,right,y+MulDiv(x-left,delta,span),y+MulDiv(right-left,delta,span),thick);
+        }
+    }
+    if(vectorMode)endGeometry(-1);
+    RestoreDC(dc,state);
+}
+/* Use the outer tangent of the actual head, not the font advance.
+   The distal chord tone is always on the undisplaced side. */
+static StemJoin headJoin(int x,int y,int width,int up,int scale,WCHAR ch){
+    POINT q={x+(up?width:0),y};LPtoDP(dc,&q,1);
+    int w=max(1,deviceScale(scale,10000));
+    if(vectorMode||printingScore){
+        static POINT p[1024];static BYTE types[1024];
+        int mode=vectorMode;vectorMode=0;
+        BeginPath(dc);glyph(x,y,ch,INK);EndPath(dc);vectorMode=mode;
+        int state=deviceSpace(),n=GetPath(dc,p,types,1024);
+        RestoreDC(dc,state);AbortPath(dc);
+        if(n>0){
+            q=p[0];
+            for(int i=1;i<n;i++){
+                if((types[i]&~PT_CLOSEFIGURE)==PT_BEZIERTO)i+=2;
+                if(i<n&&(up?p[i].x>q.x:p[i].x<q.x))q=p[i];
+            }
+        }
+    }
+    return (StemJoin){q.x-(up?w:0),q.y,w,0};
+}
+static void singleStem(StemJoin q,int end,int nominal,int flag){
+    POINT p={nominal,end};LPtoDP(dc,&p,1);
+    int state=deviceSpace();
+    box(q.x,min(q.y,p.y),q.w,max(1,magnitude(q.y-p.y)),INK);
+    RestoreDC(dc,state);
+    if(flag){
+        state=SaveDC(dc);OffsetViewportOrgEx(dc,q.x-p.x,0,NULL);
+        glyph(nominal,end,flag,INK);RestoreDC(dc,state);
+    }
+}
+

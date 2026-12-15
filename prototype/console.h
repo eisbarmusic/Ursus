@@ -1,0 +1,170 @@
+/* The command row owns typing. The canvas owns notation shortcuts. */
+static HFONT consoleFont;
+static int commandX,cmdWidth,cmdHeight,logHeight;
+static void formatSP(char *dst,int v){
+    int n=magnitude(v)*25;
+    wsprintfA(dst,"%s%d.%03d",v<0?"-":"",n/1000,n%1000);
+    int j=lstrlenA(dst);while(j&&dst[j-1]=='0')dst[--j]=0;
+    if(j&&dst[j-1]=='.')dst[j-1]=0;
+}
+static void spanLabel(char *p,int a,int l,int r){
+    addressAt(p,a,min(l,r));
+    if(l!=r){lstrcatA(p," - ");addressAt(p+lstrlenA(p),a,max(l,r));}
+}
+static void commandPrompt(char *out){
+    if(!setup||stage==COMMAND)lstrcpyA(out,"Command >");
+    else{
+        char code[36];lstrcpynA(code,sequence,36);CharUpperBuffA(code,lstrlenA(code));
+        wsprintfA(out,"%s  %s >",code,prompt);
+    }
+}
+static void arrangeConsole(HWND win,int w,int h){
+    if(!entry||!cmdLog)return;
+    char p[180];commandPrompt(p);
+    HDC c=GetDC(win);HGDIOBJ prev=SelectObject(c,consoleFont);
+    SIZE z;GetTextExtentPoint32A(c,p,lstrlenA(p),&z);SelectObject(c,prev);ReleaseDC(win,c);
+    int left=z.cx+14,lh=logOpen?min(114,max(52,(h-STRIP-TOPBAR)/3)):0;
+    if(commandX!=left||cmdWidth!=w||cmdHeight!=h||lh!=logHeight){
+        commandX=left;cmdWidth=w;cmdHeight=h;logHeight=lh;
+        MoveWindow(entry,left,h-STRIP+4,max(50,w-left-6),16,TRUE);
+        MoveWindow(cmdLog,0,h-STRIP-lh,max(80,w-DOCK),lh,TRUE);
+    }
+}
+static void toggleLog(HWND win){
+    RECT r;GetClientRect(win,&r);logOpen=!logOpen;cmdWidth=0;
+    arrangeConsole(win,r.right,r.bottom);
+    ShowWindow(cmdLog,logOpen?SW_SHOWNA:SW_HIDE);
+    if(logOpen)SendMessageA(cmdLog,LB_SETTOPINDEX,max(0,(int)SendMessageA(cmdLog,LB_GETCOUNT,0,0)-6),0);
+    else if(GetFocus()==cmdLog)SetFocus(setup?entry:win);
+    CheckMenuItem(GetSubMenu(GetMenu(win),1),VK_F12,MF_BYCOMMAND|(logOpen?MF_CHECKED:MF_UNCHECKED));
+    InvalidateRect(win,NULL,FALSE);
+}
+static void statusLine(char *b,int width){
+    if(assembly){assemblyStatus(b);return;}
+    if(setup){
+        const char *mode=setup==ENGRAVE_LAYOUT?"LAYOUT":"SETUP";
+        if(*feedback){wsprintfA(b,"%s   %s",mode,feedback);return;}
+        wsprintfA(b,"%s   %d %s   %d bar%s   %d/%d   Key %d   Margins %d.%d / %d.%d sp   Plate %d.%d sp",
+            mode,cfg.count,cfg.count==1?"staff":"staves",cfg.bars,cfg.bars==1?"":"s",cfg.num,cfg.den,cfg.keySig,
+            cfg.left/10,cfg.left%10,cfg.right/10,cfg.right%10,plateWidth()/10,plateWidth()%10);
+        char pw[24],ph[24];mmString(pw,paper.width);mmString(ph,paper.height);
+        wsprintfA(b+lstrlenA(b),"   Page %s x %s mm",pw,ph);
+        if(width>850)wsprintfA(b+lstrlenA(b),"   %d.%03d mm/sp   F1 Help",style.reference/1000,style.reference%1000);
+        return;
+    }
+    char pos[96],x[24],y[24],spacing[24];address(pos);
+    const char *mode=s.preview?"ENGRAVE":"INPUT";
+    if(signStaff>=0&&s.preview){
+        int d=signDragging?signPreview:s.notes[signStaff][signTimeIndex].signX[signMember];
+        formatSP(x,d);wsprintfA(b,"%s   %s   Accidental %d   X %s sp   Y locked   Tab cycles",mode,pos,signMember+1,x);
+    }else if(selected>=0&&selected<nmarks){
+        Mark *m=marks+selected;
+        const char *names[]={"","Slur","Flat slur","Tie","Articulation","Dynamic","Text","Ornament","Crescendo","Diminuendo","Arpeggio","Glissando","Portamento","Line"};
+        const char *parts[]={"Shoulders","Start","Left shoulder","Right shoulder","End","Whole"};
+        const char *part=m->kind<=TIE?parts[handle]:handle==1?"Start":handle==2?"End":"Whole";
+        int j=handle==5?0:handle;
+        POINT d=m->delta[j];
+        spanLabel(pos,m->a,m->t,m->end);
+        wsprintfA(b,"%s   %s   %s   %s",mode,pos,names[m->kind],m->hidden?"Hidden":part);
+        if(m->kind<=TIE&&!handle){
+            formatSP(x,m->delta[2].y);formatSP(y,m->delta[3].y);
+            wsprintfA(b+lstrlenA(b),"   L/R Y %s / %s sp",x,y);
+        }else{
+            formatSP(x,d.x);formatSP(y,d.y);wsprintfA(b+lstrlenA(b),"   X %s  Y %s sp",x,y);
+        }
+    }else if(editA>=0&&s.preview){
+        spanLabel(pos,editA,editT,s.notes[editA][editT].beamEnd);
+        formatSP(x,2*editL);formatSP(y,2*editR);
+        wsprintfA(b,"%s   %s   Beam   %s   L/R %s / %s sp",mode,pos,editSide==1?"Left":editSide==2?"Right":"Whole",x,y);
+    }else if(anchor>=0){
+        spanLabel(pos,s.staff,anchor,s.t);
+        if(selecting)wsprintfA(b,"%s   %s   Choose end, then Enter",mode,pos);
+        else{
+            int events,labels,count=rangeCounts(&events,&labels);
+            wsprintfA(b,"%s   %s   %d events   %d marks   %d text   Del: %s",mode,pos,events,count,labels,s.preview?"marks":"events");
+        }
+    }else{
+        wsprintfA(b,"%s   %s   %c%d",mode,pos,"CDEFGAB"[s.pitch%7],s.pitch/7);
+        if(voice(s.staff))lstrcatA(b,voice(s.staff)>0?"   Upper":"   Lower");
+        if(!s.preview){
+            if(s.chord)lstrcatA(b,"   Chord");
+            if(s.rest)lstrcatA(b,s.rest==2?"   Hidden rest":"   Rest");
+            if(graceMode)lstrcatA(b,graceMode==2?"   Slashed grace":"   Grace");
+            if(cueMode)lstrcatA(b,"   Cue");
+            if(s.pendingSign){
+                const char *acc[]={"   Flat","   Natural","   Sharp","   Double sharp","   Double flat"};
+                lstrcatA(b,acc[s.pendingSign-0xe260]);
+            }
+            if(tupletN)wsprintfA(b+lstrlenA(b),"   %d:%d",tupletN,tupletD);
+            if(s.dots)lstrcatA(b,&"...."[4-s.dots]);
+            lstrcatA(b,s.aligned?"   Aligned":"   Independent");
+        }else{
+            int physical=MulDiv(plateWidth(),style.reference,1000);
+            wsprintfA(b+lstrlenA(b),"   %s   Plate %d.%d sp / %d.%d mm",
+                noteFocus?"Notes":"Beams",plateWidth()/10,plateWidth()%10,physical/10,physical%10);
+        }
+    }
+    if(s.preview){
+        formatSP(spacing,grid);
+        if(grid)wsprintfA(b+lstrlenA(b),"   Grid %s sp",spacing);
+        else lstrcatA(b,"   Grid off");
+    }
+    if(overflow)lstrcatA(b,"   Overfull");
+    if(notice&&*notice&&!lstrcmpA(notice,"Unknown command here. Press F1 for help.")){wsprintfA(b,"%s   %s",mode,notice);return;}
+    if(notice&&*notice&&lstrlenA(b)<300){
+        int n=lstrlenA(b),length=lstrlenA(notice);
+        if((n+7+length)*8>width){
+            for(int i=1;i<length;i++)if(notice[i]==' '&&notice[i-1]==' '){length=i-1;break;}
+        }
+        if((n+10)*8<width){
+            lstrcatA(b,"   |   ");lstrcpynA(b+lstrlenA(b),notice,min(length+1,160));
+        }
+    }
+}
+static void drawConsole(int w,int h){
+    RECT strip={0,h-STRIP,w,h},row={0,h-STRIP+2,w,h-19};
+    FillRect(dc,&strip,GetSysColorBrush(COLOR_BTNFACE));
+    DrawEdge(dc,&strip,EDGE_ETCHED,BF_TOP);
+    FillRect(dc,&row,GetSysColorBrush(COLOR_WINDOW));
+    char b[512];commandPrompt(b);
+    label(7,h-STRIP+4,consoleFont,GetSysColor(COLOR_WINDOWTEXT),b);
+    statusLine(b,w);
+    ToolButton *hover=findButton(hot);
+    if(hover)wsprintfA(b,"%s   %s",hover->caption,hover->shortcut);
+    SetTextColor(dc,setup&&*feedback&&!hover?RED:GetSysColor(COLOR_BTNTEXT));
+    RECT status={7,h-19,w-6,h};
+    DrawTextA(dc,b,-1,&status,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
+}
+/* Native controls remain usable with an ordinary two-button mouse. */
+static HWND hbar,vbar;
+static int barW,barH;
+static void placeScroll(HWND bar,int x,int y,int w,int h,int page,int limit,int pos){
+    if(w<=0||h<=0){ShowWindow(bar,SW_HIDE);return;}
+    SetWindowPos(bar,NULL,x,y,w,h,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    SCROLLINFO si={sizeof si,SIF_RANGE|SIF_PAGE|SIF_POS|SIF_DISABLENOSCROLL,0,limit+page-1,page,pos,0};
+    SetScrollInfo(bar,SB_CTL,&si,TRUE);
+}
+static void scrollScore(HWND win,HWND bar,WPARAM request){
+    SCROLLINFO si={sizeof si,SIF_ALL};
+    GetScrollInfo(bar,SB_CTL,&si);
+    int *p=bar==hbar?&panX:&scrollY,limit=bar==hbar?panMax:scrollMax;
+    int page=max(10,(int)si.nPage-10);
+    switch(LOWORD(request)){
+        case SB_LINEUP:*p-=10;break;
+        case SB_LINEDOWN:*p+=10;break;
+        case SB_PAGEUP:*p-=page;break;
+        case SB_PAGEDOWN:*p+=page;break;
+        case SB_THUMBTRACK:case SB_THUMBPOSITION:
+            *p=limit<=65535?HIWORD(request):si.nTrackPos;break;
+        case SB_TOP:*p=0;break;
+        case SB_BOTTOM:*p=limit;break;
+        default:return;
+    }
+    *p=max(0,min(*p,limit));follow=0;InvalidateRect(win,NULL,FALSE);
+}
+
+
+
+
+
+

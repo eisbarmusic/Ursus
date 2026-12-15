@@ -1,3 +1,15 @@
 /zig-x86_64-windows-0.17.1/
 /experiments/win32-staff/cache-global/
 /experiments/win32-staff/cache-local/
+
+# Local release packages, development archive and tester projects
+/archive/
+/outputs/
+/Ursus-*.zip
+/Ursus-alpha-*-Testers/
+/usertests/*.urs
+/prototype/*.res
+/experiments/win32-staff/build-error.txt
+!/usertests/Marks test 1.urs
+!/usertests/Tuplet spacing test.urs
+/docs/manuals/*.pdf
