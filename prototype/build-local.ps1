@@ -10,9 +10,9 @@ $obj = 'prototype/' + (Split-Path $src -Leaf) + '.obj'
 if ($LASTEXITCODE) {throw 'compile'}
 }
 $libs = Get-ChildItem experiments/win32-staff/cache-global -Recurse -Include kernel32.lib,user32.lib,gdi32.lib
-& "$z\zig.exe" lld-link /entry:ursus_entry /subsystem:windows,4.0 /machine:x86 /out:prototype/Ursus-14.exe prototype/ursus.obj prototype/nt4-entry.obj prototype/ursus.res $libs.FullName
+& "$z\zig.exe" lld-link /entry:ursus_entry /subsystem:windows,4.0 /machine:x86 /out:prototype/Ursus-15.exe prototype/ursus.obj prototype/nt4-entry.obj prototype/ursus.res $libs.FullName
 if ($LASTEXITCODE) {throw 'link'}
-$run=Start-Process .\prototype\Ursus-14.exe -ArgumentList '--test' -WindowStyle Hidden -PassThru
+$run=Start-Process .\prototype\Ursus-15.exe -ArgumentList '--test' -WindowStyle Hidden -PassThru
 if ($run.WaitForExit(5000)) {
     if ($run.ExitCode) {throw "Check failed at source line $($run.ExitCode)"}
     Write-Output 'Walkthrough and paint checks passed'

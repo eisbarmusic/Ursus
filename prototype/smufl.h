@@ -87,6 +87,38 @@ static void startBeam(int a,int t,int y){
     base+=left;rise+=right-left;
     recordBeam(a,t,bx,midY+MulDiv(base,1,2),bx+run,midY+MulDiv(base+rise,1,2));
 }
+static HFONT sizedFont(int percent100){
+    return CreateFontA(-max(1,MulDiv(40,percent100,10000)),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
+        OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,face);
+}
+static void graceRun(int a,int t,int px,Event *e){
+    if(!e->countGrace)return;
+    HFONT full=music;
+    int cols[MAXNOTES],x=px-graceWidth(e)-signColumns(e,cols)*(10+signGap[a]);
+    for(int i=0;i<e->countGrace;i++){
+        Grace *g=e->grace+i;
+        int scale=graceScale(g),z=5*(pitchCenter(a,t)-g->pitch);
+        x+=graceSign(g);
+        music=sizedFont(scale);
+        WCHAR ch=g->level==0?0xe0a2:g->level==1?0xe0a3:0xe0a4;
+        int w=advance(ch),left=x-w/2,stem=left+w-1,top=z-MulDiv(style.stem,scale,10000);
+        for(int k=30;k<=magnitude(z);k+=10)box(left-2,z>0?k:-k,w+4,1,INK);
+        glyph(left,z,ch,INK);
+        if(g->sign){WCHAR sign=0xe25f+g->sign;glyph(left-advance(sign)-2,z,sign,INK);}
+        if(g->level){
+            box(stem,top,1,z-top,INK);
+            if(g->level>=3)glyph(stem,top,0xe240+2*(g->level-3),INK);
+            if(g->slash){
+                int mid=top+(z-top)*2/5;
+                HGDIOBJ pen=SelectObject(dc,GetStockObject(BLACK_PEN));
+                MoveToEx(dc,stem-w,mid+w/2,NULL);LineTo(dc,stem+w+1,mid-w/2-1);
+                SelectObject(dc,pen);
+            }
+        }
+        SelectObject(dc,full);DeleteObject(music);music=full;
+        x+=graceAdvance(e,i);
+    }
+}
 static void event(int a,int t,int x,int y,Event *e,int staffLeft){
     int lo=10000,hi=-10000,level=0;
     for(int d=written(e);d<WHOLE;d*=2)level++;
@@ -145,7 +177,8 @@ static void event(int a,int t,int x,int y,Event *e,int staffLeft){
     }
     if(level){
         int stem=left+(up?width-1:0);
-        int outer=up?lo-style.stem:hi+style.stem;
+        int length=e->cue?MulDiv(style.stem,cuePercent,100):style.stem;
+        int outer=up?lo-length:hi+length;
         int inner=style.french&&t!=beamStart&&t!=beamLast;
         int levels=level-2,next=0;
         if(joined&&t<beamLast)for(int d=written(&s.notes[a][t+e->dur]);d<WHOLE/4;d*=2)next++;

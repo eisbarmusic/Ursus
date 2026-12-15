@@ -1,6 +1,6 @@
-# Ursus 14 | Classic Windows workspaces
+# Ursus 15 | Classic Windows workspaces
 
-Open Ursus-14.exe. Press F1 for keyboard help or use the native menus. Save the draft with Ctrl+S before closing.
+Open Ursus-15.exe. Press F1 for keyboard help or use the native menus. Save the draft with Ctrl+S before closing.
 The program opens in Setup. Click a workspace button or use the function keys.
 
 | Key | Workspace or action |
@@ -45,12 +45,22 @@ Drag from one note to another on the same staff, Shift-click the second note or 
 
 A touched beam is processed once as a unit. A spanning mark is enclosed when both anchors fall in the range. Deleting events in Input also removes marks with a deleted endpoint. Ctrl+Z and Ctrl+Shift+Z undo and redo a range operation as one change. To delete an individual mark, click its stroke or cycle with F7 and press Delete or Backspace. The Marks menu has a dedicated delete command.
 
+## Grace notes and cues
+
+In Input use Edit > Grace notes and cues or type / and a command. GRA starts unslashed grace entry. GRS starts slashed entry. Use pitches, accidentals and duration keys as usual. Each value adds a grace before the current onset without advancing time. Esc ends grace and cue entry. GRA OFF ends grace entry only. Backspace in grace mode or GRA DEL removes the last grace here. A group holds up to eight single pitches, each drawn separately with its own flag when applicable. A slashed grace needs a stem.
+
+For example, type /GRS and Enter, D5, Esc, E6. This produces a slashed grace eighth on D leading to a measured quarter on E. For an existing note, move to it and enter the grace the same way. The last grace keeps the same distance to the principal note for every written value (1 sp between nominal head edges by default, configurable under Grace and cue). Inside a group, an eighth requests 1.6 times the horizontal space of a sixteenth before rounding. Aligned staves share the largest reservation at an onset.
+
+CUE ON and CUE OFF control new entry. CUE toggles a selected mark, an onset or a range of measured events. A beam uses its first note's size. Spanning marks keep their anchor positions. In House Style > Grace and cue the default percentages are 65 and 75. A cue grace uses their product (48.75%). Ordinary cue notes retain their full duration. Staff heads keep their normal size.
+
+Projects with grace or cue data use .urs version 4. Earlier versions still open. Use separate names for scores intended for older builds.
+
 ## House Style
 
-Use File > House Style or enter HST in the command strip. The five pages cover staff and plate dimensions, spacing, stems and beams, slurs and taper, and ties. All distances use staff spaces. The reference rastral list also shows the physical size of one space.
+Use File > House Style or enter HST in the command strip. The six pages cover staff and plate dimensions, spacing, stems and beams, slurs and taper, ties, and grace and cue sizes. All distances use staff spaces. The reference rastral list also shows the physical size of one space.
 
 - Open loads a named INI into the dialog. Missing settings inherit built-in values.
-- Save As writes all 19 settings under the name you choose. It does not apply the draft. Use a dedicated style file because saving replaces the whole file.
+- Save As writes all 22 settings under the name you choose. It does not apply the draft. Use a dedicated style file because saving replaces the whole file.
 - Apply redraws the score and leaves the dialog open. OK applies and closes it. Cancel discards changes since the last Apply.
 - Defaults returns the draft to the built-in values. Apply or OK confirms them.
 - Explicit per-staff rastral sizes and plate widths in Setup override the corresponding house defaults.
@@ -351,4 +361,3 @@ Run .\build-local.ps1 in this folder to rebuild and check the walkthrough
 using the existing experiment's cached x86 import libraries and bundled Zig.
 The alternative .\build.ps1 -Test uses the regular Zig driver where its cache
 renames work. Both use the experiment's CRT-free startup.
-

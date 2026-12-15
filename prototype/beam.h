@@ -1,4 +1,5 @@
 /* See docs/BEAM_PLACEMENT.md. Candidate centers use twentieths of an sp. */
+static int beamPercent=100;
 static int bx,run,rise,base,midY;
 static int magnitude(int v){return v<0?-v:v;}
 static int nearPitch(Event *e,int up){
@@ -15,6 +16,7 @@ static int snapPenalty(int y,int direction){
 }
 static void positionBeam(int a,int t,int y,int mid){
     Event *notes=s.notes[a];
+    beamPercent=notes[t].cue?cuePercent:100;
     int shift=beamUp?advance(0xe0a4)-1-advance(0xe0a4)/2:-advance(0xe0a4)/2;
     bx=staffX(a,t)+shift;run=max(1,staffX(a,beamLast)+shift-bx);midY=y;
     int first=nearPitch(notes+t,beamUp),last=nearPitch(notes+beamLast,beamUp);
@@ -33,7 +35,7 @@ static void positionBeam(int a,int t,int y,int mid){
             int p=nearPitch(notes+i,beamUp),level=0;
             for(int d=written(notes+i);d<WHOLE/4;d*=2)level++;
             int h=(mid-p)*10;
-            int minimum=max(2*style.stem-style.beam-10,30+style.beam+(level-1)*2*(style.beam+penStyle.gap));
+            int minimum=MulDiv(max(2*style.stem-style.beam-10,30+style.beam+(level-1)*2*(style.beam+penStyle.gap)),beamPercent,100);
             int need=sign*h+minimum;
             if(sign*h<=-60)need=max(need,-style.beam);
             required=max(required,need-sign*MulDiv(staffX(a,i)+shift-bx,r*dir,run));
@@ -55,9 +57,9 @@ static int projected(int width,int span,int delta){
     return MulDiv(width,root,512);
 }
 static int beamThickness(int span,int delta){return projected(style.beam,span,delta);}
-static int beamStep(void){return projected(style.beam+penStyle.gap,2*run,rise);}
+static int beamStep(void){return max(1,MulDiv(projected(style.beam+penStyle.gap,2*run,rise),beamPercent,100));}
 static void beamStrip(int left,int right,int level){
-    int thick=beamThickness(2*run,rise);
+    int thick=max(1,MulDiv(beamThickness(2*run,rise),beamPercent,100));
     int dy=(beamUp?1:-1)*level*beamStep();
     int l=midY+MulDiv(base+slopeAt(left)-thick,1,2)+dy;
     int r=midY+MulDiv(base+slopeAt(right)-thick,1,2)+dy;

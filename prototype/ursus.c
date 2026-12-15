@@ -108,8 +108,10 @@ static void drawStaff(int a,int x,int y,int right){
     for(int t=0;t<last;){
         Event *e=&s.notes[a][t];
         int px=staffX(a,t);
-        if(e->clef)smallClef(px-36,y,e->clef==2);
+        graceRun(a,t,px,e);
+        if(e->clef)smallClef(px-graceWidth(e)-36,y,e->clef==2);
         if(e->dur){
+            HFONT original=music;if(e->cue)music=sizedFont(cuePercent*100);
             if(e->beamEnd&&beamable(a,t,e->beamEnd))startBeam(a,t,y);
             if(e->actual&&!e->index){
                 int lastTime=t+tupletTime(e->actual-1,e->written,e->actual,e->normal);
@@ -135,11 +137,14 @@ static void drawStaff(int a,int x,int y,int right){
                     RestoreDC(dc,tupletDC);
                 }
             }
-            event(a,t,px,y,e,x);t+=e->dur;}
+            event(a,t,px,y,e,x);
+            if(e->cue){SelectObject(dc,original);DeleteObject(music);music=original;}
+            t+=e->dur;}
         else{
             t+=capacity(a,t);
         }
     }
+    if(!setup&&last<endOf(a))graceRun(a,last,staffX(a,last),&s.notes[a][last]);
     if(!setup)renderMarks(a,x);
     if(!setup&&s.preview&&noteFocus&&a==s.staff){
         box(staffX(a,s.t)-9,-20,2,41,TEAL);
@@ -147,7 +152,7 @@ static void drawStaff(int a,int x,int y,int right){
     }
     if(!setup&&!s.preview&&a==s.staff){
         int px=staffX(a,s.t),z=y+5*(center(a)-s.pitch);
-        if(s.t==last&&s.notes[a][s.t].clef)smallClef(px-36,y,s.notes[a][s.t].clef==2);
+        if(s.t==last&&s.notes[a][s.t].clef)smallClef(px-graceWidth(&s.notes[a][s.t])-36,y,s.notes[a][s.t].clef==2);
         box(px-11,y-66,2,132,TEAL);
         for(int i=0;i<7;i++)box(px-10+i,z-6+i,1,13-2*i,TEAL);
         if(s.pendingSign)centered(px-21,z,s.pendingSign,TEAL);
@@ -279,6 +284,8 @@ static void scoreView(int w,int h){
     address(pos);
     wsprintfA(status,"%s    %s    %c%d    %s",s.preview?"Engrave":"Input",pos,
               "CDEFGAB"[s.pitch%7],s.pitch/7,s.chord?"Chord":s.rest?"Rest":"");
+    if(graceMode)lstrcatA(status,graceMode==2?"  Slashed grace":"  Grace");
+    if(cueMode)lstrcatA(status,"  Cue");
     if(s.pendingSign){
         static const char *signs[]={"Flat","Natural","Sharp","Double sharp","Double flat"};
         lstrcatA(status,"  ");lstrcatA(status,signs[s.pendingSign-0xe260]);
@@ -366,6 +373,16 @@ static HMENU menus(void){
     const char *names[]={"Beam (BEM)\tShift+B","Remove beam (UNB)","Stem up (SU)","Stem down (SD)",
         "Default stem (SO)","Treble change","Bass change","Remove clef change"};
     for(int i=0;i<8;i++)AppendMenuA(edit,MF_STRING,700+i,names[i]);
+    HMENU sizeMenu=CreatePopupMenu();
+    AppendMenuA(sizeMenu,MF_STRING,520,"Unslashed grace entry\tGRA");
+    AppendMenuA(sizeMenu,MF_STRING,521,"Slashed grace entry\tGRS");
+    AppendMenuA(sizeMenu,MF_STRING,522,"End grace entry\tGRA OFF");
+    AppendMenuA(sizeMenu,MF_STRING,523,"Remove last grace\tGRA DEL");
+    AppendMenuA(sizeMenu,MF_SEPARATOR,0,NULL);
+    AppendMenuA(sizeMenu,MF_STRING,524,"Toggle cue size\tCUE");
+    AppendMenuA(sizeMenu,MF_STRING,525,"Begin cue entry\tCUE ON");
+    AppendMenuA(sizeMenu,MF_STRING,526,"End cue entry\tCUE OFF");
+    AppendMenuA(edit,MF_POPUP,(UINT_PTR)sizeMenu,"Grace notes and cues");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)edit,"&Edit");
     range=CreatePopupMenu();
     const char *bulk[]={"Delete events (Input)","Delete enclosed marks","Flip stems and marks","Flip marks only",
@@ -571,6 +588,11 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             }
             return 0;
         }
+        if(wp>=520&&wp<=526){
+            static const char *cmds[]={"GRA","GRS","GRA OFF","GRA DEL","CUE","CUE ON","CUE OFF"};
+            if(!setup){markCommand(cmds[wp-520],NULL);SetFocus(win);InvalidateRect(win,NULL,FALSE);}
+            return 0;
+        }
         if(wp==513){houseDialog(win);return 0;}
         if(wp==510||wp==511){projectDialog(win,wp==511);return 0;}
         if(wp>=720&&wp<=723){
@@ -718,7 +740,7 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 "Del    Clear event     Shift+Del    Remove chord member\n"
                 "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR or CLF BA    Clef at caret\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
                 "Shift+Left/Right or drag notes in either direction    Range menu for bulk edits\nTXT    Mixed fonts    CRE / DIM    Hairpins    DYN mf    Dynamics\n"
-                "TUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nSLR / FSL / TIE    TIE joins all common pitches    X flips    SU / SD / SO    Stems\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nF6    Note focus    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
+                "GRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nSLR / FSL / TIE    TIE joins all common pitches    X flips    SU / SD / SO    Stems\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nF6    Note focus    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
                 "Ursus keyboard commands",MB_OK);return 0;
         }
         if(wp==VK_F10){
@@ -1185,6 +1207,36 @@ static int test(HWND win){
     s.t=0;anchor=512;line(win,"TIE");CHECK(nmarks==3&&marks[1].side==-1);
     key(UNDO_EDIT,0);a[512].accidental[1]=0xe262;
     s.t=0;anchor=512;line(win,"TIE");CHECK(nmarks==2&&marks[1].pitch==32);
+    cfg=initial;reset();s.staff=0;s.pitch=31;
+    line(win,"GRA");key('4',0);CHECK(!s.t&&!tail(0)&&a->countGrace==1&&!a->dur);
+    int shortGrace=graceStep(a->grace),singleWidth=graceWidth(a);
+    for(int level=0;level<=7;level++){
+        a->grace[0].level=level;CHECK(graceWidth(a)==singleWidth);
+    }
+    a->grace[0].level=4;
+    CHECK(singleWidth==graceGap+6+MulDiv(6,gracePercent,100));
+    graceGap++;CHECK(graceWidth(a)==singleWidth+1);graceGap--;
+    line(win,"GRS");key('5',0);CHECK(!s.t&&a->countGrace==2&&a->grace[1].slash);
+    CHECK(magnitude(graceStep(a->grace+1)*5-8*shortGrace)<=6);
+    CHECK(graceWidth(a)==shortGrace+singleWidth&&graceAdvance(a,1)==singleWidth);
+    key(VK_BACK,0);CHECK(a->countGrace==1);key(UNDO_EDIT,0);CHECK(a->countGrace==2);
+    line(win,"CUE ON");line(win,"GRA");key('5',0);
+    CHECK(a->countGrace==3&&graceScale(a->grace+2)==gracePercent*cuePercent);
+    line(win,"GRA OFF");key('6',0);CHECK(s.t==512&&a->cue&&a->dur==512);
+    line(win,"CUE OFF");key('6',0);CHECK(!a[512].cue&&s.t==1024);
+    layout(100,800);CHECK(xpos[0][0]==100+graceWidth(a));
+    s.t=512;line(win,"ACC");line(win,"CUE");CHECK(marks[0].cue);
+    CHECK(onsetSize(3)==64&&GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    CHECK(openProject(path)&&DeleteFileW(path)&&marks[0].cue&&a->cue&&a->countGrace==3&&a->grace[1].slash);
+    preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(paintOK&&!glyphErrors);
+    for(int file=0;file<2;file++){
+        const WCHAR *sample=file?L"usertests/Tuplet spacing test.urs":L"usertests/Marks test 1.urs";
+        if(GetFileAttributesW(sample)!=INVALID_FILE_ATTRIBUTES){
+            CHECK(openProject(sample));preview();
+            InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);CHECK(paintOK);
+        }
+    }
     /* Native style controls, staged edits and complete file round trips. */
     static WCHAR originalPath[MAX_PATH];
     lstrcpyW(originalPath,activeStylePath);
@@ -1193,7 +1245,7 @@ static int test(HWND win){
     HWND hs=CreateDialogIndirectParamW(GetModuleHandleW(NULL),&hsTemplate.d,win,hsProc,0);
     CHECK(hs&&hsRead(hs,&changed)<0);
     for(int j=0;j<FIELD_COUNT;j++)CHECK(original.v[j]==changed.v[j]);
-    for(int j=0;j<5;j++){
+    for(int j=0;j<6;j++){
         hsPage(hs,j);
         for(int k=0;k<FIELD_COUNT;k++)
             CHECK(!!(GetWindowLongW(GetDlgItem(hs,HS_INPUT+k),GWL_STYLE)&WS_VISIBLE)==(fields[k].page==j));
@@ -1277,5 +1329,3 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     }
     return 0;
 }
-
-

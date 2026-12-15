@@ -1,4 +1,4 @@
-/* .urs v3: little-endian prototype snapshots. Only occupied ticks are stored.
+/* .urs v4: little-endian prototype snapshots. Only occupied ticks are stored.
    Read into staging memory and validate before touching the active draft. */
 #include <commdlg.h>
 typedef struct {
@@ -9,7 +9,8 @@ typedef struct {
 typedef struct {int a,t;Event e;} Onset;
 /* Versions 1 and 2 have the same fixed onset prefix. */
 #define OLD_ONSET ((unsigned)FIELD_OFFSET(Onset,e.signX))
-static unsigned onsetSize(unsigned version){return version<3?OLD_ONSET:sizeof(Onset);}
+static unsigned onsetSize(unsigned version){return version<3?OLD_ONSET:version==3?FIELD_OFFSET(Onset,e.countGrace):sizeof(Onset);}
+static unsigned markSize(unsigned version){return version==1?OLD_MARK_SIZE:version<4?FIELD_OFFSET(Mark,cue):sizeof(Mark);}
 static DWORD checksum(Project *p,DWORD size){
     DWORD h=2166136261u;
     for(DWORD i=12;i<size;i++)h=(h^((BYTE *)p)[i])*16777619u;
@@ -18,9 +19,9 @@ static DWORD checksum(Project *p,DWORD size){
 static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     SystemSpec *c=&p->spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>3)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>4)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
-       size!=sizeof *p+p->count*onsetSize(p->version)+p->markCount*(p->version==1?OLD_MARK_SIZE:sizeof(Mark))||
+       size!=sizeof *p+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)||
        checksum(p,size)!=p->checksum)return 0;
     if(c->count<1||c->count>STAVES||c->bars<1||c->bars>6||
        !validMeter(c->num,c->den)||c->group<0||c->group>GROUPS||
@@ -50,12 +51,18 @@ static int validProject(Project *p,DWORD size){
            e->clef>2||e->actual>9||e->normal>9||e->written>4096||
            (e->actual&&(!e->written||!e->normal||e->index>=e->actual))||
            (e->beamEnd&&(e->beamEnd<=t||e->beamEnd>=barStart(c,a,c->bars)))||
-           (!e->dur&&(!e->clef||e->n||e->beamEnd)))return 0;
+           (!e->dur&&((!e->clef&&!e->countGrace)||e->n||e->beamEnd)))return 0;
+        if(e->countGrace>MAX_GRACE||e->cue>1)return 0;
+        for(int j=0;j<e->countGrace;j++){
+            Grace *g=e->grace+j;
+            if(g->pitch>60||g->level>7||g->sign>5||g->slash>1||g->cue>1)return 0;
+        }
         for(int j=0;j<e->n;j++)if(e->p[j]>60||e->signX[j]<-3200||e->signX[j]>3200)return 0;
         prev=a;next=t+max(1,e->dur);
     }
     for(int i=0;i<p->markCount;i++){
-        Mark *m=(Mark *)((o+p->count*onsetSize(p->version))+i*(p->version==1?OLD_MARK_SIZE:sizeof(Mark)));
+        Mark *m=(Mark *)((o+p->count*onsetSize(p->version))+i*markSize(p->version));
+        if(p->version>=4&&(unsigned)m->cue>1)return 0;
         if(p->version>=2){
             RichLabel *q=&m->rich;
             if(q->count<0||q->count>RUNS||q->chars[255])return 0;
@@ -77,20 +84,23 @@ static int saveProject(const WCHAR *path){
     Score *src=s.preview?&draft:&s;
     int count=0,version=2;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++)
-        if(src->notes[a][t].dur||src->notes[a][t].clef){
+        if(src->notes[a][t].dur||src->notes[a][t].clef||src->notes[a][t].countGrace){
             Event *e=&src->notes[a][t];count++;
-            for(int j=0;j<e->n;j++)if(e->signX[j])version=3;
+            for(int j=0;j<e->n;j++)if(e->signX[j])version=max(3,version);
+            if(e->cue||e->countGrace)version=4;
         }
-    DWORD size=sizeof(Project)+count*onsetSize(version)+nmarks*sizeof(Mark);
+    for(int i=0;i<nmarks;i++)if(marks[i].cue)version=4;
+    DWORD size=sizeof(Project)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;p->spec=cfg;
     p->aligned=src->aligned;p->markCount=nmarks;
     BYTE *o=(BYTE *)(p+1);
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&src->notes[a][t];
-        if(e->dur||e->clef){Onset item={a,t,*e};CopyMemory(o,&item,onsetSize(version));o+=onsetSize(version);}
+        if(e->dur||e->clef||e->countGrace){Onset item={a,t,*e};CopyMemory(o,&item,onsetSize(version));o+=onsetSize(version);}
     }
-    CopyMemory(o,marks,nmarks*sizeof(Mark));p->checksum=checksum(p,size);
+    for(int i=0;i<nmarks;i++){CopyMemory(o,marks+i,markSize(version));o+=markSize(version);}
+    p->checksum=checksum(p,size);
     WCHAR tmp[MAX_PATH];int ok=0;
     if(validProject(p,size)&&lstrlenW(path)<MAX_PATH-5){
         lstrcpyW(tmp,path);lstrcatW(tmp,L".tmp");
@@ -121,10 +131,10 @@ static int openProject(const WCHAR *path){
             CopyMemory(&item,o+i*bytes,bytes);s.notes[item.a][item.t]=item.e;
         }
         nmarks=p->markCount;
-        if(p->version>=2)CopyMemory(marks,o+p->count*onsetSize(p->version),nmarks*sizeof(Mark));
-        else for(int i=0;i<nmarks;i++){
+        for(int i=0;i<nmarks;i++){
             ZeroMemory(marks+i,sizeof(Mark));
-            CopyMemory(marks+i,(o+p->count*onsetSize(p->version))+i*OLD_MARK_SIZE,OLD_MARK_SIZE);
+            CopyMemory(marks+i,(o+p->count*onsetSize(p->version))+i*markSize(p->version),markSize(p->version));
+            if(p->version>=2)continue;
             for(int j=0;j<5;j++){marks[i].delta[j].x*=4;marks[i].delta[j].y*=4;}
         }
         s.t=tail(0);s.pitch=center(0);notice="Project opened in Input";

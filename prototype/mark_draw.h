@@ -62,7 +62,7 @@ static int curveWeight(int distance,int length){
     int u=MulDiv(min(distance,length-distance),2000,length);
     return MulDiv(u*u,3000-2*u,1000000);
 }
-static void ribbon(POINT *p,int flat){
+static void ribbon(POINT *p,int flat,int cue){
     static POINT path[101],band[202];
     static int arc[101];
     for(int i=0;i<=100;i++){
@@ -71,6 +71,7 @@ static void ribbon(POINT *p,int flat){
     }
     for(int i=0;i<=100;i++){
         int width=penStyle.tip+MulDiv(penStyle.belly-penStyle.tip,curveWeight(arc[i],arc[100]),1000);
+        if(cue)width=max(1,MulDiv(width,cuePercent,100));
         POINT q=path[i],a=path[max(0,i-1)],b=path[min(100,i+1)];
         int dx=b.x-a.x,dy=b.y-a.y,len=segmentLength(dx,dy);
         if(!len){dx=len=1;dy=0;}
@@ -122,7 +123,8 @@ static void renderMarks(int a,int staffLeft){
             bases[i][0]=bases[i][1];
             p[0]=(POINT){(p[1].x+p[2].x)/2,(p[1].y+p[2].y)/2};
             POINT tip=p[m->kind==CRESC?1:2],mouth=p[m->kind==CRESC?2:1];
-            POINT path[3]={{mouth.x,mouth.y-24},tip,{mouth.x,mouth.y+24}};
+            int opening=m->cue?MulDiv(24,cuePercent,100):24;
+            POINT path[3]={{mouth.x,mouth.y-opening},tip,{mouth.x,mouth.y+opening}};
             HPEN pen=CreatePen(PS_SOLID,4,INK);
             HGDIOBJ old=SelectObject(dc,pen);Polyline(dc,path,3);SelectObject(dc,old);DeleteObject(pen);
             LPtoDP(dc,p,3);LPtoDP(dc,path,3);RestoreDC(dc,state);
@@ -165,7 +167,7 @@ static void renderMarks(int a,int staffLeft){
             bases[i][0]=bases[i][1];
             for(int j=1;j<=4;j++){p[j].x*=5;p[j].y*=5;}
             p[0]=curvePoint(p,flat,500);
-            ribbon(p,flat);
+            ribbon(p,flat,m->cue);
             for(int k=0;k<=40;k++){
                 POINT q=curvePoint(p,flat,k*25);
                 trace[i][k]=q;
@@ -182,6 +184,7 @@ static void renderMarks(int a,int staffLeft){
             ScaleWindowExtEx(dc,4,1,4,1,NULL);LPtoDP(dc,p,1);
             RestoreDC(dc,state);state=SaveDC(dc);
             SetViewportOrgEx(dc,p[0].x,p[0].y,NULL);
+            if(m->cue)ScaleViewportExtEx(dc,cuePercent,100,cuePercent,100,NULL);
             x=v=0;
             if(m->kind==WORDS){
                 if(m->rich.count)drawRich(&m->rich,a,x,v,&bounds[i]);
@@ -282,4 +285,3 @@ static int markKey(int k,int shift){
     else return 0;
     return 1;
 }
-

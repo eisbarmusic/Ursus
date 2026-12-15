@@ -26,6 +26,28 @@ static int signColumns(Event *e,int *cols){
     }
     return total;
 }
+/* Written grace values negotiate horizontal space, never score ticks.
+   16th = 1 unit, 8th = 1.6 units. Keep short flags legible. */
+static int graceScale(const Grace *g){return gracePercent*(g->cue?cuePercent:100);}
+static int graceStep(const Grace *g){
+    int w=31;
+    for(int i=4;i>g->level;i--)w=MulDiv(w,8,5);
+    for(int i=4;i<g->level;i++)w=max(27,MulDiv(w,5,8));
+    return MulDiv(w,graceScale(g),10000);
+}
+/* The last interval is an edge gap plus the two nominal head radii.
+   A normal head is 1.2 staff spaces wide in the spacing model. */
+static int graceAdvance(const Event *e,int j){
+    const Grace *g=e->grace+j;
+    if(j+1<e->countGrace)return graceStep(g);
+    return graceGap+MulDiv(6,graceScale(g),10000)+MulDiv(6,e->cue?cuePercent:100,100);
+}
+static int graceSign(const Grace *g){return g->sign?MulDiv(15,graceScale(g),10000):0;}
+static int graceWidth(const Event *e){
+    int sum=0;
+    for(int j=0;j<e->countGrace;j++)sum+=graceAdvance(e,j)+graceSign(e->grace+j);
+    return sum;
+}
 static int groupEnd(int a){
     if(s.aligned&&setup!=NEW_SYSTEM)return cfg.count-1;
     while(a+1<cfg.count&&cfg.join[a])a++;
@@ -45,7 +67,7 @@ static int evenGroup(int a,int t){
         if(u>=endOf(a))return 0;
         Event *q=&s.notes[a][u];
         if(!q->dur||q->actual!=e->actual||q->normal!=e->normal||q->index!=j||
-           q->written!=e->written||(j&&q->clef))return 0;
+           q->written!=e->written||(j&&(q->clef||q->countGrace)))return 0;
         if(j+1==e->actual)return u;
         u+=q->dur;
     }
@@ -54,6 +76,7 @@ static int evenGroup(int a,int t){
 static int overflow;
 static void layout(int left,int right){
     overflow=0;
+    static int ornamentSpace[LIMIT+1];
     static int floorWidth[LIMIT+1],durationWeight[LIMIT+1],steps[LIMIT+1];
     static unsigned char boundary[LIMIT+1],signs[LIMIT+1],dots[LIMIT+1];
     for(int a=0;a<cfg.count;){
@@ -61,6 +84,7 @@ static void layout(int left,int right){
         static unsigned char barline[LIMIT+1],before[LIMIT+1];
         int limit=0;
         for(int k=a;k<=last;k++)limit=max(limit,endOf(k));
+        ZeroMemory(ornamentSpace,(limit+1)*sizeof(int));
         ZeroMemory(barline,limit+1);ZeroMemory(before,limit+1);
         ZeroMemory(boundary,limit+1);ZeroMemory(signs,limit+1);ZeroMemory(dots,limit+1);
         for(int k=a;k<=last;k++){
@@ -78,6 +102,10 @@ static void layout(int left,int right){
             for(int t=0;t<endOf(k);t++){
                 Event *e=&s.notes[k][t];
                 if(e->clef){boundary[t]=1;before[t]=max(before[t],scaled(k,SP(3)));}
+                if(e->countGrace){
+                    boundary[t]=1;
+                    ornamentSpace[t]=max(ornamentSpace[t],scaled(k,graceWidth(e)));
+                }
                 if(!e->dur)continue;
                 if(t<outer)continue;
                 outer=evenGroup(k,t);
@@ -99,7 +127,7 @@ static void layout(int left,int right){
             initial=signs[0]*(SP(0.9)+gap);
             fixed=initial;
             for(int t=0;t<=limit;t++)if(boundary[t]){
-                fixed+=before[t]+barline[t]*(SP(2)+signs[t]*(SP(0.9)+gap));
+                fixed+=ornamentSpace[t]+before[t]+barline[t]*(SP(2)+signs[t]*(SP(0.9)+gap));
                 if(t){
                     int need=SP(1.3)+gap+dots[prev]*SP(0.6);
                     if(barline[t])need-=SP(0.6);
@@ -137,7 +165,7 @@ static void layout(int left,int right){
                     if(barStart(&cfg,k,b)==t)lines[k][b]=x;
                 x+=SP(2)+signs[t]*(SP(0.9)+gap);
             }
-            x+=before[t];
+            x+=ornamentSpace[t]+before[t];
             xpos[a][t]=x;
             if(t==limit)break;
             int next=t+1;

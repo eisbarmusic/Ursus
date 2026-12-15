@@ -8,6 +8,7 @@ typedef struct {
     POINT delta[5];
     char text[112];
     RichLabel rich;
+    int cue;
 } Mark;
 #define OLD_MARK_SIZE ((unsigned)FIELD_OFFSET(Mark,rich))
 static int wedge(int kind){return kind==CRESC||kind==DIMIN;}
@@ -144,7 +145,45 @@ static void removeMark(void){
     if(!saveBatch(marks[selected].a))return;
     marks[selected]=marks[--nmarks];selected=-1;markDrag=0;notice="Mark deleted";
 }
+static void cueSelection(void){
+    if(selected>=0){
+        if(saveBatch(marks[selected].a))marks[selected].cue=!marks[selected].cue;
+        return;
+    }
+    int a=s.staff,l=ranged()?min(anchor,s.t):s.t,r=ranged()?max(anchor,s.t):s.t;
+    if(!ranged()&&(!s.notes[a][l].dur||graceMode)&&!s.preview){
+        cueMode=!cueMode;notice=cueMode?"Cue entry on":"Cue entry off";return;
+    }
+    while(l<=r&&!s.notes[a][l].dur)l++;
+    if(l>r||!saveBatch(a))return;
+    int small=!s.notes[a][l].cue;
+    for(int t=l;t<=r;t++){
+        Event *e=&s.notes[a][t];
+        if(!e->dur)continue;
+        e->cue=small;
+        if(s.preview&&draft.notes[a][t].dur)draft.notes[a][t].cue=small;
+    }
+    cancelSpan();notice=small?"Cue size":"Full size";
+}
 static int markCommand(const char *v,const char *original){
+    if(!lstrcmpA(v,"CUE")){cueSelection();return 1;}
+    if(!lstrcmpA(v,"CUE ON")||!lstrcmpA(v,"CUE OFF")){
+        if(s.preview)notice="Cue entry is in Input. Use CUE to resize a selection.";
+        else{cueMode=v[5]=='N';notice=cueMode?"Cue entry on":"Cue entry off";}
+        return 1;
+    }
+    if(!lstrcmpA(v,"GRA")||!lstrcmpA(v,"GRS")||!lstrcmpA(v,"GRA OFF")||!lstrcmpA(v,"GRA DEL")){
+        if(s.preview){notice="Use Input to enter grace notes.";return 1;}
+        if(!lstrcmpA(v,"GRA DEL")){
+            Event *e=&s.notes[s.staff][s.t];
+            if(e->countGrace){save();e->countGrace--;s.aligned=0;}
+            else notice="No grace notes here.";
+        }else{
+            graceMode=v[3]?0:v[2]=='S'?2:1;s.rest=0;
+            notice=graceMode?"Grace entry    Enter pitch and value    Esc ends    Backspace removes":"Measured entry";
+        }
+        return 1;
+    }
     if(ranged()){
         static const char *commands[]={"DEV","DEL","FLP","FLM","SU","SD","SO","UNB","FST"};
         for(int j=0;j<9;j++)if(!lstrcmpA(v,commands[j])){applyRange(j);return 1;}

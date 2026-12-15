@@ -27,7 +27,7 @@ static void openSetup(HWND win,int mode){
 static void beginSetup(HWND win){openSetup(win,NEW_SYSTEM);}
 static void editSetup(HWND win){openSetup(win,s.preview?ENGRAVE_LAYOUT:EDIT_SYSTEM);}
 static int hasMusic(void){
-    for(int a=0;a<cfg.count;a++)if(tail(a))return 1;
+    for(int a=0;a<cfg.count;a++)if(tail(a)||s.notes[a][0].countGrace)return 1;
     return 0;
 }
 static int sameChanges(void){
@@ -262,6 +262,7 @@ static const char *answer(HWND win,char *v){
     if(setup==EDIT_SYSTEM){
         for(int a=0;a<saved.count;a++)for(int i=0;i<barStart(&saved,a,saved.bars);i++){
             int d=s.notes[a][i].dur;
+            if(!d&&s.notes[a][i].countGrace)d=1;
             if(d&&(a>=pending.count||i+d>barStart(&pending,a,barAt(&pending,a,i)+1)))
                 return "That change would remove music or split an event.";
         }
