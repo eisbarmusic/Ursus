@@ -1,0 +1,16 @@
+param([switch]$Test)
+$ErrorActionPreference = 'Stop'
+Push-Location $PSScriptRoot
+try {
+    $zig = '..\zig-x86_64-windows-0.17.1'
+    $env:ZIG_GLOBAL_CACHE_DIR = "$PSScriptRoot\cache-global"
+    $env:ZIG_LOCAL_CACHE_DIR = "$PSScriptRoot\cache-local"
+    & .\make-resource.ps1
+    & "$zig\zig.exe" cc -target x86-windows-gnu -std=c99 -Wall -Os -nostdlib -isystem "$zig\lib\libc\include\any-windows-any" "-Wl,--entry,ursus_entry" "-Wl,--subsystem,windows" "-Wl,--major-subsystem-version,4" "-Wl,--minor-subsystem-version,0" ursus.c ursus.res ..\experiments\win32-staff\nt4-entry.c -o Ursus-12.exe -lkernel32 -luser32 -lgdi32
+    if ($LASTEXITCODE) { throw 'Build failed' }
+    if ($Test) {
+        $run = Start-Process .\Ursus-12.exe -ArgumentList '--test' -WindowStyle Hidden -PassThru -Wait
+        if ($run.ExitCode) { throw "Test failed at source line $($run.ExitCode)" }
+        Write-Output 'Passed'
+    }
+} finally { Pop-Location }

@@ -1,0 +1,285 @@
+static POINT grips[MAXMARK][6],mouseStart;
+static Mark mouseMark;
+static POINT trace[MAXMARK][41];
+static int markVisible[MAXMARK];
+static RECT bounds[MAXMARK];
+static int lastGrip(int kind){return kind<=TIE?5:wedge(kind)?2:0;}
+static void crosshair(POINT p,int w,int h){
+    if(!guides||!s.preview||setup||p.x<0||p.y<0||p.x>=w||p.y>=h)return;
+    box(0,p.y,w,1,RED);box(p.x,0,1,h,RED);
+}
+static void drawGuides(int w,int h){
+    if(selected>=0&&markVisible[selected])crosshair(grips[selected][handle],w,h);
+    else for(int i=0;i<hitCount;i++)if(hits[i].a==editA&&hits[i].t==editT){
+        POINT *p=hits[i].p;
+        crosshair(editSide?p[editSide-1]:(POINT){(p[0].x+p[1].x)/2,(p[0].y+p[1].y)/2},w,h);
+    }
+}
+/* Mark shifts use fortieths of the local staff space. */
+static int dragUnits(int a,int pixels){return MulDiv(pixels,40*style.reference,zoom*staffSpace(a));}
+static int dragDelta(int a,int pixels){
+    int raw=dragUnits(a,pixels);
+    return grid?MulDiv(raw,1,grid)*grid:raw;
+}
+static int blend(int a,int b,int t){return a+MulDiv(b-a,t,1000);}
+static int bez(int a,int b,int c,int d,int t){
+    return blend(blend(blend(a,b,t),blend(b,c,t),t),blend(blend(b,c,t),blend(c,d,t),t),t);
+}
+/* Use the same end curve in reverse at the right. Both controls lie
+   on the extended shoulder line, so the join has zero curvature even
+   when the middle is tilted. Coordinates are 1/200 of a space. */
+static POINT flatEnd(POINT tip,POINT join,POINT other,int t){
+    int dx=other.x-join.x,dy=other.y-join.y;
+    int span=max(magnitude(dx),magnitude(dy));
+    int reach=magnitude(join.x-tip.x);
+    if(!span){dx=tip.x<=join.x?1:-1;dy=0;span=1;}
+    int x=MulDiv(reach,dx,span),y=MulDiv(reach,dy,span);
+    POINT b={join.x-MulDiv(x,68,100),join.y-MulDiv(y,68,100)};
+    POINT c={join.x-MulDiv(x,36,100),join.y-MulDiv(y,36,100)};
+    return (POINT){bez(tip.x,b.x,c.x,join.x,t),bez(tip.y,b.y,c.y,join.y,t)};
+}
+static POINT curvePoint(POINT *p,int flat,int t){
+    POINT a=p[1],b=p[2],c=p[3],d=p[4];
+    if(flat){
+        if(t<250)return flatEnd(a,b,c,4*t);
+        if(t>750)return flatEnd(d,c,b,4*(1000-t));
+        return (POINT){blend(b.x,c.x,2*(t-250)),blend(b.y,c.y,2*(t-250))};
+    }
+    return (POINT){bez(a.x,b.x,c.x,d.x,t),bez(a.y,b.y,c.y,d.y,t)};
+}
+static int segmentLength(int dx,int dy){
+    int lo=max(magnitude(dx),magnitude(dy)),hi=magnitude(dx)+magnitude(dy);
+    unsigned square=(unsigned)dx*dx+(unsigned)dy*dy;
+    while(lo<hi){
+        int m=(lo+hi+1)/2;
+        if((unsigned)m*m<=square)lo=m;else hi=m-1;
+    }
+    return lo;
+}
+/* Smoothstep on each half of the measured arc. Zero slope at tips and crown. */
+static int curveWeight(int distance,int length){
+    if(!length)return 0;
+    int u=MulDiv(min(distance,length-distance),2000,length);
+    return MulDiv(u*u,3000-2*u,1000000);
+}
+static void ribbon(POINT *p,int flat){
+    static POINT path[101],band[202];
+    static int arc[101];
+    for(int i=0;i<=100;i++){
+        path[i]=curvePoint(p,flat,i*10);
+        if(i)arc[i]=arc[i-1]+segmentLength(path[i].x-path[i-1].x,path[i].y-path[i-1].y);
+    }
+    for(int i=0;i<=100;i++){
+        int width=penStyle.tip+MulDiv(penStyle.belly-penStyle.tip,curveWeight(arc[i],arc[100]),1000);
+        POINT q=path[i],a=path[max(0,i-1)],b=path[min(100,i+1)];
+        int dx=b.x-a.x,dy=b.y-a.y,len=segmentLength(dx,dy);
+        if(!len){dx=len=1;dy=0;}
+        int nx=MulDiv(-dy,2*width,len),ny=MulDiv(dx,2*width,len);
+        q.x-=nx/2;q.y-=ny/2;band[i]=q;
+        q.x+=nx;q.y+=ny;band[201-i]=q;
+    }
+    int state=SaveDC(dc);
+    ScaleWindowExtEx(dc,20,1,20,1,NULL);
+    SelectObject(dc,GetStockObject(BLACK_BRUSH));SelectObject(dc,GetStockObject(NULL_PEN));
+    Polygon(dc,band,202);
+    SelectObject(dc,GetStockObject(BLACK_PEN));
+    Polyline(dc,path,101);RestoreDC(dc,state);
+}
+/* Staff-relative anchors in fortieths. Quantize the nominal anchor
+   before applying the edit, preserving fine and free edits on repaint. */
+static POINT bases[MAXMARK][5];
+static POINT placed(int i,int j,int x,int y,int origin){
+    POINT q={snapUnit(x-origin,10),snapUnit(y,10)};
+    bases[i][j]=q;
+    Mark *m=&marks[i];
+    q.x+=origin+m->delta[0].x;q.y+=m->delta[0].y;
+    if(j){q.x+=m->delta[j].x;q.y+=m->delta[j].y;}
+    return q;
+}
+static int tieHead(int a,int t,int pitch){
+    Event *e=&s.notes[a][t];
+    int d=written(e),width=advance(d>=WHOLE?0xe0a2:d>=WHOLE/2?0xe0a3:0xe0a4);
+    for(int j=0;j<e->n;j++)if(e->p[j]==pitch)
+        return chordShift(e,j,stemPointsUp(a,t))*(width-1);
+    return 0;
+}
+static void renderMarks(int a,int staffLeft){
+    int origin=staffLeft*4;
+    for(int i=0;i<nmarks;i++){
+        Mark *m=&marks[i];
+        if(m->a!=a||m->end>=endOf(a))continue;
+        Event *l=&s.notes[a][m->t],*r=&s.notes[a][m->end];
+        if(!l->dur||!r->dur)continue;
+        POINT *p=grips[i];
+        int side=m->side,x=staffX(a,m->t),end=staffX(a,m->end);
+        int pitch=l->n?nearPitch(l,side<0):pitchCenter(a,m->t);
+        int y=(pitchCenter(a,m->t)-pitch)*5;
+        SetRectEmpty(&bounds[i]);
+        if(wedge(m->kind)){
+            int state=SaveDC(dc);
+            ScaleWindowExtEx(dc,4,1,4,1,NULL);
+            for(int j=1;j<=2;j++)p[j]=placed(i,j,4*(j==1?x:end),side*200,origin);
+            bases[i][0]=bases[i][1];
+            p[0]=(POINT){(p[1].x+p[2].x)/2,(p[1].y+p[2].y)/2};
+            POINT tip=p[m->kind==CRESC?1:2],mouth=p[m->kind==CRESC?2:1];
+            POINT path[3]={{mouth.x,mouth.y-24},tip,{mouth.x,mouth.y+24}};
+            HPEN pen=CreatePen(PS_SOLID,4,INK);
+            HGDIOBJ old=SelectObject(dc,pen);Polyline(dc,path,3);SelectObject(dc,old);DeleteObject(pen);
+            LPtoDP(dc,p,3);LPtoDP(dc,path,3);RestoreDC(dc,state);
+            for(int k=0;k<=40;k++){
+                int j=k<20?0:1,t=(k%20)*50;
+                if(k==40)t=1000;
+                trace[i][k]=(POINT){blend(path[j].x,path[j+1].x,t),blend(path[j].y,path[j+1].y,t)};
+            }
+        }else if(m->kind<=TIE){
+            if(!l->n||!r->n)continue;
+            int tie=m->kind==TIE,flat=m->kind==FLAT;
+            int y2=(pitchCenter(a,m->end)-nearPitch(r,side<0))*5;
+            if(tie){
+                if(!hasPitch(l,m->pitch)||!hasPitch(r,m->pitch))continue;
+                y=(pitchCenter(a,m->t)-m->pitch)*5;y2=(pitchCenter(a,m->end)-m->pitch)*5;
+                x+=tieHead(a,m->t,m->pitch);end+=tieHead(a,m->end,m->pitch);
+                int inset=min(penStyle.tieInset+(l->n>1||r->n>1?5:0),max(0,(end-x-5)/2));
+                x+=inset;end-=inset;
+            }
+            int clearance=side*(tie?penStyle.tieOffset:9);
+            int lift=side*(tie?penStyle.tieLift:penStyle.lift);
+            int peak=(side<0?min(y,y2):max(y,y2))+clearance+lift;
+            p[1]=placed(i,1,4*x,4*(y+clearance),origin);
+            p[4]=placed(i,4,4*end,4*(y2+clearance),origin);
+            if(tie)for(int j=1;j<=4;j+=3){
+                int h=bases[i][j].y;
+                if(clearance&&h%40==0&&magnitude(h)<=80){bases[i][j].y-=side*10;p[j].y-=side*10;}
+            }
+            p[2]=placed(i,2,4*x+(end-x),4*peak,origin);
+            p[3]=placed(i,3,4*end-(end-x),4*peak,origin);
+            /* Shift both shoulders one quarter if the crown lands on a staff line. */
+            if(tie&&y==y2){
+                int crown=(bases[i][1].y+3*bases[i][2].y)/4;
+                if(magnitude(crown)<=86&&magnitude(crown-snapUnit(crown,40))<=10){
+                    int adjust=crown< snapUnit(crown,40)?-10:10;
+                    if((bases[i][2].y+adjust-bases[i][1].y)*side>0)
+                        for(int j=2;j<=3;j++){bases[i][j].y+=adjust;p[j].y+=adjust;}
+                }
+            }
+            bases[i][0]=bases[i][1];
+            for(int j=1;j<=4;j++){p[j].x*=5;p[j].y*=5;}
+            p[0]=curvePoint(p,flat,500);
+            ribbon(p,flat);
+            for(int k=0;k<=40;k++){
+                POINT q=curvePoint(p,flat,k*25);
+                trace[i][k]=q;
+            }
+            int state=SaveDC(dc);
+            ScaleWindowExtEx(dc,20,1,20,1,NULL);
+            LPtoDP(dc,trace[i],41);
+            LPtoDP(dc,p,5);RestoreDC(dc,state);p[5]=p[0];p[5].y+=side*max(20,zoom*2);
+        }else{
+            int state=SaveDC(dc);
+            int v=side<0?min(-32,y-13):max(32,y+13);
+            if(m->kind==WORDS||m->kind==DYNAMIC)v=side*50;
+            p[0]=placed(i,0,4*x,4*v,origin);
+            ScaleWindowExtEx(dc,4,1,4,1,NULL);LPtoDP(dc,p,1);
+            RestoreDC(dc,state);state=SaveDC(dc);
+            SetViewportOrgEx(dc,p[0].x,p[0].y,NULL);
+            x=v=0;
+            if(m->kind==WORDS){
+                if(m->rich.count)drawRich(&m->rich,a,x,v,&bounds[i]);
+                else{
+                HFONT font=CreateFontA(-17,0,0,0,400,0,0,0,DEFAULT_CHARSET,0,0,0,0,"Times New Roman");
+                label(x,v-9,font,INK,m->text);SelectObject(dc,ui);DeleteObject(font);
+                }
+            }else if(m->kind==DYNAMIC){
+                int start=x-5;
+                for(char *q=m->text;*q;q++){
+                    int ch=*q=='P'?0:*q=='M'?1:*q=='F'?2:*q=='R'?3:*q=='S'?4:*q=='Z'?5:6;
+                    glyph(start,v+5,0xe520+ch,INK);start+=advance(0xe520+ch);
+                }
+                SetRect(&bounds[i],x-6,v-12,start,v+12);
+                LPtoDP(dc,(POINT *)&bounds[i],2);
+            }else centered(x,v,m->code+(m->kind==ART&&side>0),INK);
+            RestoreDC(dc,state);
+        }
+        markVisible[i]=1;
+    }
+}
+static void markHandles(void){
+    if(selected<0||!markVisible[selected]||setup)return;
+    for(int j=0;j<=(s.preview?lastGrip(marks[selected].kind):0);j++){
+        POINT p=grips[selected][j];
+        if(j==5){
+            box(p.x-5,p.y-5,11,11,TEAL);box(p.x-4,p.y-4,9,9,PAPER);
+        }
+        box(p.x-3,p.y-3,7,7,TEAL);
+        if(handle!=j)box(p.x-2,p.y-2,5,5,PAPER);
+    }
+}
+static int hitMark(int x,int y){
+    int best=-1,grip=0,cost=100;
+    for(int i=nmarks-1;i>=0;i--)if(markVisible[i]){
+        for(int j=0;j<=lastGrip(marks[i].kind);j++){
+            if(i!=selected&&j>0)break;
+            POINT p=grips[i][j];
+            if((magnitude(x-p.x)<=7&&magnitude(y-p.y)<=7)||(!j&&PtInRect(&bounds[i],(POINT){x,y}))){
+                int d=(x-p.x)*(x-p.x)+(y-p.y)*(y-p.y);
+                if(!j&&PtInRect(&bounds[i],(POINT){x,y}))d=0;
+                if(d<cost){best=i;grip=j;cost=d;}
+            }
+        }
+        if(marks[i].kind<=TIE||wedge(marks[i].kind))for(int k=1;k<=40;k++){
+            POINT a=trace[i][k-1],b=trace[i][k];
+            int dx=b.x-a.x,dy=b.y-a.y;
+            int t=dx||dy?MulDiv((x-a.x)*dx+(y-a.y)*dy,1000,dx*dx+dy*dy):0;
+            t=max(0,min(1000,t));
+            int ex=x-blend(a.x,b.x,t),ey=y-blend(a.y,b.y,t);
+            if(magnitude(ex)<=6&&magnitude(ey)<=6&&ex*ex+ey*ey+4<cost){
+                best=i;grip=0;cost=ex*ex+ey*ey+4;
+            }
+        }
+    }
+    if(best<0)return 0;
+    if(best!=selected)selectMark(best);
+    handle=grip;mouseStart=(POINT){x,y};mouseMark=marks[best];return 1;
+}
+static void nudgeMark(int dx,int dy,int mirror){
+    Mark *m=&marks[selected];
+    if(handle==0&&m->kind<=TIE){
+        for(int j=2;j<=3;j++){m->delta[j].x+=dx;m->delta[j].y+=dy;}
+        return;
+    }
+    int index=handle==5?0:handle;
+    m->delta[index].x+=dx;m->delta[index].y+=dy;
+    if(m->kind<=TIE&&mirror&&(handle==2||handle==3)){
+        m->delta[5-handle].x-=dx;m->delta[5-handle].y+=dy;
+    }
+}
+static void moveOnGrid(int dx,int dy,int mirror){
+    Mark *m=marks+selected;
+    int j=handle==5?1:!handle&&m->kind<=TIE?2:!handle&&wedge(m->kind)?1:handle;
+    POINT pos=bases[selected][j];
+    pos.x+=m->delta[0].x;pos.y+=m->delta[0].y;
+    if(j){pos.x+=m->delta[j].x;pos.y+=m->delta[j].y;}
+    if(grid&&(dx||dy)){
+        dx=snapUnit(pos.x+dx,grid)-pos.x;
+        dy=snapUnit(pos.y+dy,grid)-pos.y;
+    }
+    nudgeMark(dx,dy,mirror);
+}
+static int markKey(int k,int shift){
+    if(selected<0||setup)return 0;
+    Mark *m=&marks[selected];
+    if(k==VK_DELETE||k==VK_BACK){removeMark();return 1;}
+    if(!s.preview&&k!=VK_RETURN&&k!=VK_ESCAPE){
+        if(k==VK_SHIFT||k==VK_CONTROL||k==VK_F3||k==VK_OEM_2||k==VK_DIVIDE)return 0;
+        selected=-1;return 0;
+    }
+    int count=lastGrip(m->kind)+1,step=grid?grid:4;
+    if(k==VK_TAB)handle=(handle+(shift?count-1:1))%count;
+    else if(k>=VK_LEFT&&k<=VK_DOWN)moveOnGrid(step*((k==VK_RIGHT)-(k==VK_LEFT)),step*((k==VK_DOWN)-(k==VK_UP)),shift);
+    else if(k==VK_ESCAPE){*m=beforeMark;selected=-1;notice="Mark edit cancelled";}
+    else if(k==VK_RETURN){selected=-1;notice="Mark applied";}
+    else if(k==VK_HOME)ZeroMemory(m->delta,sizeof m->delta);
+    else return 0;
+    return 1;
+}
+

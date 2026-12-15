@@ -1,0 +1,98 @@
+/* Endpoint selection is independent of whether it came from a key or a click. */
+static void cancelSpan(void){anchor=-1;selecting=0;}
+/* The insertion point after the last duration is not an onset. */
+static int rangeStart(int a,int t){
+    if(t>0&&!s.notes[a][t].dur&&t==tail(a)){
+        int i=previous(a,t);
+        if(i>=0)return i;
+    }
+    return t;
+}
+static void startFromTail(void){
+    if(anchor>=0)return;
+    int t=rangeStart(s.staff,s.t);
+    if(t!=s.t){s.t=t;if(s.notes[s.staff][t].n)s.pitch=s.notes[s.staff][t].p[0];}
+}
+static int beamable(int a,int first,int last){
+    if(first<0||first>=last||last>=endOf(a))return 0;
+    for(int t=first;t<=last;){
+        Event *e=&s.notes[a][t];
+        if(!e->n||!e->dur||written(e)>=WHOLE/4||(t!=first&&e->clef))return 0;
+        if(t==last)return 1;
+        t+=e->dur;
+    }
+    return 0;
+}
+static int beamOwner(int a,int t){
+    for(int i=t;i>=0;i--)if(s.notes[a][i].beamEnd&&s.notes[a][i].beamEnd>=t)return i;
+    return -1;
+}
+static void commitBeam(void){
+    int a=s.staff,l=min(anchor,s.t),r=max(anchor,s.t);
+    if(!beamable(a,l,r)||barAt(&cfg,a,l)!=barAt(&cfg,a,r)){
+        notice="Choose adjacent short notes in one bar without rests or clef changes.";return;
+    }
+    for(int i=l;i<=r;i+=s.notes[a][i].dur){
+        int owner=beamOwner(a,i);
+        if(owner>=0&&owner!=l){notice="Remove the overlapping beam with UNB first.";return;}
+    }
+    saveAt(a,l);s.notes[a][l].beamEnd=r;s.notes[a][l].adjustL=s.notes[a][l].adjustR=0;
+    if(s.preview)draft.notes[a][l]=s.notes[a][l];
+    cancelSpan();notice="Beam applied";
+}
+static int inputCommand(const char *v){
+    if(!lstrcmpA(v,"BEM"))startFromTail();
+    int a=s.staff,t=s.t;
+    Event *e=&s.notes[a][t];
+    if(!lstrcmpA(v,"TUP OFF")){tupletN=tupletD=0;notice="Tuplet entry cancelled";}
+    else if(!lstrcmpA(v,"TUP")||(v[0]=='T'&&v[1]=='U'&&v[2]=='P'&&v[3]==' ')){
+        if(lstrlenA(v)!=7||v[4]<'2'||v[4]>'9'||v[5]!=':'||v[6]<'1'||v[6]>'9'||v[4]==v[6]){
+            notice="Use TUP 3:2 or TUP 5:4, then enter equal values.";return 1;
+        }
+        tupletN=v[4]-'0';tupletD=v[6]-'0';notice="Tuplet ready. Enter the first duration.";
+    }else if(!lstrcmpA(v,"CHD")){if(s.chord)s.t+=e->dur;s.chord=!s.chord;}
+    else if(!lstrcmpA(v,"BEM")){
+        if(anchor>=0&&anchor!=t)commitBeam();
+        else if(e->n&&written(e)<WHOLE/4){anchor=t;selecting=1;notice="Choose other endpoint and press Enter or double-click.";}
+        else notice="Start on an eighth note or shorter.";
+    }else if(!lstrcmpA(v,"UNB")){
+        int owner=beamOwner(a,t);
+        if(owner>=0){saveAt(a,owner);s.notes[a][owner].beamEnd=0;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];}
+        cancelSpan();notice="Beam selection cleared";
+    }else if(!lstrcmpA(v,"SU")||!lstrcmpA(v,"SD")||!lstrcmpA(v,"SO")){
+        int direction=v[1]=='U'?1:v[1]=='D'?-1:0;
+        if(e->n){
+            int owner=beamOwner(a,t);if(owner<0)owner=t;
+            saveAt(a,owner);s.notes[a][owner].stem=direction;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];
+        }else stemMode=direction;
+        notice=direction>0?"Stems up":direction<0?"Stems down":"Default stems";
+    }else if(!lstrcmpA(v,"CLF TR")||!lstrcmpA(v,"CLF BA")||!lstrcmpA(v,"CLF NONE")){
+        if(t>=endOf(a)){notice="Choose an onset in the system.";return 1;}
+        save();e->clef=v[4]=='N'?0:v[4]=='T'?1:2;
+        s.pitch=center(a);notice="Clef updated";
+    }else return 0;
+    return 1;
+}
+static int spanKey(int k,int shift){
+    if(k==VK_ESCAPE){cancelSpan();return 0;}
+    if(k==VK_RETURN&&selecting==1){commitBeam();return 1;}
+    if(k==VK_LEFT||k==VK_RIGHT){
+        int a=s.staff,old=s.t;
+        if(shift&&anchor<0)anchor=rangeStart(a,old);
+        if(!shift&&!selecting)anchor=-1;
+        if(k==VK_LEFT){
+            int p=previous(a,old);
+            s.t=p<0?0:old<=p+s.notes[a][p].dur?p:p+s.notes[a][p].dur;
+        }else if(old<tail(a)){
+            if(s.notes[a][old].dur)s.t+=s.notes[a][old].dur;
+            else{do{s.t++;}while(s.t<endOf(a)&&!s.notes[a][s.t].dur);}
+        }
+        Event *e=&s.notes[a][s.t];
+        if(e->n)s.pitch=e->p[0];
+        s.dots=s.rest=s.pendingSign=0;
+        notice=selecting?"Enter to apply the selected range. Esc cancels.":"";
+        return 1;
+    }
+    if(k!=VK_SHIFT&&k!=VK_CONTROL)cancelSpan();
+    return 0;
+}

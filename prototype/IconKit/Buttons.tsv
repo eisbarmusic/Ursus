@@ -1,0 +1,62 @@
+Filename	Function	Command or key	Palette
+open.png	Open project	Ctrl+O	Common
+save.png	Save project as	Ctrl+S	Common
+undo.png	Undo	Ctrl+Z	Common
+redo.png	Redo	Ctrl+Shift+Z	Common
+system.png	System and margins	SYS	System
+bars.png	Number of bars	BAR	System
+rastral.png	Staff size	RAS	System
+plate.png	Plate width	PLT	System
+clefs.png	Initial clefs	CLF	Staff heads
+key.png	Key signature	KSG	Staff heads
+meter.png	Time signature	TSG	Staff heads
+bracket.png	Brace or bracket	BRK	Staff heads
+system-barline.png	Systemic barline	SBL	Staff layout
+barlines.png	Connect barlines	BLC	Staff layout
+gap.png	Staff gap	GAP	Staff layout / Layout
+edges.png	Staff edges	EDGE	Staff layout / Layout
+key-change.png	Key change	KSC	Changes
+meter-change.png	Meter change	TSC	Changes
+duration-1.png	Whole note	8	Duration
+duration-2.png	1/2 note	7	Duration
+duration-4.png	1/4 note	6	Duration
+duration-8.png	1/8 note	5	Duration
+duration-16.png	1/16 note	4	Duration
+duration-32.png	1/32 note	3	Duration
+duration-64.png	1/64 note	2	Duration
+duration-128.png	1/128 note	1	Duration
+flat.png	Flat	-	Pitch & rhythm
+natural.png	Natural	0	Pitch & rhythm
+sharp.png	Sharp	=	Pitch & rhythm
+dot.png	Rhythm dot	.	Pitch & rhythm
+rest.png	Rest	R	Pitch & rhythm
+chord.png	Chord mode	Tab	Pitch & rhythm
+repeat.png	Repeat event	Shift+R	Pitch & rhythm
+tuplet.png	Tuplet ratio	TUP	Pitch & rhythm
+treble.png	Treble change	CLF TR	Clef & spacing
+bass.png	Bass change	CLF BA	Clef & spacing
+remove-clef.png	Remove clef	CLF NONE	Clef & spacing
+space.png	Line up and justify	Space	Clef & spacing / Layout
+beam.png	Beam range	Shift+B	Beams & stems
+unbeam.png	Remove beam	UNB	Beams & stems
+stem-up.png	Force stems up	SU	Beams & stems
+stem-down.png	Force stems down	SD	Beams & stems
+stem-auto.png	Automatic stems	SO	Beams & stems
+flip.png	Flip selection	X	Beams & stems
+slur.png	Slur	Shift+S	Lines & curves
+flat-slur.png	Flat slur	FSL	Lines & curves
+tie.png	Tie	TIE	Lines & curves
+text.png	Text editor	TXT	Lines & curves
+crescendo.png	Crescendo	CRE	Lines & curves
+diminuendo.png	Diminuendo	DIM	Lines & curves
+dynamic.png	Choose dynamic	DYN	Lines & curves
+delete-mark.png	Delete mark	DEL	Lines & curves
+accent.png	Accent	ACC	Articulations
+staccato.png	Staccato	STA	Articulations
+tenuto.png	Tenuto	TEN	Articulations
+staccatissimo.png	Staccatissimo	STI	Articulations
+marcato.png	Marcato	MAR	Articulations
+fermata.png	Fermata	FER	Articulations
+trill.png	Trill	TR	Articulations
+ornaments.png	Ornaments	More	Articulations
+guides.png	Toggle crosshairs	Grid	Layout

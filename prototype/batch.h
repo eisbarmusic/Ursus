@@ -1,0 +1,76 @@
+/* A single history slot swaps all changes made by one range command.
+   Store just the active staff, and the marks needed on either side. */
+typedef struct {int a,count,len;Event events[1];} Batch;
+static int saveBatch(int a){
+    int len=endOf(a)+1;
+    Batch *b=GlobalAlloc(GPTR,sizeof(Batch)+len*sizeof(Event)+MAXMARK*sizeof(Mark));
+    if(!b){notice="Insufficient memory for undo.";return 0;}
+    b->a=a;b->count=nmarks;b->len=len;
+    CopyMemory(b->events,(s.preview?draft.notes[a]:s.notes[a]),len*sizeof(Event));
+    CopyMemory(b->events+len,marks,nmarks*sizeof(Mark));
+    int slot=head;saveAt(a,s.t);batchHistory[slot]=b;
+    return 1;
+}
+static void swapBatch(int slot){
+    Batch *b=batchHistory[slot];
+    Event *events=s.preview?draft.notes[b->a]:s.notes[b->a];
+    for(int i=0;i<b->len;i++){
+        Event e=events[i];events[i]=b->events[i];b->events[i]=e;
+    }
+    Mark *stored=(Mark *)(b->events+b->len);
+    static Mark tmp;
+    for(int i=0;i<max(b->count,nmarks);i++){tmp=marks[i];marks[i]=stored[i];stored[i]=tmp;}
+    int n=nmarks;nmarks=b->count;b->count=n;
+    selected=editA=-1;cancelSpan();
+    if(s.preview){CopyMemory(&s,&draft,sizeof s);preview();}
+}
+static void mirrorMark(Mark *m){
+    m->side*=-1;
+    for(int j=0;j<5;j++)m->delta[j].y=-m->delta[j].y;
+}
+enum {DROP_EVENTS,DROP_MARKS,FLIP_RANGE,FLIP_MARKS,UP_RANGE,DOWN_RANGE,AUTO_RANGE,UNBEAM_RANGE,FLIP_STEMS};
+static int ranged(void){return !selecting&&anchor>=0&&anchor!=s.t;}
+static int applyRange(int op){
+    if(!ranged()){notice="Shift-select a range on one staff first.";return 0;}
+    if(op==DROP_EVENTS&&s.preview){notice="Return to Input to delete events.";return 0;}
+    int a=s.staff,l=min(anchor,s.t),r=min(endOf(a)-1,max(anchor,s.t));
+    if(!saveBatch(a))return 0;
+    int count=0;
+    if(op==DROP_EVENTS||op==DROP_MARKS||op==FLIP_MARKS||op==FLIP_RANGE){
+        for(int i=nmarks-1;i>=0;i--){
+            Mark *m=marks+i;
+            if(m->a!=a)continue;
+            int left=m->t>=l&&m->t<=r,right=m->end>=l&&m->end<=r;
+            if(op==DROP_EVENTS?!(left||right):!(left&&right))continue;
+            if(op==DROP_EVENTS||op==DROP_MARKS)marks[i]=marks[--nmarks];
+            else mirrorMark(m);
+            count++;
+        }
+    }
+    if(op!=DROP_MARKS&&op!=FLIP_MARKS){
+        int owner=beamOwner(a,l);
+        for(int i=owner<0?l:owner;i<=r;i++){
+            Event *e=&s.notes[a][i];
+            if(!e->dur)continue;
+            if(op==DROP_EVENTS){
+                if(i<l)e->beamEnd=0;
+                else eraseEvent(e);
+            }else{
+                if(!e->n)continue;
+                int last=e->beamEnd;
+                if(op==UNBEAM_RANGE)e->beamEnd=0;
+                else if(op==FLIP_RANGE||op==FLIP_STEMS){
+                    e->stem=stemPointsUp(a,i)?-1:1;
+                    e->adjustL=-e->adjustL;e->adjustR=-e->adjustR;
+                }else e->stem=op==UP_RANGE?1:op==DOWN_RANGE?-1:0;
+                if(s.preview)draft.notes[a][i]=*e;
+                if(last>i)i=last;
+            }
+            count++;
+        }
+    }
+    if(op==DROP_EVENTS){s.t=l;s.chord=s.rest=s.aligned=0;}
+    selected=editA=-1;cancelSpan();
+    notice=count?"Range applied    Ctrl+Z to undo":"No matching objects in range";
+    return 1;
+}

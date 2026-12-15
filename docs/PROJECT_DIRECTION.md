@@ -21,3 +21,7 @@ Native Win32, 32-bit x86, C or conservative C++, NT 4.0 as a minimum target, a p
 Input syntax and pass structure, exact retained attributes, object and file formats, coordinate units, rendering and font architecture, page anchoring, component names and initial release scope remain open. A complete semantic score, playback and automatic reflow are not required initially.
 
 See [SPACING.md](SPACING.md) for the owner's spacing workflow and [WINDOWS_COMPATIBILITY.md](WINDOWS_COMPATIBILITY.md) for the initial toolchain investigation.
+
+## Workflow update, 11 December 2026
+
+The latest proposed system setup, entry approaches, transition into Engrave, mark editing, assembly and output requirements are recorded in [WORKFLOW_AND_INPUT.md](WORKFLOW_AND_INPUT.md). Initial horizontal spacing is proposed on commitment to Engrave, with an explicit respacing command thereafter; see [SPACING.md](SPACING.md). The details and unresolved questions are distinguished in those documents.

@@ -28,3 +28,21 @@ Status: owner-described workflow and preliminary design, 11 December 2026. This 
 - Decide whether invisible rests are ignored by default. No default has been established.
 
 Do not adopt or implement a conventional spacing algorithm as a substitute for this workflow.
+
+## Workflow update, 11 December 2026
+
+The owner proposes calculating spacing by default when Input is committed and the user proceeds to Engrave, and making the same operation available as an explicit respacing command in Engrave. Individual cosmetic offsets should survive respacing separately from nominal spacing positions. The spacing workflow above remains authoritative; timing does not settle its open algorithmic questions. See [WORKFLOW_AND_INPUT.md](WORKFLOW_AND_INPUT.md) for system setup, input, editing and assembly details.
+
+## Input spacing and Space (14 December 2026)
+
+During Input each staff fits its own specified left and right bounds independently.
+Simultaneous onsets and internal barlines may occupy different horizontal positions.
+The engraver can invoke Space while still in Input. Following SCORE's LJ approach,
+Lineup establishes shared horizontal positions for corresponding onsets across
+staves. Justify distributes the intervals to fit the available width while preserving
+that alignment. The transition into Engrave invokes both operations by default.
+
+In [prototype 01](../prototype/README.md), the next music edit restores independent
+spacing. That choice is provisional. The prototype uses simplified interval weights
+and common staff bounds. Optical widths, collision handling and partial staves
+remain open for the full spacing engine.

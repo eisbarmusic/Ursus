@@ -1,0 +1,184 @@
+#define MAXMARK 512
+enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN};
+#define RUNS 24
+typedef struct {int start,twips,flags;WCHAR family[LF_FACESIZE];} TextRun;
+typedef struct {int count;WCHAR chars[256];TextRun run[RUNS];} RichLabel;
+typedef struct {
+    int kind,a,t,end,pitch,side,code;
+    POINT delta[5];
+    char text[112];
+    RichLabel rich;
+} Mark;
+#define OLD_MARK_SIZE ((unsigned)FIELD_OFFSET(Mark,rich))
+static int wedge(int kind){return kind==CRESC||kind==DIMIN;}
+static Mark marks[MAXMARK],beforeMark;
+static int nmarks,selected=-1,handle,markDrag,rangeKind,rangePitch,noteFocus;
+static void resetMarks(void){
+    nmarks=markDrag=rangeKind=noteFocus=0;selected=-1;
+}
+static void selectMark(int i){
+    selected=i;handle=0;editA=-1;noteFocus=0;cancelSpan();
+    if(i>=0){beforeMark=marks[i];notice=s.preview?"Mark selected    Del removes    Tab handles    Arrows move    X flips    Enter applies":"Mark selected    Del removes    F3 to adjust in Engrave";}
+}
+
+static int stemPointsUp(int a,int t){
+    int owner=beamOwner(a,t);
+    if(owner>=0)t=owner;
+    Event *e=&s.notes[a][t];
+    int last=e->beamEnd?e->beamEnd:t,hi=-100,lo=100;
+    for(int i=t;i<=last;i++)for(int j=0;j<s.notes[a][i].n;j++){
+        int p=s.notes[a][i].p[j];hi=max(hi,p);lo=min(lo,p);
+    }
+    int up=e->stem?e->stem>0:hi+lo<2*pitchCenter(a,t);
+    return up;
+}
+#include "batch.h"
+static void flipObject(void){
+    if(ranged()){applyRange(FLIP_RANGE);return;}
+    if(selected>=0){mirrorMark(marks+selected);return;}
+    int a=editA>=0?editA:s.staff,t=editA>=0?editT:s.t;
+    int owner=beamOwner(a,t);
+    if(owner>=0)t=owner;
+    Event *e=&s.notes[a][t];
+    if(!e->n){notice="Choose a note, beam or mark.";return;}
+    int up=stemPointsUp(a,t);
+    saveAt(a,t);e->stem=up?-1:1;
+    e->adjustL=-e->adjustL;e->adjustR=-e->adjustR;
+    if(s.preview)draft.notes[a][t]=*e;
+    s.staff=a;s.t=t;editA=-1;notice="Stem direction flipped";
+}
+static int hasPitch(Event *e,int p){
+    for(int j=0;j<e->n;j++)if(e->p[j]==p)return 1;
+    return 0;
+}
+static int addMark(int kind,int a,int t,int end,int code,const char *text){
+    if(nmarks>=MAXMARK||t>=endOf(a)||!s.notes[a][t].dur){
+        notice="Choose an onset with room for another mark.";return 0;
+    }
+    Mark *m=&marks[nmarks];ZeroMemory(m,sizeof *m);
+    m->kind=kind;m->a=a;m->t=t;m->end=end;m->code=code;
+    m->pitch=rangePitch;
+    m->side=(kind==TIE||kind==DYNAMIC||wedge(kind))?1:-1;
+    if((kind==SLUR||kind==FLAT)&&stemPointsUp(a,t)&&stemPointsUp(a,end))m->side=1;
+    if(text)lstrcpynA(m->text,text,sizeof m->text);
+    return nmarks++;
+}
+/* A written accidental carries through the bar for this octave. An
+   unmarked destination inherits the tied pitch across a barline. */
+static int sourceAlteration(int a,int t,int p){
+    int b=barAt(&cfg,a,t),start=barStart(&cfg,a,b);
+    for(int u=t;u>=start;u--){
+        Event *e=&s.notes[a][u];
+        for(int j=0;j<e->n;j++)if(e->p[j]==p&&e->accidental[j])
+            return e->accidental[j]-0xe261==3?-2:e->accidental[j]-0xe261;
+    }
+    int key=cfg.keySig;
+    for(int u=1;u<=b;u++)if(cfg.change[a][u].key)key=cfg.change[a][u].key-8;
+    static const int order[]={3,0,4,1,5,2,6};
+    for(int j=0;j<7;j++)if(order[j]==(p%7+7)%7)return j<key?1:j>=7+key?-1:0;
+    return 0;
+}
+static void tieChord(int a,int l,int r){
+    Event *left=&s.notes[a][l],*right=&s.notes[a][r];
+    int pitches[MAXNOTES],count=0,existing[MAXNOTES],needed=0;
+    for(int i=0;i<right->n;i++){
+        int p=right->p[i];
+        if(!hasPitch(left,p))continue;
+        if(right->accidental[i]&&sourceAlteration(a,l,p)!=sourceAlteration(a,r,p))continue;
+        int j=0;while(j<count&&pitches[j]<p)j++;
+        if(j<count&&pitches[j]==p)continue;
+        for(int k=count;k>j;k--)pitches[k]=pitches[k-1];
+        pitches[j]=p;count++;
+    }
+    if(!count){notice="No matching pitches. Choose another endpoint.";return;}
+    for(int j=0;j<count;j++){
+        existing[j]=-1;
+        for(int i=0;i<nmarks;i++){
+            Mark *m=marks+i;
+            if(m->kind==TIE&&m->a==a&&m->t==l&&m->end==r&&m->pitch==pitches[j])existing[j]=i;
+        }
+        if(existing[j]<0)needed++;
+    }
+    if(nmarks+needed>MAXMARK){notice="Not enough room for the entire tie group.";return;}
+    if(needed&&!saveBatch(a))return;
+    int down=count/2+((count&1)&&stemPointsUp(a,l)&&stemPointsUp(a,r));
+    int focus=-1;
+    for(int j=0;j<count;j++){
+        int i=existing[j];
+        if(i<0){
+            i=addMark(TIE,a,l,r,0,NULL);
+            marks[i].pitch=pitches[j];marks[i].side=j<down?1:-1;
+        }
+        if(focus<0||pitches[j]==rangePitch)focus=i;
+    }
+    selectMark(focus);
+}
+static void finishRange(void){
+    if(selecting==1){commitBeam();return;}
+    if(selecting!=2||anchor<0)return;
+    int a=s.staff,l=min(anchor,s.t),r=max(anchor,s.t);
+    if(l==r||(wedge(rangeKind)?(!s.notes[a][l].dur||!s.notes[a][r].dur):(!s.notes[a][l].n||!s.notes[a][r].n))){notice="Choose two pitched endpoints.";return;}
+    if(rangeKind==TIE){tieChord(a,l,r);return;}
+    if(!saveBatch(a))return;
+    int old=nmarks;addMark(rangeKind,a,l,r,0,NULL);
+    if(nmarks>old)selectMark(old);
+}
+static void beginRange(int kind){
+    startFromTail();
+    int a=s.staff;
+    if(wedge(kind)?!s.notes[a][s.t].dur:!s.notes[a][s.t].n){notice="Choose a note first.";return;}
+    rangeKind=kind;rangePitch=s.pitch;
+    if(!wedge(kind)&&!hasPitch(&s.notes[a][s.t],rangePitch))rangePitch=s.notes[a][s.t].p[0];
+    selected=editA=-1;selecting=2;noteFocus=1;
+    if(anchor>=0&&anchor!=s.t)finishRange();
+    else{anchor=s.t;notice="Choose the other endpoint and press Enter or double-click.";}
+}
+typedef struct {const char *name;int kind,code;} Symbol;
+static const Symbol symbols[]={
+ {"ACC",ART,0xe4a0},{"STA",ART,0xe4a2},{"TEN",ART,0xe4a4},{"STI",ART,0xe4a6},
+ {"MAR",ART,0xe4ac},{"FER",ART,0xe4c0},{"TR",ORNAMENT,0xe566},{"TURN",ORNAMENT,0xe567},
+ {"MOR",ORNAMENT,0xe56d},{"INV",ORNAMENT,0xe568}
+};
+static void removeMark(void){
+    if(selected<0){notice="Click a mark or press F7 first.";return;}
+    if(!saveBatch(marks[selected].a))return;
+    marks[selected]=marks[--nmarks];selected=-1;markDrag=0;notice="Mark deleted";
+}
+static int markCommand(const char *v,const char *original){
+    if(ranged()){
+        static const char *commands[]={"DEV","DEL","FLP","FLM","SU","SD","SO","UNB","FST"};
+        for(int j=0;j<9;j++)if(!lstrcmpA(v,commands[j])){applyRange(j);return 1;}
+    }
+    if(!lstrcmpA(v,"DEL")){removeMark();return 1;}
+    if(!lstrcmpA(v,"CRE")||!lstrcmpA(v,"DIM")){beginRange(*v=='C'?CRESC:DIMIN);return 1;}
+    if(!lstrcmpA(v,"FLP")){flipObject();return 1;}
+    if(s.preview&&(!lstrcmpA(v,"SU")||!lstrcmpA(v,"SD")||!lstrcmpA(v,"SO")||
+        !lstrcmpA(v,"BEM")||!lstrcmpA(v,"UNB"))){
+        if(editA>=0){s.staff=editA;s.t=editT;editA=-1;}
+        return inputCommand(v);
+    }
+    if(!lstrcmpA(v,"SLR")||!lstrcmpA(v,"FSL")||!lstrcmpA(v,"TIE")){
+        beginRange(*v=='S'?SLUR:*v=='F'?FLAT:TIE);return 1;
+    }
+    int kind=0,code=0;
+    const char *txt=NULL;
+    for(unsigned i=0;i<sizeof symbols/sizeof *symbols;i++)if(!lstrcmpA(symbols[i].name,v)){
+        kind=symbols[i].kind;code=symbols[i].code;
+    }
+    if(lstrlenA(v)>4&&v[3]==' '){
+        if(v[0]=='T'&&v[1]=='X'&&v[2]=='T'){kind=WORDS;txt=original+4;}
+        if(v[0]=='D'&&v[1]=='Y'&&v[2]=='N'){
+            for(const char *p=v+4;*p;p++)if(*p!='P'&&*p!='M'&&*p!='F'&&*p!='S'&&*p!='Z'&&*p!='R'&&*p!='N'){
+                notice="Use DYN pp, DYN mf or DYN sfz.";return 1;
+            }
+            kind=DYNAMIC;txt=v+4;
+        }
+    }
+    if(!kind)return 0;
+    int first=anchor<0?s.t:min(anchor,s.t),last=anchor<0?s.t:max(anchor,s.t),old=nmarks;
+    if(!saveBatch(s.staff))return 1;
+    for(int t=first;t<=last;t++)if(s.notes[s.staff][t].dur)
+        addMark(kind,s.staff,t,t,code,txt);
+    if(nmarks>old)selectMark(nmarks-1);else notice="Select an event first.";
+    return 1;
+}

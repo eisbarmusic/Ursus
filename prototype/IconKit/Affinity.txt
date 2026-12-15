@@ -1,0 +1,43 @@
+URSUS 12    /    Drawing a toolbar icon in Affinity
+
+1   Unzip the kit. Look up the command in Buttons.tsv and open its
+    transparent PNG, for example Toolbar/beam.png. Keep the canvas at
+    24 x 24 pixels, RGB/8, sRGB. Save an editable Affinity master in
+    a separate working folder. Add a pixel layer for your drawing.
+
+2   Zoom to 1600% and show the pixel grid. If you like guides, place
+    vertical and horizontal guides at 3 px and 21 px on each axis.
+    Draw inside this 18 x 18 square. Counting from zero, you can paint
+    rows and columns 3 through 20. Leave the three outer rows and
+    columns on each side transparent for the Windows button edges.
+
+3   In Pixel Studio, open the Paint Brush tool group and choose the
+    Pixel Tool. Start at 1 px and 100% opacity with pressure disabled.
+    Try a simple silhouette first. Check it at 100% against a temporary
+    light gray layer underneath. Keep the bevel and pressed state out
+    of the artwork. Hide the gray layer before exporting.
+
+4   File > Export. Pick PNG, Whole document, 24 x 24 px at 1x, RGBA
+    with no matte. Keep the original filename. Cropping to the artwork
+    removes the padding. Reopen the PNG and check for transparent edges
+    and any unintended soft pixels. Compare with the screenshots.
+
+5   You can send just the finished PNGs. To test locally, open Windows
+    PowerShell in the extracted IconKit folder and run
+
+        .\Build-Icons.ps1
+
+    Copy the generated ICO files from Icons into the Icons folder beside
+    Ursus-12.exe and restart. Blank templates are skipped. To restore a
+    built-in toolbar icon, move its matching ICO out of that folder.
+
+Application and Document
+    Use the exact size of each template. The toolbar padding rule only
+    applies to Toolbar. Draw the 16 and 32 px versions first and check
+    them at actual size. Simplify the small versions individually.
+    See README.txt for details on embedded icons.
+
+Affinity help
+    https://www.affinity.studio/help/tools-tools-pixel/
+    https://www.affinity.studio/help/design-aids-grids/
+    https://www.affinity.studio/help/sharing-export-dialog/

@@ -1,0 +1,40 @@
+# Beam placement in Ursus 06
+
+The user determines membership. BEM works on consecutive pitched events
+shorter than a quarter in one bar on a single staff. Rests, holes and
+intervening clef changes break eligibility. Geometry is recomputed from
+the current staff and horizontal spacing. A forced stem direction on
+the first member governs the group.
+
+## Published principles
+
+[Steinberg, Beam slants](https://www.steinberg.help/r/dorico-pro/6.2/en/dorico/topics/notation_reference/notation_reference_beaming/notation_reference_beaming_slants_c.html)
+describes the relationship of contour to slant, horizontal concave groups,
+and the three staff-line placements attributed to Ted Ross. It also
+discusses clearance and narrow wedges. [LilyPond regression cases](https://lilypond.org/doc/v2.23/input/regression/collated-files.html)
+include beam-position, beam-quant-standard and beam-damp examples.
+These provide comparison cases. The complete Ross tables have not been
+verified or transcribed.
+
+## Current interpretation
+
+The prototype takes the head closest to the beam in each chord. Equal
+endpoints and a middle note projecting farther toward the beam than both
+ends give a horizontal beam. Otherwise it follows the endpoint interval.
+The following numerical choices are provisional Ursus settings.
+
+- Target rise is 0.25 sp per diatonic step, capped at 1 sp and at one
+  quarter of the horizontal run. Search in steps of 0.05 sp.
+- At each candidate slant, calculate the clearance required by every stem,
+  including secondary beams. The minimum clear stem below the inner edge
+  is 1.5 sp. Ledger notes at least 3 sp from the center extend to it.
+- Test both ends against staff lines. Favor sitting, straddling or hanging.
+  Penalize a narrow wedge where a slanted beam departs from the wrong
+  side of a line. Compare distance from the target slant and stem length.
+- Sloped strips and stems follow the same line. Secondary levels are
+  separated by 0.8 sp. Isolated secondary hooks use a simple direction rule.
+
+The model does not cover cross-staff groups, knees, feathering, independent
+secondary breaks, every repeated pattern or manual endpoint nudging.
+The selection gesture can be reused by slurs, repeat brackets and other
+spans. Each tool will need its own endpoint rules and drawing code.
