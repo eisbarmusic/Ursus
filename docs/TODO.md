@@ -21,6 +21,16 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 
   Glyph outlines now use nonzero winding. For visual verification, export a sharp, natural, flat and time-signature zero in all three formats. Check all four sharp intersections stay black and enclosed white areas stay open at high zoom.
 
+## 4 — Spacing and workspace transitions
+
+- [ ] Include note flags in collision checks. Keep accidentals clear of the preceding note’s flag where their vertical extents overlap. Check both stem directions, multiple flags and stacked accidentals. Avoid adding space when the shapes clear each other.
+- [ ] Investigate skipping automatic respacing on the way from Engrave to Assembly. Preserve the last engraved horizontal positions, including manual edits, in Assembly and page exports. Keep explicit RSP available and define the fallback for slices that have never been spaced.
+- [ ] Keep Esc within Engrave. Let it cancel an active edit or clear the selection without switching workspaces. Retain F3 for returning to Input.
+
+## 4 — Smooth curves in vector exports
+
+- [ ] Remove visible ripples in slurs, ties and braces in PDF, SVG and EPS. Compare source outlines and exported paths at high zoom. For slurs and ties, test higher precision through sampling, taper and normal calculation before changing segment counts. For braces, compare Bézier tangents across smooth joins before and after fitting the glyph. Preserve intentional cusps and check all brace sizes.
+
 ## 4 — System boundaries and courtesy changes
 
 - [x] For a system with real bars 1 through n, provide virtual bar 0 to the left of bar 1 and virtual bar n+1 to the right of bar n. These positions add no metrical time and do not change bar numbering.
