@@ -22,9 +22,29 @@ jobs:
           if ((Get-FileHash $zip).Hash -ne 'b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e') { throw 'Invalid Zig archive' }
           tar -xf $zip
           if ($LASTEXITCODE) { throw 'Could not extract Zig' }
-      - name: Build and run Windows tests
+      - name: Build Windows executable
         shell: powershell
-        run: ./prototype/build.ps1 -Test
+        run: ./prototype/build.ps1
+      - name: Run Windows tests
+        timeout-minutes: 3
+        shell: powershell
+        working-directory: prototype
+        run: |
+          $run = Start-Process .\Ursus-22c.exe -ArgumentList '--test' -WindowStyle Hidden -PassThru
+          if (-not $run.WaitForExit(90000)) {
+            $run.Refresh()
+            Write-Output "Timed out. Window title $($run.MainWindowTitle), CPU seconds $($run.CPU)"
+            $run.Kill()
+            throw 'Test executable timed out'
+          }
+          $code = $run.ExitCode
+          if ($code) {
+            if ($code -gt 4 -and $code -le (Get-Content ursus.c).Length) {
+              Write-Output ((Get-Content ursus.c)[$code - 1])
+            }
+            throw "Windows test failed at line or startup code $code"
+          }
+          Write-Output 'Passed'
       - name: Stage test build
         shell: pwsh
         run: |
