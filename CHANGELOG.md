@@ -4,6 +4,12 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
+## R0 alpha 0.1.24 | Assembly hotfix candidate
+
+- Appending a slice keeps manually moved systems at the same page height. Unmoved systems still distribute automatically.
+- Opening Assembly resets fully off-page systems to their nominal positions. Ctrl+Z undoes this recovery. Save As keeps the original file intact.
+- Added a Windows rendering check for all three systems after a large upward move and an append. Existing project format and shortcuts are unchanged.
+
 ## R0 alpha 0.1.23 | Public prerelease
 
 Since [Windows build #12](https://github.com/eisbarmusic/Ursus/actions/runs/50008909819) at 7c2ddd6.

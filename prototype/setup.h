@@ -97,6 +97,7 @@ static int sameChanges(void){
     for(int i=0;i<sizeof cfg.change;i++)if(p[i]!=q[i])return 0;
     return 1;
 }
+static void reflowAppend(const SystemSpec *next);
 static void finishSetup(HWND win,int apply){
     int mode=setup;
     if(mode==NEW_SYSTEM&&apply){
@@ -107,6 +108,7 @@ static void finishSetup(HWND win,int apply){
         cfg=next;setup=mode;
         if(cancel){if(appending)lstrcpyA(feedback,"Cannot append slice. Check memory or slice limit.");SetFocus(entry);return;}
         if(!appending)clearSlices();
+        else reflowAppend(&cfg);
         reset();
     }else if(!apply){paper=savedPaper;cfg=saved;scrollY=savedScroll;}
     else{

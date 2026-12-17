@@ -1268,6 +1268,28 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
 static void line(HWND win,const char *cmd){
     SetWindowTextA(entry,cmd);submit(win);
 }
+/* Inspect actual staff ink, including the interior system, at fit zoom. */
+static int assemblyInk(HWND win){
+    HDC screen=GetDC(win),oldDC=dc;
+    dc=CreateCompatibleDC(screen);
+    HBITMAP bitmap=CreateCompatibleBitmap(screen,640,800);
+    HGDIOBJ old=SelectObject(dc,bitmap);
+    int savedZoom=zoom,ok=1;
+    zoom=4;
+    PatBlt(dc,0,0,640,800,WHITENESS);
+    SetBkMode(dc,TRANSPARENT);
+    SetMapMode(dc,MM_ANISOTROPIC);
+    SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
+    drawAssembly(300,100);
+    SetMapMode(dc,MM_TEXT);
+    for(int i=0;i<3;i++){
+        int mid=MulDiv(100+selectedY(i)+20,zoom,10);
+        for(int line=-2;line<=2;line++)
+            if(GetPixel(dc,300,mid+line*zoom)!=INK)ok=0;
+    }
+    SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);ReleaseDC(win,screen);
+    dc=oldDC;zoom=savedZoom;return ok;
+}
 static int test(HWND win){
     example();
     Event *a=s.notes[0],*b=s.notes[1];
@@ -2195,6 +2217,22 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,0)&&DeleteFileW(path));
     assemblyMode(win,0);clearSlices();CHECK(!*projectPath);
+    /* A4, two visible staves, 7 sp gap. Move #2 up 106 sp, then add #3. */
+    paper=defaultPaper;style.reference=1750;cfg=piano;cfg.left=0;cfg.gap=70;reset();
+    CHECK(appendSlice());reset();assemblyMode(win,1);
+    shiftSlice(win,-4240);
+    int placed=selectedY(1);CHECK(placed>systemHeight[0]);
+    assemblyMode(win,0);
+    line(win,"NXT");line(win,"INP");CHECK(sliceCount==3&&!setup);
+    assemblyMode(win,1);
+    CHECK(selectedY(1)==placed&&placements[1].shift!=-4240);
+    CHECK(!placements[0].shift&&!placements[2].shift&&assemblyInk(win));
+    selectSlice(win,1);shiftSlice(win,-4240);
+    assemblyMode(win,0);assemblyMode(win,1);
+    CHECK(!placements[1].shift&&pagePast==1&&assemblyInk(win));
+    restorePage(win,0);CHECK(placements[1].shift==-4240);
+    restorePage(win,1);CHECK(!placements[1].shift);
+    assemblyMode(win,0);clearSlices();
     return 0;
 }
 int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){

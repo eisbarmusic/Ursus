@@ -51,17 +51,18 @@ static void fillSlices(HWND boxList){
     SendMessageA(boxList,LB_SETCURSEL,sliceIndex,0);
     SendMessageA(boxList,WM_SETREDRAW,TRUE,0);InvalidateRect(boxList,NULL,TRUE);
 }
-static void preparePages(void){
+static void paginate(int count,const SystemSpec *pending){
     int usable=usableHeight();pageCount=0;
     static SystemSpec tmp;
-    for(int i=0;i<sliceCount;i++){
+    for(int i=0;i<count;i++){
+        if(pending&&i==count-1){systemHeight[i]=systemRows(pending,1,NULL);continue;}
         Project *p=slices[i].data;
         ZeroMemory(&tmp,sizeof tmp);CopyMemory(&tmp,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));
         systemHeight[i]=systemRows(&tmp,1,NULL);
     }
-    for(int start=0;start<sliceCount;){
+    for(int start=0;start<count;){
         int end=start+1,sum=systemHeight[start];
-        while(end<sliceCount&&!placements[end].breakBefore&&sum+systemHeight[end]+100*(end-start)<=usable)
+        while(end<count&&!placements[end].breakBefore&&sum+systemHeight[end]+100*(end-start)<=usable)
             sum+=systemHeight[end++];
         int y=0;
         for(int j=start;j<end;j++){
@@ -70,6 +71,34 @@ static void preparePages(void){
         }
         pageCount++;start=end;
     }
+}
+/* The last system of a two-system page starts at the bottom margin.
+   After NXT it may be in the middle. Keep hand-placed systems at their
+   page coordinates and let untouched systems follow equal spacing. */
+static void reflowAppend(const SystemSpec *next){
+    int n=sliceCount-1,oldY[MAX_SLICES];
+    paginate(n,NULL);
+    for(int i=0;i<n;i++)oldY[i]=nominalY[i];
+    paginate(n+1,next);
+    for(int i=0;i<n;i++)if(placements[i].shift){
+        int shift=placements[i].shift+4*(oldY[i]-nominalY[i]);
+        placements[i].shift=magnitude(shift)<=60000?shift:0;
+    }
+}
+/* Repair only completely off-sheet systems, once on entering Assembly.
+   Repainting must never change an offset or counteract Undo. */
+static void recoverOffPage(void){
+    int changed=0;
+    for(int i=0;i<sliceCount;i++){
+        int top=physical(paper.top)+selectedY(i);
+        if(!placements[i].shift||(top+systemHeight[i]>0&&top<physical(paper.height)))continue;
+        if(!changed)rememberPage();
+        placements[i].shift=0;changed=1;
+    }
+    if(changed)pageMessage="Off-page systems reset   Ctrl+Z to undo";
+}
+static void preparePages(void){
+    paginate(sliceCount,NULL);
     assemblyPage=pageOf[sliceIndex];
     if(rangeSlice>=sliceCount||(rangeSlice>=0&&pageOf[rangeSlice]!=assemblyPage))rangeSlice=-1;
     if(listDirty&&sliceList){fillSlices(sliceList);listDirty=0;}
@@ -157,7 +186,7 @@ static void assemblyMode(HWND win,int enter){
         if(!storeSlice()){notice="Unable to prepare Assembly.";return;}
         editorZoom=zoom;assemblyZoom=0;assembly=1;listDirty=1;
         clearEdits();cancelSpan();selected=signStaff=-1;noteFocus=0;
-        preparePages();
+        preparePages();recoverOffPage();
     }else{
         assembly=0;zoom=editorZoom;dragSlice=-1;
         unpackSlice(slices[sliceIndex].data);resetView();
