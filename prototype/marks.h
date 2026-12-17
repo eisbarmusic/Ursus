@@ -47,21 +47,22 @@ static void captureSpacing(void){
     }
     for(int i=0;i<nmarks;i++){
         Mark *m=marks+i;
-        if(m->hidden)continue;
-        for(int j=0;j<2;j++){
-            int t=j?m->end:m->t;
-            Event *e=&s.notes[m->a][t];
-            if(!e->dur)continue;
-            int index=m->kind<=TIE?(j?4:1):wedge(m->kind)||linear(m->kind)?j+1:0;
-            int x=e->xOffset+m->delta[0].x+(index?m->delta[index].x:0);
-            if(m->kind==ARP){
-                int cols[MAXNOTES];
-                int reach=arpInset(e)-signColumns(e,cols)*(10+style.normalGap)-2;
-                x+=m->side*4*reach;
-            }
-            Clearance *q=&manual[m->a][t];
-            q->left=max(q->left,(-x+3)/4);q->right=max(q->right,(x+3)/4);
+        /* Spans follow their anchors. Moving either end or the entire
+           span must not feed back into the next spacing pass. Arpeggios
+           are vertical and still need local space beside the chord. */
+        if(m->hidden||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
+           m->kind==POR||m->kind==LIN)continue;
+        int t=m->t;
+        Event *e=&s.notes[m->a][t];
+        if(!e->dur)continue;
+        int x=e->xOffset+m->delta[0].x;
+        if(m->kind==ARP){
+            int cols[MAXNOTES];
+            int reach=arpInset(e)-signColumns(e,cols)*(10+style.normalGap)-2;
+            x+=m->side*4*reach;
         }
+        Clearance *q=&manual[m->a][t];
+        q->left=max(q->left,(-x+3)/4);q->right=max(q->right,(x+3)/4);
     }
 }
 static void resetMarks(void){
