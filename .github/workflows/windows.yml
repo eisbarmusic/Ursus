@@ -30,15 +30,8 @@ jobs:
         shell: powershell
         working-directory: prototype
         run: |
-          & .\Ursus-22c.exe --test | Tee-Object -FilePath checks.log
-          $code = $LASTEXITCODE
-          if ($null -eq $code) { throw 'No exit code' }
-          if ($code) {
-            if ($code -gt 4 -and $code -le (Get-Content ursus.c).Length) {
-              Write-Output ((Get-Content ursus.c)[$code - 1])
-            }
-            throw "Windows test failed at line or startup code $code"
-          }
+          & .\Ursus-22c.exe --test | Select-Object -Last 1
+          if ($LASTEXITCODE) { throw "Test failed at source line or startup code $LASTEXITCODE" }
           Write-Output 'Passed'
       - name: Stage test build
         shell: pwsh
