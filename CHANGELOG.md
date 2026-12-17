@@ -4,7 +4,17 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
-## R0 alpha 0.1.23 | Ledger lines and chord previews
+## R0 alpha 0.1.23 | System-edge selections and curve editing
+
+Since [Windows build #9](https://github.com/eisbarmusic/Ursus/actions/runs/50002070961) at f42bd31.
+
+- Shift+T creates ties. Select a staff edge with Shift-click, Shift+Home or Shift+End, or extend a range past the outer onset with Shift+Left or Shift+Right. Apply Shift+S, Shift+T or FSL. Each slice keeps its own half.
+- Added PREV as an alias for 0 and a System continuations submenu under Marks.
+- SYM centers both shoulders horizontally. Horizontal and diagonal endpoint edits maintain the shoulders' relative horizontal positions.
+- Inline clefs can use up to 0.5 sp of existing space on the left. Tight intervals retain their minimum clearance. Clef-to-note and barline spacing rules are unchanged.
+- No file format change.
+
+## R0 alpha 0.1.23 | Windows build #9 | Ledger lines and chord previews
 
 Since [Windows build #8](https://github.com/eisbarmusic/Ursus/actions/runs/50000762049) at 53e9e49.
 

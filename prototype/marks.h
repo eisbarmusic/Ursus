@@ -173,10 +173,17 @@ static void tieChord(int a,int l,int r,int edge){
     }
     selectMark(focus);
 }
+static int boundaryMark(const char *v);
+static const char *continuations[]={"SLR PREV","SLR NEXT","FSL PREV","FSL NEXT","TIE PREV","TIE NEXT"};
+static int applyCurveEdge(int kind){
+    if(!spanEdge||anchor<0||kind<SLUR||kind>TIE)return 0;
+    return boundaryMark(continuations[2*(kind-SLUR)+(spanEdge>0)]);
+}
 static char lineText[112];
 static void finishRange(void){
     if(selecting==1){commitBeam();return;}
     if(selecting!=2||anchor<0)return;
+    if(applyCurveEdge(rangeKind))return;
     int a=s.staff,l=min(anchor,s.t),r=max(anchor,s.t);
     if(rangeKind==FLAT||rangeKind==SLUR){
         while(l<r&&!s.notes[a][l].n)l++;
@@ -189,6 +196,7 @@ static void finishRange(void){
     if(nmarks>old)selectMark(old);
 }
 static void beginRange(int kind){
+    if(applyCurveEdge(kind))return;
     startFromTail();
     int a=s.staff;
     if((kind==FLAT||kind==SLUR)&&anchor>=0&&anchor!=s.t){rangeKind=kind;selecting=2;finishRange();return;}
@@ -197,7 +205,11 @@ static void beginRange(int kind){
     if(kind!=LIN&&!wedge(kind)&&!hasPitch(&s.notes[a][s.t],rangePitch))rangePitch=s.notes[a][s.t].p[0];
     selected=editA=-1;selecting=2;noteFocus=1;
     if(anchor>=0&&anchor!=s.t)finishRange();
-    else{anchor=s.t;notice="Choose the other endpoint and press Enter or double-click.";}
+    else{
+        anchor=s.t;
+        notice=kind<=TIE?"Enter or double-click the other note. Home from previous system, End to next.":
+            "Choose the other endpoint and press Enter or double-click.";
+    }
 }
 typedef struct {const char *name;int kind,code;} Symbol;
 static const Symbol symbols[]={
@@ -245,9 +257,13 @@ static int boundaryMark(const char *v){
     if(i==8)return 0;
     int kind=kinds[i],edge=0;
     const char *arg=v+4;
-    if(!lstrcmpA(arg,"0"))edge=-1;
+    if(!lstrcmpA(arg,"0")||!lstrcmpA(arg,"PREV"))edge=-1;
     else if(!lstrcmpA(arg,"NEXT"))edge=1;
     else return 0;
+    if(anchor>=0&&(spanEdge||(selecting==2&&rangeKind==kind))){
+        s.t=anchor;
+        if(selecting==2)s.pitch=rangePitch;
+    }
     startFromTail();
     int a=s.staff,t=s.t;
     Event *e=&s.notes[a][t];

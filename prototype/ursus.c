@@ -378,6 +378,11 @@ static void paintSystem(int origin,int topLine,int h){
         int part=s.preview?voice(a):0;
         if(anchor>=0||part){
             int x1=xpos[a][first],x2=xpos[a][last],pad=scaled(a,9);
+            if(anchor>=0&&spanEdge){
+                int owner=merged(a)?a-1:a;
+                if(spanEdge<0)x1=min(x1,lines[owner][0]+pad);
+                else x2=max(x2,lines[owner][cfg.bars]-pad);
+            }
             int top=posY[a]-(part<0?0:scaled(a,20));
             int bottom=posY[a]+(part>0?0:scaled(a,20));
             box(min(x1,x2)-pad,top,magnitude(x2-x1)+2*pad,bottom-top+1,RGB(195,220,255));
@@ -475,6 +480,22 @@ static int pickNote(int x,int y,int extend,int confirm){
         staff=a;distance=magnitude(hitY[a]-y);
     }
     if(staff<0||distance>zoom*8)return 0;
+    if((extend||selecting==2)&&selecting!=1&&
+       (staff==s.staff||(merged(s.staff)&&staff==s.staff-1))){
+        int a=s.staff,owner=merged(a)?a-1:a;
+        int first=outerOnset(a,-1),last=outerOnset(a,1);
+        int pad=max(2,MulDiv(scaled(a,7),zoom,10));
+        int left=systemX+MulDiv(cfg.leftInset[owner],zoom,10);
+        int right=MulDiv(lines[owner][cfg.bars],zoom,10);
+        if(first>=0&&x>=left-zoom&&x<=right+zoom){
+            int edge=x<MulDiv(xpos[a][first],zoom,10)-pad?-1:
+                     x>MulDiv(xpos[a][last],zoom,10)+pad?1:0;
+            if(edge&&spanToEdge(edge)){
+                if(confirm&&selecting)finishRange();
+                return 1;
+            }
+        }
+    }
     int best=-1;distance=zoom*3;
     if(s.preview&&cfg.pair[staff]){
         int upper=staff,bestCost=100000;
@@ -502,7 +523,7 @@ static int pickNote(int x,int y,int extend,int confirm){
     if(staff!=s.staff&&selecting){notice="Choose an endpoint on the same staff.";return 0;}
     if(staff!=s.staff||(!extend&&!selecting))cancelSpan();
     else if(extend&&anchor<0)anchor=rangeStart(s.staff,s.t);
-    s.staff=staff;s.t=best;
+    spanEdge=0;s.staff=staff;s.t=best;
     Event *e=&s.notes[staff][best];
     if(e->n){
         int bestDistance=100000;
@@ -536,7 +557,9 @@ static void restEdit(int step){
     if(s.preview)draft.notes[s.staff][s.t]=*e;
     notice=e->hidden?"Rest hidden   H to show":"Rest   H to hide";
 }
+enum {CONTINUE_FIRST=880,CENTER_CURVE=886};
 static int projectCommand(HWND win,const char *v){
+    if(!lstrcmpA(v,"SYM")){centerShoulders();return 1;}
     if(staffActive()&&(!lstrcmpA(v,"HID")||!lstrcmpA(v,"DEL")))staffKey(*v=='H'?'H':VK_DELETE,0);
     else if(!lstrcmpA(v,"HID"))restEdit(0);
     else if(!lstrcmpA(v,"HR")&&!s.preview){
@@ -628,7 +651,15 @@ static HMENU menus(void){
     curves=CreatePopupMenu();
     AppendMenuA(curves,MF_STRING,720,"&Slur (SLR)\tShift+S");
     AppendMenuA(curves,MF_STRING,721,"&Flat slur (FSL)");
-    AppendMenuA(curves,MF_STRING,722,"&Tie (TIE)");
+    AppendMenuA(curves,MF_STRING,722,"&Tie (TIE)\tShift+T");
+    HMENU edges=CreatePopupMenu();
+    const char *edgeNames[]={"Slur from previous","Slur to next","Flat slur from previous","Flat slur to next","Tie from previous","Tie to next"};
+    for(int j=0;j<6;j++){
+        char label[80];wsprintfA(label,"%s\t%s",edgeNames[j],continuations[j]);
+        AppendMenuA(edges,MF_STRING,CONTINUE_FIRST+j,label);
+    }
+    AppendMenuA(curves,MF_POPUP,(UINT_PTR)edges,"System continuations");
+    AppendMenuA(curves,MF_STRING,CENTER_CURVE,"Center shoulders horizontally\tSYM");
     AppendMenuA(curves,MF_STRING,730,"Crescendo (CRE)");
     AppendMenuA(curves,MF_STRING,852,"Arpeggio\tARP");
     AppendMenuA(curves,MF_STRING,853,"Glissando\tGLI");
@@ -712,6 +743,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         EnableMenuItem(edit,VK_TAB,s.preview?MF_GRAYED:MF_ENABLED);
         EnableMenuItem(edit,501,s.preview?MF_GRAYED:MF_ENABLED);
         for(int i=705;i<=707;i++)EnableMenuItem(edit,i,s.preview?MF_GRAYED:MF_ENABLED);
+        EnableMenuItem(curves,CENTER_CURVE,s.preview&&selected>=0&&marks[selected].kind<=TIE?MF_ENABLED:MF_GRAYED);
         EnableMenuItem(range,ALIGN_TEXT,s.preview?MF_ENABLED:MF_GRAYED);
         EnableMenuItem(range,REPEAT_PASSAGE,s.preview?MF_GRAYED:MF_ENABLED);
         EnableMenuItem(edit,END_TUPLET,s.preview?MF_GRAYED:MF_ENABLED);
@@ -975,6 +1007,14 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         }
         if(wp==513){houseDialog(win);return 0;}
         if(wp==510||wp==511){projectDialog(win,wp==511);return 0;}
+        if(wp>=CONTINUE_FIRST&&wp<=CENTER_CURVE){
+            if(!setup&&!assembly){
+                if(wp==CENTER_CURVE)centerShoulders();
+                else boundaryMark(continuations[wp-CONTINUE_FIRST]);
+                SetFocus(win);InvalidateRect(win,NULL,FALSE);
+            }
+            return 0;
+        }
         if(wp>=720&&wp<=723){
             if(!setup){if(wp==723)flipObject();else beginRange(wp-719);
                 SetFocus(win);InvalidateRect(win,NULL,FALSE);}
@@ -1043,6 +1083,14 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             if(s.preview&&shift&&(wp==VK_LEFT||wp==VK_RIGHT)&&selected<0&&editA<0)noteFocus=1;
             if((wp==VK_PRIOR||wp==VK_NEXT)&&GetKeyState(VK_CONTROL)<0)
                 return SendMessageA(win,WM_COMMAND,wp==VK_PRIOR?515:516,0);
+            if(shift&&(wp==VK_HOME||wp==VK_END)&&selected<0&&editA<0&&!selecting){
+                noteFocus=1;spanToEdge(wp==VK_HOME?-1:1);InvalidateRect(win,NULL,FALSE);return 0;
+            }
+            if(wp==VK_ESCAPE&&anchor>=0&&spanEdge){cancelSpan();InvalidateRect(win,NULL,FALSE);return 0;}
+            if(selecting==2&&rangeKind>=SLUR&&rangeKind<=TIE&&(wp==VK_HOME||wp==VK_END)){
+                boundaryMark(continuations[2*(rangeKind-SLUR)+(wp==VK_END)]);
+                InvalidateRect(win,NULL,FALSE);return 0;
+            }
             if(wp=='H'&&GetKeyState(VK_CONTROL)>=0){
                 if(!(lp&(1L<<30)))restEdit(0);
                 InvalidateRect(win,NULL,FALSE);return 0;
@@ -1078,7 +1126,10 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 if(!s.preview&&s.notes[s.staff][s.t].n>1)key(VK_DELETE,1);
                 InvalidateRect(win,NULL,FALSE);return 0;
             }
-            if(wp=='S'&&shift){beginRange(SLUR);InvalidateRect(win,NULL,FALSE);return 0;}
+            if((wp=='S'||wp=='T')&&shift&&GetKeyState(VK_CONTROL)>=0){
+                if(!(lp&(1L<<30)))beginRange(wp=='S'?SLUR:TIE);
+                InvalidateRect(win,NULL,FALSE);return 0;
+            }
             if(s.preview&&selected<0&&editA<0&&noteFocus&&!shift&&(wp==VK_UP||wp==VK_DOWN)){
                 Event *ev=&s.notes[s.staff][s.t];
                 if(ev->dur&&!ev->n)restEdit(wp==VK_UP?-1:1);
@@ -1147,7 +1198,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 "Del    Clear event     Shift+Del    Remove chord member\n"
                 "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR / BA / AL / TE / PE / NONE    Clef at caret or courtesy at system end\nCLF NEXT BA    Courtesy bass clef from anywhere\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
                 "Shift+Left/Right or drag notes in either direction    Range menu for bulk edits\nTXT    Mixed fonts    CRE / DIM    Hairpins    DYN mf    Dynamics\n"
-                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nSLR / FSL / TIE    TIE joins all common pitches\nSLR 0   From previous system    TIE NEXT   To next system    X flips    SU / SD / SO    Stems\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
+                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nShift+S slur   FSL flat slur   Shift+T tie   Home from previous / End to next\nSYM centers shoulders horizontally    SLR PREV / TIE NEXT    X flips\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
                 "Ursus keyboard commands",MB_OK);return 0;
         }
         if(wp==VK_F10){
@@ -1971,6 +2022,42 @@ static int test(HWND win){
     for(int j=0;j<4;j++)key('5',0);
     s.t=0;anchor=768;line(win,"GRP 4");line(win,"RPT 1");
     CHECK(a[1024].beamEnd==1792&&beamable(0,1024,1792));
+    /* A roomy inline clef borrows half a space from its left only. */
+    clearSlices();cfg=initial;cfg.bars=1;reset();
+    for(int j=0;j<4;j++)key('6',0);
+    a[512].clef=2;layout(100,800);
+    CHECK(magnitude((xpos[0][512]-xpos[0][0])-(xpos[0][1024]-xpos[0][512])
+        -scaled(0,clefSlot(a+512,0))+scaled(0,SP(0.5)))<=1);
+    a[512].clef=0;s.t=0;spanKey(VK_LEFT,1);CHECK(spanEdge==-1&&anchor==0);
+    beginRange(TIE);
+    CHECK(nmarks==1&&marks[0].edge==-1&&!selecting);
+    s.t=1536;spanKey(VK_RIGHT,1);CHECK(spanEdge==1&&anchor==1536);
+    beginRange(SLUR);
+    CHECK(nmarks==2&&marks[1].edge==1&&!selecting);
+    s.t=0;line(win,"FSL PREV");CHECK(nmarks==3&&marks[2].edge==-1);
+    s.t=1536;anchor=0;beginRange(TIE);CHECK(nmarks==4&&selected==3);
+    preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    for(int i=1;i<=3;i++){
+        selectMark(i);CHECK(markVisible[i]);
+        handle=2;nudgeMark(20,7,0);handle=3;nudgeMark(10,-3,0);
+        int separation=curveX(3)-curveX(2);
+        line(win,"SYM");
+        CHECK(curveX(2)+curveX(3)==curveX(1)+curveX(4));
+        CHECK(magnitude(curveX(3)-curveX(2)-separation)<=1);
+        CHECK(marks[i].delta[2].y==7&&marks[i].delta[3].y==-3);
+        int span=curveX(4)-curveX(1),l=curveX(2)-curveX(1),r=curveX(3)-curveX(1);
+        handle=4;nudgeMark(span,12,0);
+        CHECK(curveX(2)-curveX(1)==2*l&&curveX(3)-curveX(1)==2*r);
+        CHECK(marks[i].delta[2].y==7&&marks[i].delta[3].y==-3);
+        handle=1;nudgeMark(span,0,0);
+        CHECK(curveX(2)-curveX(1)==l&&curveX(3)-curveX(1)==r);
+    }
+    selectMark(-1);s.t=512;
+    CHECK(pickNote(MulDiv(lines[0][cfg.bars],zoom,10),hitY[0],1,0));
+    CHECK(spanEdge==1&&anchor==512);line(win,"FSL");
+    CHECK(marks[4].edge==1&&marks[4].t==512&&!spanEdge);
+    s.t=1024;beginRange(SLUR);SendMessageA(win,WM_KEYDOWN,VK_HOME,0);
+    CHECK(marks[5].edge==-1&&marks[5].t==1024);
     /* A zero-time boundary after six real bars. */
     clearSlices();cfg=initial;reset();editSetup(win);
     line(win,"TSG 2/4");line(win,"BAR 6");line(win,"CLF AL");line(win,"KSG 5");

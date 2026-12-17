@@ -60,7 +60,7 @@ static ToolButton buttons[]={
     {723,"flip","Flip selection","X"},
     {720,"slur","Slur","Shift+S"},
     {721,"flat-slur","Flat slur","FSL"},
-    {722,"tie","Tie","TIE"},
+    {722,"tie","Tie","Shift+T"},
     {724,"text","Text editor","TXT"},
     {730,"crescendo","Crescendo","CRE"},
     {731,"diminuendo","Diminuendo","DIM"},
@@ -168,6 +168,7 @@ static void paletteLabel(char *out,ToolButton *b){
     case 704:name="Auto stems";break;
     case 723:name="Flip";code="FLP";break;
     case 720:code="SLR";break;
+    case 722:code="TIE";break;
     case 811:name="Dynamic";break;
     case 765:name="Crosshairs";code="";break;
     case 812:code="...";break;

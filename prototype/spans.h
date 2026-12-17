@@ -1,5 +1,5 @@
 /* Endpoint selection is independent of whether it came from a key or a click. */
-static void cancelSpan(void){anchor=-1;selecting=0;}
+static void cancelSpan(void){anchor=-1;selecting=spanEdge=0;}
 /* The insertion point after the last duration is not an onset. */
 static int rangeStart(int a,int t){
     if(t>0&&!s.notes[a][t].dur&&t==tail(a)){
@@ -84,13 +84,34 @@ static int inputCommand(const char *v){
     }else return 0;
     return 1;
 }
+/* Keep the insertion tick real. Only the selection has a virtual end. */
+static int outerOnset(int a,int side){
+    int end=endOf(a);
+    if(side>0)return previous(a,end);
+    for(int i=0;i<end;i++)if(s.notes[a][i].dur)return i;
+    return -1;
+}
+static int spanToEdge(int side){
+    int a=s.staff,t=anchor>=0?anchor:rangeStart(a,s.t);
+    if(selecting==1||t>=endOf(a)||!s.notes[a][t].dur)return 0;
+    anchor=t;spanEdge=side;s.t=outerOnset(a,side);
+    s.dots=s.rest=s.pendingSign=0;
+    return 1;
+}
 static int spanKey(int k,int shift){
     if(k==VK_ESCAPE){cancelSpan();return 0;}
     if(k==VK_RETURN&&selecting==1){commitBeam();return 1;}
     if(k==VK_LEFT||k==VK_RIGHT){
         int a=s.staff,old=s.t;
         if(shift&&anchor<0)anchor=rangeStart(a,old);
-        if(!shift&&!selecting)anchor=-1;
+        int side=k==VK_LEFT?-1:1;
+        if(anchor>=0&&spanEdge){
+            if(!shift&&!selecting)cancelSpan();
+            else if(side!=spanEdge)spanEdge=0;
+            return 1;
+        }
+        if(!shift&&!selecting)cancelSpan();
+        else if(selecting!=1&&(side<0?previous(a,old)<0:old>=outerOnset(a,1))&&spanToEdge(side))return 1;
         if(k==VK_LEFT){
             int p=previous(a,old);
             s.t=p<0?0:old<=p+s.notes[a][p].dur?p:p+s.notes[a][p].dur;

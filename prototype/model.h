@@ -128,7 +128,7 @@ static int chordShift(Event *e,int i,int up){
 }
 static int editA=-1,editT,editSide,editL,editR;
 static void clearEdits(void){editA=-1;tupletN=tupletD=0;}
-static int anchor=-1,selecting,stemMode;
+static int anchor=-1,selecting,spanEdge,stemMode;
 static int clefAt(int a,int t){
     if(merged(a))a--;
     if(setup!=NEW_SYSTEM)for(int i=t;i>=0;i--)
@@ -166,7 +166,7 @@ static void reset(void){
     for(int i=0;i<64;i++)freeBatch(i);
     staffEdits.count=staffFrozen.count=0;dropStaffChoice();
     graceMode=cueMode=0;resetMarks();ZeroMemory(&s,sizeof s);
-    clearEdits();anchor=dotStaff=-1;selecting=stemMode=0;s.pitch=center(0);
+    clearEdits();anchor=dotStaff=-1;selecting=spanEdge=stemMode=0;s.pitch=center(0);
     past=future=0;scrollY=0;follow=1;
     notice="Ready   /   Enter a pitch, then a duration";
 }

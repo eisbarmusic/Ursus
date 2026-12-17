@@ -162,7 +162,7 @@ static void layout(int left,int right){
     static int soften[LIMIT+1],reach[2][LIMIT+1],preRule[LIMIT+1],barPad[LIMIT+1];
     static int stacked[LIMIT+1],lead[LIMIT+1],trail[LIMIT+1];
     static unsigned char gaps[LIMIT+1];
-    static int ornamentSpace[LIMIT+1];
+    static int ornamentSpace[LIMIT+1],inlineFlex[LIMIT+1];
     static int closingInset[LIMIT+1];
     static int floorWidth[LIMIT+1],durationWeight[LIMIT+1],steps[LIMIT+1];
     static unsigned char boundary[LIMIT+1],signs[LIMIT+1],dots[LIMIT+1];
@@ -176,6 +176,7 @@ static void layout(int left,int right){
         ZeroMemory(reach[0],(limit+1)*sizeof(int));ZeroMemory(reach[1],(limit+1)*sizeof(int));
         ZeroMemory(lead,(limit+1)*sizeof(int));ZeroMemory(trail,(limit+1)*sizeof(int));
         ZeroMemory(stacked,(limit+1)*sizeof(int));
+        ZeroMemory(inlineFlex,(limit+1)*sizeof(int));
         ZeroMemory(ornamentSpace,(limit+1)*sizeof(int));
         ZeroMemory(barline,limit+1);ZeroMemory(before,(limit+1)*sizeof(int));
         ZeroMemory(boundary,limit+1);ZeroMemory(signs,limit+1);ZeroMemory(dots,limit+1);
@@ -209,7 +210,15 @@ static void layout(int left,int right){
                     boundary[t]=1;
                     int b=clefBar(k,t),slot=scaled(k,clefSlot(e,b)+staffExtra(k,SC_CLEF,t,-1));
                     if(b)preRule[t]=max(preRule[t],slot);
-                    else before[t]=max(before[t],slot);
+                    else{
+                        /* Borrow up to half a space from a roomy preceding
+                           interval. The full clef still fits at minimum width.
+                           Keep the clef-to-note distance and rule slots intact. */
+                        int flex=t&&!barline[t]?scaled(k,SP(0.5)):0;
+                        if(slot>before[t]+inlineFlex[t]){
+                            inlineFlex[t]=flex;before[t]=slot-flex;
+                        }
+                    }
                 }
                 if(e->countGrace){
                     boundary[t]=1;
@@ -270,7 +279,7 @@ static void layout(int left,int right){
                             need+=max(0,reach[1][t]-SP(1.3)-gap);
                         }
                     }
-                    floorWidth[prev]=need+closingInset[t]+preRule[t];
+                    floorWidth[prev]=need+closingInset[t]+preRule[t]+inlineFlex[t];
                     durationWeight[prev]=weight(t-prev);
                     total+=durationWeight[prev];
                     steps[prev]=soften[prev]=0;

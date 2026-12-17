@@ -274,11 +274,56 @@ static void commitOffsets(const Mark *old){
     POINT next[5];CopyMemory(next,m->delta,sizeof next);CopyMemory(m->delta,old->delta,sizeof next);
     if(saveBatch(m->a))CopyMemory(m->delta,next,sizeof next);
 }
+/* Work in staff-relative fortieths, before the master translation.
+   Retain the original ratios across repeated small arrow steps, so
+   rounding a single step cannot accumulate into shoulder drift. */
+static int curveX(int j){return bases[selected][j].x+marks[selected].delta[j].x;}
+static int stretchShoulders(int endpoint,int dx){
+    static int owner=-1,prior[5],span,offset[4];
+    int x[5],same=owner==selected;
+    for(int j=1;j<=4;j++){
+        x[j]=curveX(j);
+        if(x[j]!=prior[j])same=0;
+    }
+    if(!same){
+        span=x[4]-x[1];
+        for(int j=2;j<=3;j++)offset[j]=x[j]-x[1];
+        if(!span){span=4;offset[2]=1;offset[3]=3;}
+    }
+    x[endpoint]+=dx;
+    int width=x[4]-x[1];
+    for(int j=2;j<=3;j++){
+        x[j]=x[1]+MulDiv(offset[j],width,span);
+        if(magnitude(x[j]-bases[selected][j].x)>50000){owner=-1;return 0;}
+    }
+    for(int j=2;j<=3;j++)marks[selected].delta[j].x=x[j]-bases[selected][j].x;
+    owner=selected;
+    for(int j=1;j<=4;j++)prior[j]=x[j];
+    return 1;
+}
+static void centerShoulders(void){
+    if(!s.preview||selected<0||marks[selected].kind>TIE||!markVisible[selected]){
+        notice="Select a visible slur or tie in Engrave.";return;
+    }
+    Mark *m=marks+selected,old=*m;
+    int sum=curveX(1)+curveX(4),diff=sum-curveX(2)-curveX(3);
+    /* If the midpoint is half a unit off grid, split the residual. */
+    int l=m->delta[2].x+diff/2,r=m->delta[3].x+(diff-diff/2);
+    if(magnitude(l)>50000||magnitude(r)>50000){notice="Curve offset too large.";return;}
+    m->delta[2].x=l;m->delta[3].x=r;
+    commitOffsets(&old);
+    if(curveX(2)+curveX(3)==sum)notice="Shoulders centered horizontally";
+}
 static void nudgeMark(int dx,int dy,int mirror){
     Mark *m=&marks[selected];
     if(handle==0&&m->kind<=TIE){
         for(int j=2;j<=3;j++){m->delta[j].x+=dx;m->delta[j].y+=dy;}
         return;
+    }
+    if(m->kind<=TIE&&(handle==1||handle==4)&&dx){
+        if(magnitude(m->delta[handle].x+dx)>50000||!stretchShoulders(handle,dx)){
+            notice="Curve offset too large.";return;
+        }
     }
     int index=handle==5?0:handle;
     m->delta[index].x+=dx;m->delta[index].y+=dy;
@@ -319,6 +364,8 @@ static int markKey(int k,int shift){
     else if(k==VK_HOME){
         if(handle==wholeGrip(m->kind))ZeroMemory(m->delta,sizeof m->delta);
         else if(!handle)m->delta[2]=m->delta[3]=(POINT){0,0};
+        else if(m->kind<=TIE&&(handle==1||handle==4))
+            nudgeMark(-m->delta[handle].x,-m->delta[handle].y,0);
         else m->delta[handle]=(POINT){0,0};
     }
     else return 0;

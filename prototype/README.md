@@ -8,6 +8,14 @@ Click a symbol or press Ctrl+F7 at its onset. Add Shift to cycle backwards. Use 
 
 Drag or nudge with arrows. Alt+Enter opens Properties in sp. Home resets the selected offset. Delete hides the symbol without changing the music. Use Ctrl+F7 and H to restore it. Esc clears selection. Run RSP after horizontal adjustments. Save a separate copy when sharing with older builds, which cannot read slices containing these format 9 edits.
 
+## Slurs and ties across systems
+
+In Input or Engrave, select a note or chord. Hold Shift and click the left or right edge of the staff, or use Shift+Home or Shift+End. Shift+Left past the first onset and Shift+Right past the last also select the edge. The blue highlight and status line show the direction. Apply Shift+S for a slur, Shift+T for ties or FSL for a flat slur. A selection between two real notes still creates an ordinary curve.
+
+You can also start the curve first and press Home or End to finish at the edge. Marks > System continuations offers both directions. Each slice owns its half. For example, apply TIE NEXT on the outgoing chord, then TIE PREV on the incoming chord. Each chord pitch gets a tie. PREV and 0 are equivalent.
+
+In Engrave select the curve and use SYM or Marks > Center shoulders horizontally. The shoulders move together until their midpoint lies halfway between the endpoints. Their heights stay unchanged. Moving either endpoint horizontally scales the shoulders' horizontal positions with the span, including during a diagonal drag. Shift while moving a shoulder still mirrors the edit.
+
 ## Development branch | System boundaries
 
 Use `CLF` with one code per staff in Setup or at the caret in Input.

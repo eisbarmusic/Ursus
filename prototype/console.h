@@ -79,7 +79,11 @@ static void statusLine(char *b,int width){
         wsprintfA(b,"%s   %s   Beam   %s   L/R %s / %s sp",mode,pos,editSide==1?"Left":editSide==2?"Right":"Whole",x,y);
     }else if(anchor>=0){
         spanLabel(pos,s.staff,anchor,s.t);
-        if(selecting)wsprintfA(b,"%s   %s   Choose end, then Enter",mode,pos);
+        if(spanEdge){
+            addressAt(pos,s.staff,anchor);
+            wsprintfA(b,"%s   %s   %s   %s",mode,pos,spanEdge<0?"From previous system":"To next system",
+                selecting?"Enter to apply":"Shift+S slur   Shift+T tie   FSL flat slur");
+        }else if(selecting)wsprintfA(b,"%s   %s   Choose end, then Enter",mode,pos);
         else{
             int events,labels,count=rangeCounts(&events,&labels);
             wsprintfA(b,"%s   %s   %d events   %d marks   %d text   Del: %s",mode,pos,events,count,labels,s.preview?"marks":"events");
