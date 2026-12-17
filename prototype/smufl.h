@@ -248,7 +248,7 @@ static void drawBrace(int right,int bottom,int height){
         pts[i].x=right-MulDiv(r-pts[i].x,style.brace,r-l);
         pts[i].y=bottom-MulDiv(b-pts[i].y,height,b-t);
     }
-    if(vectorMode){LPtoDP(dc,pts,n);geometry(pts,types,n,0);return;}
+    if(vectorMode){LPtoDP(dc,pts,n);geometry(pts,types,n,GLYPH_FILL);return;}
     HGDIOBJ brush=SelectObject(dc,GetStockObject(BLACK_BRUSH));
     BeginPath(dc);PolyDraw(dc,pts,types,n);EndPath(dc);FillPath(dc);
     SelectObject(dc,brush);
