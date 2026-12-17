@@ -86,13 +86,16 @@ static void endGeometry(int width){
 static void geometry(POINT *p,BYTE *types,int count,int width){
     beginGeometry(width);appendGeometry(p,types,count,width<=0);endGeometry(width);
 }
-static BOOL endOutline(HDC d,BOOL ok){
+/* Use winding fill for font contours. Even-odd fill punches holes
+   where strokes of a single glyph overlap (e.g. Vivace's sharp). */
+enum { GLYPH_FILL=-1 };
+static BOOL endOutline(HDC d,BOOL ok,int fillMode){
     static BYTE types[65536];static POINT pts[65536];
     if(!EndPath(d)||!ok){vectorError=1;AbortPath(d);return FALSE;}
     int state=SaveDC(d);SetMapMode(d,MM_TEXT);SetViewportOrgEx(d,0,0,NULL);
     int n=GetPath(d,pts,types,65536);
     RestoreDC(d,state);AbortPath(d);
-    if(n<0)vectorError=1;else if(n)geometry(pts,types,n,0);
+    if(n<0)vectorError=1;else if(n)geometry(pts,types,n,fillMode);
     return n>=0;
 }
 static int strokeWidth(HDC d){
@@ -110,9 +113,9 @@ static BOOL vectorLineTo(HDC d,int x,int y){
     POINT q[2]={{0,0},{x,y}};GetCurrentPositionEx(d,q);MoveToEx(d,x,y,NULL);
     return vectorPoints(d,q,2,1);
 }
-#define TextOutW(D,X,Y,T,N) (vectorMode?(BeginPath(D),endOutline(D,TextOutW(D,X,Y,T,N))):TextOutW(D,X,Y,T,N))
-#define TextOutA(D,X,Y,T,N) (vectorMode?(BeginPath(D),endOutline(D,TextOutA(D,X,Y,T,N))):TextOutA(D,X,Y,T,N))
-#define Ellipse(D,X,Y,U,V) (vectorMode?(BeginPath(D),endOutline(D,Ellipse(D,X,Y,U,V))):Ellipse(D,X,Y,U,V))
+#define TextOutW(D,X,Y,T,N) (vectorMode?(BeginPath(D),endOutline(D,TextOutW(D,X,Y,T,N),GLYPH_FILL)):TextOutW(D,X,Y,T,N))
+#define TextOutA(D,X,Y,T,N) (vectorMode?(BeginPath(D),endOutline(D,TextOutA(D,X,Y,T,N),GLYPH_FILL)):TextOutA(D,X,Y,T,N))
+#define Ellipse(D,X,Y,U,V) (vectorMode?(BeginPath(D),endOutline(D,Ellipse(D,X,Y,U,V),0)):Ellipse(D,X,Y,U,V))
 #define Polygon(D,Q,N) (vectorMode?vectorPoints(D,Q,N,0):Polygon(D,Q,N))
 #define Polyline(D,Q,N) (vectorMode?vectorPoints(D,Q,N,1):Polyline(D,Q,N))
 #define LineTo(D,X,Y) (vectorMode?vectorLineTo(D,X,Y):LineTo(D,X,Y))
