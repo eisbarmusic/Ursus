@@ -1,5 +1,5 @@
 /* Align events within connected groups, or across the system after Space. */
-static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][6],signGap[STAVES];
+static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][7],signGap[STAVES];
 static int weight(int d){
     int w=100;
     while(d>=32){w=w*8/5;d/=2;}
@@ -54,10 +54,27 @@ static int groupEnd(int a){
     return a;
 }
 static int reserves(Signature q,int bit){return !(q.hidden&bit)||(q.hidden&(bit*4));}
-static int changeWidth(Signature q){
-    int k=q.key?(q.key>8?q.key-8:8-q.key):0;
-    return (q.key&&reserves(q,2)?max(1,k)*12+8:0)+(q.num&&reserves(q,1)?42:0);
+/* Both the painter and spacing use the same cancellation plan. */
+typedef struct {int oldKey,first,naturals,value,signs;} KeyPlan;
+static KeyPlan keyPlan(int a,int b,Signature q){
+    int old=cfg.change[a][0].hidden&2?0:cfg.keySig;
+    for(int j=1;j<b;j++){
+        Signature prev=cfg.change[a][j];
+        if(prev.key&&!(prev.hidden&2))old=prev.key-8;
+    }
+    int value=q.key?q.key-8:0,n=max(value,-value);
+    int first=old*value>0?n:0;
+    return (KeyPlan){old,first,q.key?max(0,max(old,-old)-first):0,value,n};
 }
+static int changeWidth(int a,int b,Signature q){
+    KeyPlan k=keyPlan(a,b,q);
+    int count=k.naturals+k.signs;
+    int width=count?12*count+8+(k.naturals&&k.signs?6:0):0;
+    return (reserves(q,2)?width:0)+(q.num&&reserves(q,1)?42:0);
+}
+/* Anchor X in fortieths of a local space. The incoming anchor is
+   refined from the visible staff-head ink during drawing. */
+static int incomingX[STAVES],outgoingX[STAVES];
 /* Suppress only interior ticks of complete equal-value groups. Other
    staves still contribute their own independent spacing constraints. */
 static int voiceShift(int a,int t){
@@ -81,7 +98,7 @@ static int extraSignSpace(int a,int t){
 }
 /* Widths in tenths of a local staff space, measured once at the nominal
    em. Use the same column rule as the painter, independent of view zoom. */
-static int signAdvance[5]={8,6,9,10,14},clefAdvance[2]={27,27};
+static int signAdvance[5]={8,6,9,10,14},clefAdvance[C_COUNT]={27,28,27,27,13};
 static int signReach(int a,int t,int gap){
     Event *e=&s.notes[a][t];
     int cols[MAXNOTES],width[MAXNOTES+1]={0},n=signColumns(e,cols);
@@ -101,7 +118,7 @@ static int clefBar(int a,int t){
     return b>0&&b<cfg.bars&&barStart(&cfg,a,b)==t?b:0;
 }
 static int clefSlot(Event *e,int atRule){
-    return MulDiv(clefAdvance[e->clef==2],style.small,100)+(atRule?SP(1):4);
+    return MulDiv(clefAdvance[e->clef-1],style.small,100)+(atRule?SP(1):4);
 }
 static int evenGroup(int a,int t){
     if(s.preview&&voice(a))return 0;
@@ -125,6 +142,13 @@ static unsigned char onsetGap[STAVES][LIMIT+1];
 static int overflow;
 static void layout(int left,int right){
     overflow=0;
+    /* All staves continue through the same post-rule strip, even when
+       only one staff has a courtesy signature. The clef stays before it. */
+    int strip=0;
+    for(int k=0;k<cfg.count;k++)if(!merged(k)){
+        int width=changeWidth(k,cfg.bars,cfg.next[k].sig);
+        if(width)strip=max(strip,scaled(k,width+10));
+    }
     static int soften[LIMIT+1],reach[2][LIMIT+1],preRule[LIMIT+1],barPad[LIMIT+1];
     static int stacked[LIMIT+1],lead[LIMIT+1],trail[LIMIT+1];
     static unsigned char gaps[LIMIT+1];
@@ -134,7 +158,7 @@ static void layout(int left,int right){
     static unsigned char boundary[LIMIT+1],signs[LIMIT+1],dots[LIMIT+1];
     for(int a=0;a<cfg.count;){
         int last=groupEnd(a),start=left,stop=right,opening=0;
-        static unsigned char barline[LIMIT+1],before[LIMIT+1];
+        static unsigned char barline[LIMIT+1];static int before[LIMIT+1];
         int limit=0;
         for(int k=a;k<=last;k++)limit=max(limit,endOf(k));
         ZeroMemory(closingInset,(limit+1)*sizeof(int));
@@ -143,12 +167,16 @@ static void layout(int left,int right){
         ZeroMemory(lead,(limit+1)*sizeof(int));ZeroMemory(trail,(limit+1)*sizeof(int));
         ZeroMemory(stacked,(limit+1)*sizeof(int));
         ZeroMemory(ornamentSpace,(limit+1)*sizeof(int));
-        ZeroMemory(barline,limit+1);ZeroMemory(before,limit+1);
+        ZeroMemory(barline,limit+1);ZeroMemory(before,(limit+1)*sizeof(int));
         ZeroMemory(boundary,limit+1);ZeroMemory(signs,limit+1);ZeroMemory(dots,limit+1);
         for(int k=a;k<=last;k++){
             if(!merged(k)){
             start=max(start,left+cfg.leftInset[k]);
-            stop=min(stop,right-cfg.rightInset[k]-rules[cfg.rule[k][cfg.bars]].width);
+            int rule=right-cfg.rightInset[k]-strip-rules[cfg.rule[k][cfg.bars]].width;
+            lines[k][cfg.bars]=rule;
+            int id=cfg.next[k].clef;
+            if(id)rule-=scaled(k,MulDiv(clefAdvance[id-1],style.small,100)+SP(1));
+            stop=min(stop,rule);
             closingInset[limit]=max(closingInset[limit],scaled(k,SP(0.5)));
             if(cfg.rule[k][0])opening=max(opening,rules[cfg.rule[k][0]].width+SP(2));
             for(int b=1;b<cfg.bars;b++){
@@ -156,8 +184,8 @@ static void layout(int left,int right){
                 boundary[t]=1;
                 closingInset[t]=max(closingInset[t],scaled(k,SP(0.5)));
                 barline[t]=max(barline[t],rules[cfg.rule[k][b]].width);
-                int extra=scaled(k,changeWidth(cfg.change[k][b]));
-                before[t]=max(before[t],min(250,extra));
+                int extra=scaled(k,changeWidth(k,b,cfg.change[k][b]));
+                before[t]=max(before[t],extra);
             }
             }
         }
@@ -314,6 +342,8 @@ static void layout(int left,int right){
                 CopyMemory(xpos[k],xpos[a],(limit+1)*sizeof(int));
 
             }
+            int owner=merged(k)?k-1:k;
+            outgoingX[k]=local(k,lines[owner][cfg.bars]*4)-MulDiv(outgoingGap,40,100);
             barX[k]=cfg.bars>1?lines[k][1]:stop;
         }
         /* Delay interpolation until each staff has its own copy. */
@@ -336,7 +366,7 @@ static void layout(int left,int right){
             for(int b=0;b<cfg.bars;b++){
                 int t=barStart(&cfg,k,b);
                 if(!s.notes[k][t].barRest)continue;
-                int l=b?lines[owner][b]+rules[cfg.rule[owner][b]].width+scaled(k,changeWidth(cfg.change[owner][b])):start+opening;
+                int l=b?lines[owner][b]+rules[cfg.rule[owner][b]].width+scaled(k,changeWidth(owner,b,cfg.change[owner][b])):start+opening;
                 int r=b+1==cfg.bars?stop:lines[owner][b+1]-preRule[barStart(&cfg,owner,b+1)];
                 xpos[k][t]=(l+r)/2;
             }

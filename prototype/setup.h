@@ -6,8 +6,8 @@ static int whichBar,whichStaff;
 static SystemSpec saved,pending;
 static char prompt[100],feedback[140];
 static int stage,indexStaff;
-static const char *commands[]={"SYS","SBL","CLF","KSG","TSG","BRK","BAR","INP","GAP","EDGE","DONE","BLC","PLT","RAS","KSC","TSC","BLN","VIS","VOI","PAG","TOP"};
-enum { COMMAND,COUNT,LEFT_SP,RIGHT_SP,CLEF,KEYSIG,METER,TOP,BOTTOM,TYPE,BARS,GAP,GAP_VALUE,EDGE,EDGE_LEFT,EDGE_RIGHT,JOIN_TOP,JOIN_BOTTOM,PLATE,RSTAFF,RSIZE,KLOC,TLOC,RULE_AT,RULE_KIND,VIS_AT,VIS_ITEM,VIS_MODE,VOICE_A,VOICE_B,PAGE_W,PAGE_H,PAGE_TOP };
+static const char *commands[]={"SYS","SBL","CLF","KSG","TSG","BRK","BAR","INP","GAP","EDGE","DONE","BLC","PLT","RAS","KSC","TSC","BLN","VIS","VOI","PAG","TOP","CLC"};
+enum { COMMAND,COUNT,LEFT_SP,RIGHT_SP,CLEF,KEYSIG,METER,TOP,BOTTOM,TYPE,BARS,GAP,GAP_VALUE,EDGE,EDGE_LEFT,EDGE_RIGHT,JOIN_TOP,JOIN_BOTTOM,PLATE,RSTAFF,RSIZE,KLOC,TLOC,RULE_AT,RULE_KIND,VIS_AT,VIS_ITEM,VIS_MODE,VOICE_A,VOICE_B,PAGE_W,PAGE_H,PAGE_TOP,CLOC,COURTESY_CLEF };
 static HWND cmdLog;
 static int recall=-1,logOpen;
 static char savedLine[256],sequence[256];
@@ -65,7 +65,11 @@ static void nextSystem(HWND win){
     SystemSpec source=cfg;
     beginSetup(win);paper=savedPaper;appending=1;cfg=source;cfg.left=0;
     for(int a=0;a<cfg.count;a++){
-        cfg.bass[a]=pitchCenter(a,barStart(&source,a,source.bars)-1)==22;
+        int clef=source.bass[a];
+        for(int t=barStart(&source,a,source.bars)-1;t>=0;t--)
+            if(s.notes[a][t].clef){clef=s.notes[a][t].clef-1;break;}
+        cfg.bass[a]=source.next[a].clef?source.next[a].clef-1:clef;
+        ZeroMemory(&cfg.next[a],sizeof cfg.next[a]);
         ZeroMemory(cfg.rule[a],sizeof cfg.rule[a]);
         ZeroMemory(cfg.change[a],sizeof cfg.change[a]);
         cfg.change[a][0].hidden=1;
@@ -74,6 +78,12 @@ static void nextSystem(HWND win){
         Signature q=source.change[0][b];
         if(q.key)cfg.keySig=q.key-8;
         if(q.num){cfg.num=q.num;cfg.den=q.den;cfg.common=q.common;}
+    }
+    Signature next=source.next[0].sig;
+    if(next.key)cfg.keySig=next.key-8;
+    if(next.num){
+        cfg.num=next.num;cfg.den=next.den;cfg.common=next.common;
+        for(int a=0;a<cfg.count;a++)cfg.change[a][0].hidden=0;
     }
     if(barStart(&cfg,0,cfg.bars)>LIMIT)cfg.bars=1;
     InvalidateRect(win,NULL,FALSE);
@@ -149,7 +159,7 @@ static int parseSize(char *p){
 }
 static void clefPrompt(void){
     ask(CLEF,"");
-    wsprintfA(prompt,"Staff %c   TR / BA",'A'+indexStaff);
+    wsprintfA(prompt,"Staff %c   TR / BA / AL / TE / PE",'A'+indexStaff);
 }
 static const char *answer(HWND win,char *v){
     int n=decimal(v);
@@ -179,9 +189,9 @@ static const char *answer(HWND win,char *v){
         if(!lstrcmpA(v,"BLN")){ask(RULE_AT,"After bar (*2, A2, LAST, 0)");return NULL;}
         if(!lstrcmpA(v,"VIS")){ask(VIS_AT,"Bar (*1 or A1)");return NULL;}
         if(!lstrcmpA(v,"RAS")){ask(RSTAFF,"Staff / ALL");return NULL;}
-        if(!lstrcmpA(v,"KSC")||!lstrcmpA(v,"TSC")){
+        if(!lstrcmpA(v,"KSC")||!lstrcmpA(v,"TSC")||!lstrcmpA(v,"CLC")){
             if(setup==ENGRAVE_LAYOUT)return "Use SET for signature changes.";
-            ask(*v=='K'?KLOC:TLOC,"Bar A2 or *2");return NULL;
+            ask(*v=='K'?KLOC:*v=='T'?TLOC:CLOC,"Bar A2 / *2 or ANEXT / *NEXT");return NULL;
         }
         if(!lstrcmpA(v,"PLT")){ask(PLATE,"Plate width sp");return NULL;}
         if(!lstrcmpA(v,"BLC")){
@@ -259,17 +269,25 @@ static const char *answer(HWND win,char *v){
         int size=parseSize(v);
         if(!size)return "Enter 0-8 or 0.5mm to 3.5mm per sp.";
         for(int a=0;a<cfg.count;a++)if(whichStaff<0||whichStaff==a)pending.ras[a]=size;
-    }else if(stage==KLOC||stage==TLOC){
+    }else if(stage==KLOC||stage==TLOC||stage==CLOC){
         if(!*v)return "Enter A2 or *2.";
         whichStaff=*v=='*'?-1:*v-'A';
-        whichBar=decimal(v+1)-1;
-        if((*v!='*'&&whichStaff<0)||whichStaff>=cfg.count||whichBar<1||whichBar>=cfg.bars)
-            return "Use an existing bar after bar 1. Set BAR first.";
+        whichBar=!lstrcmpA(v+1,"NEXT")?cfg.bars:decimal(v+1)-1;
+        if((*v!='*'&&whichStaff<0)||whichStaff>=cfg.count||whichBar<1||whichBar>cfg.bars)
+            return "Use bar 2 through n+1, or *NEXT.";
+        if(stage==CLOC){
+            if(whichBar!=cfg.bars)return "Use CLC ANEXT or *NEXT. For ordinary changes use CLF in Input.";
+            ask(COURTESY_CLEF,"TR / BA / AL / TE / PE / NONE");return NULL;
+        }
         if(stage==KLOC)ask(KEYSIG,"Key / NONE");else ask(METER,"Meter / NONE");
         return NULL;
+    }else if(stage==COURTESY_CLEF){
+        int id=clefNumber(v);
+        if(id<0)return "Use TR, BA, AL, TE, PE or NONE.";
+        for(int a=0;a<cfg.count;a++)if(whichStaff<0||whichStaff==a)pending.next[a].clef=id;
     }else if(whichBar&&(stage==KEYSIG||stage==METER)&&!lstrcmpA(v,"NONE")){
         for(int a=0;a<cfg.count;a++)if(whichStaff<0||whichStaff==a){
-            Signature *q=&pending.change[a][whichBar];
+            Signature *q=whichBar==cfg.bars?&pending.next[a].sig:&pending.change[a][whichBar];
             if(stage==KEYSIG)q->key=0;else q->num=q->den=q->common=0;
         }
     }else if(stage==PLATE){
@@ -298,8 +316,9 @@ static const char *answer(HWND win,char *v){
         if(stage==LEFT_SP){pending.left=n;ask(RIGHT_SP,"Right sp 0-12");return NULL;}
         pending.right=n;
     }else if(stage==CLEF){
-        if(lstrcmpA(v,"TR")&&lstrcmpA(v,"BA"))return "TR for treble or BA for bass.";
-        pending.bass[indexStaff]=!lstrcmpA(v,"BA");
+        int id=clefNumber(v);
+        if(id<=0)return "Use TR, BA, AL, TE or PE.";
+        pending.bass[indexStaff]=id-1;
         if(++indexStaff<cfg.count){clefPrompt();return NULL;}
     }else if(stage==KEYSIG){
         int sign=*v=='-'?-1:1;
@@ -307,7 +326,10 @@ static const char *answer(HWND win,char *v){
         if(n<0||n>7)return "Use negative numbers for flats, positive for sharps, 0 for none.";
         if(!whichBar){pending.keySig=n*sign;for(int i=0;i<cfg.count;i++)pending.change[i][0].hidden&=~10;}
         else for(int a=0;a<cfg.count;a++)if(whichStaff<0||whichStaff==a)
-            pending.change[a][whichBar].key=8+n*sign;
+        {
+            Signature *q=whichBar==cfg.bars?&pending.next[a].sig:&pending.change[a][whichBar];
+            q->key=8+n*sign;q->hidden&=~10;
+        }
     }else if(stage==METER){
         if(!whichBar)for(int i=0;i<cfg.count;i++)pending.change[i][0].hidden&=~5;
         pending.common=!lstrcmpA(v,"COMMON");
@@ -323,7 +345,7 @@ static const char *answer(HWND win,char *v){
         }
         if(whichBar){
             for(int a=0;a<cfg.count;a++)if(whichStaff<0||whichStaff==a){
-                Signature *q=&pending.change[a][whichBar];
+                Signature *q=whichBar==cfg.bars?&pending.next[a].sig:&pending.change[a][whichBar];
                 q->hidden&=~5;q->num=pending.num;q->den=pending.den;q->common=pending.common;
             }
             pending.num=cfg.num;pending.den=cfg.den;pending.common=cfg.common;
@@ -419,7 +441,7 @@ static void executeLine(HWND win){
             SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
         }
         int known=!lstrcmpA(value,"SET");
-        for(int j=0;j<21;j++){
+        for(int j=0;j<(int)(sizeof commands/sizeof *commands);j++){
             int n=lstrlenA(commands[j]);
             int m=0;while(m<n&&value[m]==commands[j][m])m++;
             if(m==n&&(!value[n]||value[n]==' '))known=1;

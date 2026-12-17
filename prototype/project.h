@@ -1,4 +1,4 @@
-/* .urs v7: little-endian prototype snapshots. Only occupied ticks are stored.
+/* .urs v8: little-endian prototype snapshots. Only occupied ticks are stored.
    Read into staging memory and validate before touching the active draft. */
 #include <commdlg.h>
 typedef struct {
@@ -7,12 +7,12 @@ typedef struct {
     SystemSpec spec;
 } Project;
 #define LEGACY_HEADER ((unsigned)FIELD_OFFSET(Project,spec.rule))
-static unsigned headerSize(unsigned v){return v<5?LEGACY_HEADER:v==5?FIELD_OFFSET(Project,spec.pageHeight):sizeof(Project);}
+static unsigned headerSize(unsigned v){return v<5?LEGACY_HEADER:v==5?FIELD_OFFSET(Project,spec.pageHeight):v<8?FIELD_OFFSET(Project,spec.next):sizeof(Project);}
 typedef struct {int a,t;Event e;} Onset;
 /* Versions 1 and 2 have the same fixed onset prefix. */
 #define OLD_ONSET ((unsigned)FIELD_OFFSET(Onset,e.signX))
 static unsigned onsetSize(unsigned version){return version<3?OLD_ONSET:version==3?FIELD_OFFSET(Onset,e.countGrace):version<6?FIELD_OFFSET(Onset,e.restSteps):version==6?FIELD_OFFSET(Onset,e.barRest):sizeof(Onset);}
-static unsigned markSize(unsigned version){return version==1?OLD_MARK_SIZE:version<4?FIELD_OFFSET(Mark,cue):version==4?FIELD_OFFSET(Mark,hidden):version<7?FIELD_OFFSET(Mark,line):sizeof(Mark);}
+static unsigned markSize(unsigned version){return version==1?OLD_MARK_SIZE:version<4?FIELD_OFFSET(Mark,cue):version==4?FIELD_OFFSET(Mark,hidden):version<7?FIELD_OFFSET(Mark,line):version<8?FIELD_OFFSET(Mark,edge):sizeof(Mark);}
 static DWORD checksum(Project *p,DWORD size){
     DWORD h=2166136261u;
     for(DWORD i=12;i<size;i++)h=(h^((BYTE *)p)[i])*16777619u;
@@ -22,7 +22,7 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     SystemSpec *c=&p->spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>7)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>8)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)||
        checksum(p,size)!=p->checksum)return 0;
@@ -36,6 +36,11 @@ static int validProject(Project *p,DWORD size){
         if(g.top<0||g.bottom<=g.top||g.bottom>=c->count||g.kind<1||g.kind>2)return 0;
     }
     for(int a=0;a<STAVES;a++){
+        if((unsigned)c->bass[a]>=(p->version<8?2:C_COUNT))return 0;
+        if(p->version>=8){
+            Signature q=c->next[a].sig;
+            if(c->next[a].clef>C_COUNT||q.key>15||(q.num&&!validMeter(q.num,q.den)))return 0;
+        }
         if(p->version>=5)for(int b=0;b<=6;b++)if(c->rule[a][b]>=BL_TYPES)return 0;
         if((unsigned)c->gaps[a]>5000||(unsigned)c->leftInset[a]>5000||
            (unsigned)c->rightInset[a]>5000||(c->ras[a]&&(c->ras[a]<100||c->ras[a]>10000)))return 0;
@@ -53,7 +58,7 @@ static int validProject(Project *p,DWORD size){
         int a=record.a,t=record.t;Event *e=&record.e;
         if(a<0||a>=c->count||a<prev||t<0||t>=barStart(c,a,c->bars)||(a==prev&&t<next)||
            t+e->dur>barStart(c,a,barAt(c,a,t)+1)||e->n>MAXNOTES||e->dots>4||
-           e->clef>2||e->actual>9||e->normal>9||e->written>4096||
+           e->clef>(p->version<8?2:C_COUNT)||e->actual>9||e->normal>9||e->written>4096||
            (e->actual&&(!e->written||!e->normal||e->index>=e->actual))||
            (e->beamEnd&&(e->beamEnd<=t||e->beamEnd>=barStart(c,a,c->bars)))||
            (!e->dur&&((!e->clef&&!e->countGrace)||e->n||e->beamEnd)))return 0;
@@ -70,6 +75,10 @@ static int validProject(Project *p,DWORD size){
     }
     for(int i=0;i<p->markCount;i++){
         Mark *m=(Mark *)((o+p->count*onsetSize(p->version))+i*markSize(p->version));
+        if(p->version>=8&&m->edge){
+            if((m->edge!=1&&m->edge!=-1)||m->end!=m->t||
+               !(m->kind<=TIE||wedge(m->kind)||m->kind>=GLI))return 0;
+        }
         if(p->version>=7&&linear(m->kind)&&!validLine(m->line))return 0;
         if(p->version>=4&&(unsigned)m->cue>1)return 0;
         if(p->version>=5&&(unsigned)m->hidden>1)return 0;
@@ -93,9 +102,14 @@ static int validProject(Project *p,DWORD size){
 }
 static Project *packSlice(DWORD *bytes){
     Score *src=s.preview?&draft:&s;
+    /* Leave slices that use only legacy features readable by 22c. */
     int count=0,version=7;
+    for(int a=0;a<STAVES;a++)
+        if(cfg.bass[a]>1||cfg.next[a].clef||cfg.next[a].sig.num||cfg.next[a].sig.key)version=8;
+    for(int i=0;i<nmarks;i++)if(marks[i].edge)version=8;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&src->notes[a][t];
+        if(e->clef>2)version=8;
         if(e->dur||e->clef||e->countGrace)count++;
     }
     DWORD size=headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);

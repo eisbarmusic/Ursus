@@ -7,6 +7,7 @@ static int staffSpace(int a){if(merged(a))a--;return cfg.ras[a]?cfg.ras[a]:style
 static int scaled(int a,int v){return MulDiv(v,staffSpace(a),style.reference);}
 static int local(int a,int v){return MulDiv(v,style.reference,staffSpace(a));}
 static struct {int gap,snap,tip,belly,lift,tieInset,tieOffset,tieLift;} penStyle;
+static int incomingGap=50,outgoingGap=75; /* hundredths of local sp */
 static int gracePercent=65,cuePercent=75,graceGap=10;
 static int evenTuplets=1,grid=10,guides=1,referenceIndex=3;
 static int snapUnit(int v,int step){return step?MulDiv(v,1,step)*step:v;}
@@ -36,7 +37,9 @@ static const StyleField fields[]={
  {4,L"TieLift",L"Tie lift",HS_SP,1,30,7,&penStyle.tieLift},
  {5,L"GracePercent",L"Grace note size",HS_INT,40,100,65,&gracePercent},
  {5,L"CuePercent",L"Cue size",HS_INT,40,100,75,&cuePercent},
- {5,L"GraceToNoteGap",L"Grace to note gap",HS_SP,0,50,10,&graceGap}
+ {5,L"GraceToNoteGap",L"Grace to note gap",HS_SP,0,50,10,&graceGap},
+ {1,L"IncomingGap",L"After staff head",HS_FINE,0,500,50,&incomingGap},
+ {1,L"OutgoingGap",L"Before right edge",HS_FINE,0,500,75,&outgoingGap}
 };
 #define FIELD_COUNT ((int)(sizeof fields/sizeof fields[0]))
 typedef struct {int v[FIELD_COUNT];} StyleValues;
@@ -56,7 +59,7 @@ static void installStyle(const StyleValues *v,const WCHAR *path){
     missingStyle[0]=0;lstrcpynW(activeStylePath,path,MAX_PATH);
 }
 static void fieldString(int i,int n,WCHAR *out){
-    if(fields[i].kind==HS_FINE)wsprintfW(out,L"0.%02d",n);
+    if(fields[i].kind==HS_FINE)wsprintfW(out,L"%d.%02d",n/100,n%100);
     else if(fields[i].kind==HS_SP)wsprintfW(out,L"%d.%d",n/10,n%10);
     else wsprintfW(out,L"%d",n);
 }

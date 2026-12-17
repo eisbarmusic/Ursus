@@ -45,12 +45,27 @@ static void label(int x,int y,HFONT font,COLORREF c,const char *str){
 #include "rich.h"
 #include "mark_draw.h"
 #include "house_dialog.h"
+static void timeDigit(int x,int y,int digit){
+    /* Aim half a line thickness into the staff line. Offset in device
+       space so the correction survives sub-tenth-sp vector resolution. */
+    int shift=digitBottom[digit]?deviceScale(1050-4*digitBottom[digit],100):0;
+    if(shift)OffsetViewportOrgEx(dc,0,shift,NULL);
+    glyph(x,y,0xe080+digit,INK);
+    if(shift)OffsetViewportOrgEx(dc,0,-shift,NULL);
+}
 static void digits(int x,int y,int n){
     int width=advance(0xe080+n%10);
-    if(n<10){centered(x,y,0xe080+n,INK);return;}
+    if(n<10){timeDigit(x-width/2,y,n);return;}
     int first=advance(0xe081);
     x-=(first+width)/2;
-    glyph(x,y,0xe081,INK);glyph(x+first,y,0xe080+n%10,INK);
+    timeDigit(x,y,1);timeDigit(x+first,y,n%10);
+}
+static int keyStep(int clef,int key,int i){
+    static const int sharp[]={4,1,5,2,-1,3,0},flat[]={0,3,-1,2,-2,1,-3};
+    static const int tenor[]={-2,2,-1,3,0,4,1};
+    if(clef==C_TE&&key>0)return tenor[i];
+    int shift=clef==C_BA?-2:clef==C_AL?-1:clef==C_TE?1:0;
+    return (key>0?sharp[i]:flat[i])+shift;
 }
 static int keyOffset(int n){return cfg.keySig<0?(102*n+5)/10:12*n;}
 static int keyWidth(void){return keyOffset(max(cfg.keySig,-cfg.keySig));}
@@ -59,9 +74,9 @@ static void smallClef(int a,int t,int px,int y,Event *e){
     HFONT old=music;
     music=CreateFontA(-MulDiv(40,style.small,100),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
         OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,face);
-    int b=clefBar(a,t),bass=e->clef==2,state=SaveDC(dc);
-    WCHAR code=bass?0xe062:0xe050;
-    int x=px-graceWidth(e)-signReach(a,t,onsetGap[a][t])-6-clefSlot(e,0);
+    int b=t==endOf(a)?cfg.bars:clefBar(a,t),id=e->clef-1,state=SaveDC(dc);
+    WCHAR code=clefs[id].glyph;
+    int x=b?0:px-graceWidth(e)-signReach(a,t,onsetGap[a][t])-6-clefSlot(e,0);
     if(b){
         /* Align the actual outline with the rule, independent of the
            following accidental, note offset, or time/key change. */
@@ -73,9 +88,20 @@ static void smallClef(int a,int t,int px,int y,Event *e){
         int edge=n>0?pts[0].x:deviceScale(advance(code),1);
         for(int j=1;j<n;j++)edge=max(edge,pts[j].x);
         OffsetViewportOrgEx(dc,MulDiv(lines[a][b],zoom,10)-deviceScale(SP(1),1)-edge,0,NULL);
+        if(b==cfg.bars){
+            /* Keep the continuation clear of the outgoing clef. */
+            int width=MulDiv(clefAdvance[id],style.small*4,100);
+            if(n>0){
+                int left=pts[0].x;
+                for(int j=1;j<n;j++)left=min(left,pts[j].x);
+                width=dragUnits(a,edge-left);
+            }
+            outgoingX[a]-=40+width;
+            if(voice(a)>0&&merged(a+1))outgoingX[a+1]=outgoingX[a];
+        }
         x=0;
     }
-    glyph(x,y+(bass?-10:10),code,INK);
+    glyph(x,y+clefs[id].offset,code,INK);
     RestoreDC(dc,state);SelectObject(dc,old);DeleteObject(music);music=old;
 }
 /* Use the same reference-space x coordinates for staves and connectors. */
@@ -132,29 +158,36 @@ static void drawStaff(int a,int x,int y,int right){
     if(!assembly)label(6,y-9,ui,!setup&&s.staff==a?TEAL:DIM,name);
     if(!vectorMode)for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
 
-    int bass=cfg.bass[a];
-    glyph(x+10,y+(bass?-10:10),bass?0xe062:0xe050,INK);
-    static const int sharp[]={4,1,5,2,-1,3,0},flat[]={0,3,-1,2,-2,1,-3};
+    measureHead=1;headInk=x*4;
+    int id=cfg.bass[a];
+    glyph(x+10,y+clefs[id].offset,clefs[id].glyph,INK);
     if(!(cfg.change[a][0].hidden&2))for(int i=0;i<max(cfg.keySig,-cfg.keySig);i++){
-        int step=(cfg.keySig>0?sharp[i]:flat[i])-2*bass;
+        int step=keyStep(id,cfg.keySig,i);
         centered(x+50+keyOffset(i),y-5*step,cfg.keySig>0?0xe262:0xe260,INK);
     }
     int meter=x+(reserves(cfg.change[a][0],2)?keyWidth():0)+64;
     if(cfg.change[a][0].hidden&1){}else if(cfg.common)centered(meter,y,0xe08a,INK);
     else {digits(meter,y-10,cfg.num);digits(meter,y+10,cfg.den);}
-    int previousKey=cfg.change[a][0].hidden&2?0:cfg.keySig;
-    for(int b=1;b<cfg.bars;b++){
-        int left=local(a,lines[a][b]+rules[cfg.rule[a][b]].width-1)+12;
-        Signature q=cfg.change[a][b];
-        if(q.key){
-            int value=q.key-8,k=value?value:previousKey;
-            int low=setup==NEW_SYSTEM?bass:pitchCenter(a,barStart(&cfg,a,b))==22;
-            if(reserves(q,2))for(int j=0;j<magnitude(k);j++){
-                int step=(k>0?sharp[j]:flat[j])-2*low;
-                if(!(q.hidden&2))centered(left,y-step*5,!value?0xe261:value>0?0xe262:0xe260,INK);
-                left+=12;
-            }
-            previousKey=value;if(reserves(q,2))left+=8;
+    measureHead=0;
+    incomingX[a]=headInk+MulDiv(incomingGap,40,100);
+    if(voice(a)>0&&merged(a+1))incomingX[a+1]=incomingX[a];
+    for(int b=1;b<=cfg.bars;b++){
+        int final=b==cfg.bars,t=barStart(&cfg,a,b);
+        Signature q=final?cfg.next[a].sig:cfg.change[a][b];
+        int clef=clefAt(a,final?t-1:t);
+        if(final&&cfg.next[a].clef){
+            Event change={0};change.clef=cfg.next[a].clef;
+            smallClef(a,t,0,y,&change);clef=change.clef-1;
+        }
+        int left=local(a,lines[a][b]+rules[cfg.rule[a][b]].width)+11;
+        if(q.key&&reserves(q,2)){
+            KeyPlan k=keyPlan(a,b,q);
+            for(int j=0;j<k.naturals;j++,left+=12)
+                if(!(q.hidden&2))centered(left,y-5*keyStep(clef,k.oldKey,k.first+j),0xe261,INK);
+            if(k.naturals&&k.signs)left+=6;
+            for(int j=0;j<k.signs;j++,left+=12)
+                if(!(q.hidden&2))centered(left,y-5*keyStep(clef,k.value,j),k.value>0?0xe262:0xe260,INK);
+            if(k.signs||k.naturals)left+=8;
         }
         if(q.num&&!(q.hidden&1)){
             if(q.common)centered(left+9,y,0xe08a,INK);
@@ -357,13 +390,13 @@ static void paintSystem(int origin,int topLine,int h){
         if(merged(a))continue;
         int kind=cfg.rule[a][b];
         if(!b&&!kind)continue;
-        int edge=right-cfg.rightInset[a],xx=b==cfg.bars?edge-rules[kind].width:lines[a][b];
+        int xx=lines[a][b];
         int y=posY[a],half=scaled(a,20);
         drawRule(kind,xx,y-half,2*half+1,a);
         int next=a+1;
         if(next<cfg.count&&merged(next))next++;
         if(next>=cfg.count||(!cfg.join[a]&&!cfg.join[next-1])||kind!=cfg.rule[next][b])continue;
-        if(b==cfg.bars?cfg.rightInset[a]!=cfg.rightInset[next]:xx!=lines[next][b])continue;
+        if(xx!=lines[next][b])continue;
         int len=posY[next]-scaled(next,20)-y-half;
         if(len>0)drawRule(kind,xx,y+half,len,-1);
     }
@@ -1075,7 +1108,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==VK_F1&&setup){
             MessageBoxA(win,"F2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nEnter SYS 2 10 0 or follow the prompts. Up recalls the last command.\n"
             "SYS    Staves, left and right margin in sp\nSBL    Toggle systemic barline\n"
-            "CLF    TR or BA for each staff\nKSG    Sharps 1 to 7, flats -1 to -7, none 0\n"
+            "CLF    TR treble / BA bass / AL alto / TE tenor / PE percussion\nCLC ANEXT BA    Courtesy clef    KSC *NEXT 0    TSC *NEXT 3/4\nKSG    Sharps 1 to 7, flats -1 to -7, none 0\n"
             "TSG    Meter such as 6/8 or COMMON\nBRK    Top, bottom, BRACE or BRACKET\n"
             "VOI A B   Pair voices    VOI A OFF   Split    PAG A4   Page size    MGN 18 20 18 20   Margins in mm\nGAP A 12    Space below A     GAP 12    All gaps\nEDGE B 2 4    Extra margins on B     EDGE ALL 2 4    System margins\nBRK POP    Remove outermost addition     BRK NONE    Clear groups\nBAR    Number of bars\nRAS A 3 or RAS B 1.5mm    Staff size\nKSC A2 -3    TSC *2 3/4    Changes at bar 2\nPLT 90    Plate width in sp\nBLC A B    Connect barlines    BLC NONE    Clear\nBLN LAST END    End repeat    BLN 2 DOUBLE    Double barline\nVIS *1 TIME HIDE    Hide meter    KEEP reserves room\nINP    Start input\nEsc    Cancel prompt, then setup",
             "System setup",MB_OK);return 0;
@@ -1087,9 +1120,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 "0 natural    - flat    = sharp    Esc clears pending sign\nTab    Begin or finish a chord\nR    Rest     Shift+R    Repeat\n"
                 "Left/Right    Navigate     Shift+Up/Down    Switch staff\n"
                 "Del    Clear event     Shift+Del    Remove chord member\n"
-                "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR or CLF BA    Clef at caret\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
+                "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR / BA / AL / TE / PE / NONE    Clef at caret\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
                 "Shift+Left/Right or drag notes in either direction    Range menu for bulk edits\nTXT    Mixed fonts    CRE / DIM    Hairpins    DYN mf    Dynamics\n"
-                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nSLR / FSL / TIE    TIE joins all common pitches    X flips    SU / SD / SO    Stems\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
+                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nSLR / FSL / TIE    TIE joins all common pitches\nSLR 0   From previous system    TIE NEXT   To next system    X flips    SU / SD / SO    Stems\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
                 "Ursus keyboard commands",MB_OK);return 0;
         }
         if(wp==VK_F10){
@@ -1832,6 +1865,26 @@ static int test(HWND win){
         int edge=b==3?850-rules[BL_FINAL].width:lines[0][b];
         CHECK(magnitude(edge-xpos[0][b*WHOLE-512]+5-stride)<=1);
     }
+    /* A zero-time boundary after six real bars. */
+    clearSlices();cfg=initial;reset();editSetup(win);
+    line(win,"TSG 2/4");line(win,"BAR 6");line(win,"CLF AL");line(win,"KSG 5");
+    line(win,"KSC *2 2");line(win,"KSC A3 -3");line(win,"KSC A7 0");
+    line(win,"TSC *NEXT 3/8");line(win,"CLC ANEXT TE");line(win,"INP");
+    CHECK(!setup&&endOf(0)==6144&&center(0)==28&&cfg.next[0].clef==C_TE+1);
+    CHECK(keyPlan(0,1,cfg.change[0][1]).naturals==3&&keyPlan(0,2,cfg.change[0][2]).naturals==2);
+    CHECK(keyPlan(0,6,cfg.next[0].sig).naturals==3);
+    key('6',0);line(win,"CLF PE");key('6',0);line(win,"CLF TE");CHECK(center(0)==26);
+    key('6',0);s.t=0;line(win,"TIE 0");line(win,"TIE NEXT");line(win,"TIE NEXT");
+    CHECK(nmarks==2&&marks[0].edge==-1&&marks[1].edge==1);
+    line(win,"FSL NEXT");line(win,"DIM 0");line(win,"LIN NEXT");CHECK(nmarks==5);
+    preview();layout(100,1450);
+    CHECK(lines[0][6]==1450-rules[0].width-scaled(0,96));
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(markVisible[0]&&markVisible[1]&&markVisible[4]);
+    CHECK(bases[1][4].x-bases[0][1].x==outgoingX[0]-incomingX[0]);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    CHECK(openProject(path)&&DeleteFileW(path)&&nmarks==5&&marks[4].edge==1);
+    CHECK(cfg.bass[0]==C_AL&&cfg.next[0].sig.key==8&&a[512].clef==C_PE+1);
     clearSlices();example();
     line(win,"PAG CONCERT");CHECK(paper.width==22860);
     line(win,"PAG A4");line(win,"MGN 18 20 18 20");CHECK(paper.width==21000&&paper.left==1800);

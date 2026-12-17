@@ -5,6 +5,30 @@ static int glyphErrors;
 typedef DWORD (WINAPI *GlyphIndices)(HDC,LPCWSTR,int,LPWORD,DWORD);
 
 static int alternateBraces;
+static int digitBottom[10],headRight[0x263],measureHead,headInk;
+/* Measure descents in thousandths of an em. A screen-size measurement
+   would round away the fractions that matter in vector output. */
+static void measureDigits(HDC screen){
+    HFONT f=CreateFontA(-1000,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
+        OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,face);
+    if(!f)return;
+    HGDIOBJ old=SelectObject(screen,f);
+    MAT2 identity={{0,1},{0,0},{0,0},{0,1}};
+    for(int j=0;j<10;j++){
+        GLYPHMETRICS gm;
+        if(GetGlyphOutlineW(screen,0xe080+j,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR){
+            int depth=(int)gm.gmBlackBoxY-gm.gmptGlyphOrigin.y;
+            if(depth>180&&depth<320)digitBottom[j]=depth;
+        }
+    }
+    for(int j=0;j<0x263;j++){
+        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||j==0x260||j==0x262))continue;
+        GLYPHMETRICS gm;
+        if(GetGlyphOutlineW(screen,0xe000+j,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR)
+            headRight[j]=MulDiv(gm.gmptGlyphOrigin.x+(int)gm.gmBlackBoxX,160,1000);
+    }
+    SelectObject(screen,old);DeleteObject(f);
+}
 /* A private face takes precedence over an older system copy for this process.
    Resolve dynamically to keep the installed-font fallback on NT4. */
 static int loadBundledMusic(void){
@@ -29,7 +53,7 @@ static int loadMusic(void){
     static const char *names[]={"EB-Vivace Ursus","EB-Vivace","Finale Maestro","Bravura","Leland"};
     static const WCHAR required[]={
         0xe1e7,0xe080,0xe081,0xe082,0xe083,0xe085,0xe086,0xe087,0xe088,0xe089,0xe08a,0xe260,0xe261,0xe262,0xe263,0xe264,
-        0xe003,0xe004,0xe000,0xe050,0xe062,0xe084,0xe0a2,0xe0a3,0xe0a4,
+        0xe003,0xe004,0xe000,0xe050,0xe062,0xe05c,0xe069,0xe084,0xe0a2,0xe0a3,0xe0a4,
         0xe240,0xe241,0xe242,0xe243,0xe244,0xe245,0xe246,0xe247,0xe248,0xe249,
         0xe4e3,0xe4e4,0xe4e5,0xe4e6,0xe4e7,0xe4e8,0xe4e9,0xe4ea
     };
@@ -61,15 +85,15 @@ static int loadMusic(void){
         }
         if(ok){
             SIZE size;
-            for(int j=0;j<7;j++){
-                WCHAR code=j<5?0xe260+j:j==5?0xe050:0xe062;
+            for(int j=0;j<5+C_COUNT;j++){
+                WCHAR code=j<5?0xe260+j:clefs[j-5].glyph;
                 if(GetTextExtentPoint32W(screen,&code,1,&size)&&size.cx>0){
                     if(j<5)signAdvance[j]=size.cx;else clefAdvance[j-5]=size.cx;
                 }
             }
         }
         SelectObject(screen,old);
-        if(ok){music=f;break;}
+        if(ok){measureDigits(screen);music=f;break;}
         DeleteObject(f);
     }
     ReleaseDC(NULL,screen);
@@ -84,6 +108,11 @@ static int advance(WCHAR c){
 }
 static void glyph(int x,int baseline,WCHAR c,COLORREF color){
     SelectObject(dc,music);
+    if(measureHead&&c>=0xe000&&c<=0xe262){
+        int edge=headRight[c-0xe000];
+        if(!edge)edge=advance(c)*4;
+        headInk=max(headInk,x*4+edge);
+    }
     SetTextColor(dc,color);
     UINT align=SetTextAlign(dc,TA_BASELINE|TA_LEFT);
     if(!TextOutW(dc,x,baseline,&c,1))glyphErrors++;

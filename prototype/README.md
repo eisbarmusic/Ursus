@@ -1,5 +1,38 @@
 # Ursus alpha 0.1.22c (build 22c) | Classic Windows workspaces
 
+## Development branch | System boundaries
+
+Use `CLF` with one code per staff in Setup or at the caret in Input.
+Codes are `TR` treble, `BA` bass, `AL` alto, `TE` tenor and `PE` percussion.
+Percussion uses the middle line as the C4 entry reference. `CLF NONE` removes a change.
+
+| Command | Result |
+| --- | --- |
+| `CLC ANEXT BA` | Put a small bass clef on A, 1 sp before the final barline |
+| `KSC *NEXT 0` | Cancel the previous key with naturals after the final barline |
+| `TSC *NEXT 3/4` | Add a courtesy meter after the key in the same staff extension |
+| `TIE NEXT` | Continue each pitch of the current chord to the right |
+| `TIE 0` | Tie into the current chord from the previous system |
+| `FSL 0`, `CRE NEXT` | Draw a flat slur from the left or a crescendo toward the right |
+
+Set courtesy changes in Setup. On a six-bar system, `A7` and `ANEXT` are equivalent.
+Use `NONE` to remove a courtesy change. Ordinary and courtesy key changes cancel
+removed signs before drawing the new key. Switching from sharps to flats or vice
+versa cancels all old signs. `NXT` inherits the indicated clef on each staff
+and the top staff's key and meter. Existing adjacent slices remain independent.
+
+In Input or Engrave, select the real endpoint and append `0` or `NEXT` to
+`TIE`, `SLR`, `FSL`, `CRE`, `DIM`, `LIN`, `GLI` or `POR`. Create each half on
+its own slice. Neither virtual bar adds time. Use HST > Spacing to change
+the default 0.50 sp after staff-head ink and 0.75 sp before the closing
+barline or courtesy clef. Drag individual handles in Engrave to override these.
+The marks do not reserve horizontal space on RSP.
+
+Save a separate copy for older testers. New clefs, courtesy changes and
+continuations require version 8 slice records. Other slices still save as v7.
+
+## Tester build 22c
+
 Open Ursus.exe (local build Ursus-22c.exe). Press F1 for keyboard help or use the native menus. Save the draft with Ctrl+S before closing.
 The program opens in Setup. Click a workspace button or use the function keys.
 

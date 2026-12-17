@@ -66,9 +66,11 @@ static int inputCommand(const char *v){
             if(!saveBatch(a))return 1;s.notes[a][owner].stem=direction;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];
         }else stemMode=direction;
         notice=direction>0?"Stems up":direction<0?"Stems down":"Default stems";
-    }else if(!lstrcmpA(v,"CLF TR")||!lstrcmpA(v,"CLF BA")||!lstrcmpA(v,"CLF NONE")){
+    }else if(v[0]=='C'&&v[1]=='L'&&v[2]=='F'&&v[3]==' '){
         if(t>=endOf(a)){notice="Choose an onset in the system.";return 1;}
-        save();e->clef=v[4]=='N'?0:v[4]=='T'?1:2;
+        int id=clefNumber(v+4);
+        if(id<0){notice="CLF TR / BA / AL / TE / PE / NONE";return 1;}
+        save();e->clef=id;s.aligned=0;
         s.pitch=center(a);notice="Clef updated";
     }else return 0;
     return 1;

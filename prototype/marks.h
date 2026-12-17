@@ -18,6 +18,7 @@ typedef struct {
     RichLabel rich;
     int cue,hidden;
     LineStyle line;
+    int edge; /* -1 from previous, +1 to next. Both ticks stay on the real event. */
 } Mark;
 #define OLD_MARK_SIZE ((unsigned)FIELD_OFFSET(Mark,rich))
 static int wedge(int kind){return kind==CRESC||kind==DIMIN;}
@@ -133,7 +134,7 @@ static int sourceAlteration(int a,int t,int p){
     for(int j=0;j<7;j++)if(order[j]==(p%7+7)%7)return j<key?1:j>=7+key?-1:0;
     return 0;
 }
-static void tieChord(int a,int l,int r){
+static void tieChord(int a,int l,int r,int edge){
     Event *left=&s.notes[a][l],*right=&s.notes[a][r];
     int pitches[MAXNOTES],count=0,existing[MAXNOTES],needed=0;
     for(int i=0;i<right->n;i++){
@@ -150,7 +151,7 @@ static void tieChord(int a,int l,int r){
         existing[j]=-1;
         for(int i=0;i<nmarks;i++){
             Mark *m=marks+i;
-            if(m->kind==TIE&&m->a==a&&m->t==l&&m->end==r&&m->pitch==pitches[j])existing[j]=i;
+            if(m->kind==TIE&&m->edge==edge&&m->a==a&&m->t==l&&m->end==r&&m->pitch==pitches[j])existing[j]=i;
         }
         if(existing[j]<0)needed++;
     }
@@ -162,7 +163,7 @@ static void tieChord(int a,int l,int r){
         int i=existing[j];
         if(i<0){
             i=addMark(TIE,a,l,r,0,NULL);
-            marks[i].pitch=pitches[j];marks[i].side=count==1&&voice(a)?-voice(a):j<down?1:-1;
+            marks[i].edge=edge;marks[i].pitch=pitches[j];marks[i].side=count==1&&voice(a)?-voice(a):j<down?1:-1;
         }
         if(focus<0||pitches[j]==rangePitch)focus=i;
     }
@@ -178,7 +179,7 @@ static void finishRange(void){
         while(r>l&&!s.notes[a][r].n)r--;
     }
     if(l==r||((wedge(rangeKind)||rangeKind==LIN)?(!s.notes[a][l].dur||!s.notes[a][r].dur):(!s.notes[a][l].n||!s.notes[a][r].n))){notice="Choose two pitched endpoints.";return;}
-    if(rangeKind==TIE){tieChord(a,l,r);return;}
+    if(rangeKind==TIE){tieChord(a,l,r,0);return;}
     if(!saveBatch(a))return;
     int old=nmarks;addMark(rangeKind,a,l,r,0,linear(rangeKind)?lineText:NULL);
     if(nmarks>old)selectMark(old);
@@ -231,7 +232,34 @@ static int validDynamic(const char *v){
     for(;*v;v++)if(*v!='P'&&*v!='M'&&*v!='F'&&*v!='S'&&*v!='Z'&&*v!='R'&&*v!='N')return 0;
     return 1;
 }
+static int boundaryMark(const char *v){
+    static const char *names[]={"SLR","FSL","TIE","CRE","DIM","GLI","POR","LIN"};
+    static const int kinds[]={SLUR,FLAT,TIE,CRESC,DIMIN,GLI,POR,LIN};
+    if(lstrlenA(v)<5||v[3]!=' ')return 0;
+    char name[4]={v[0],v[1],v[2],0};
+    int i=0;while(i<8&&lstrcmpA(name,names[i]))i++;
+    if(i==8)return 0;
+    int kind=kinds[i],edge=0;
+    const char *arg=v+4;
+    if(!lstrcmpA(arg,"0"))edge=-1;
+    else if(!lstrcmpA(arg,"NEXT"))edge=1;
+    else return 0;
+    startFromTail();
+    int a=s.staff,t=s.t;
+    Event *e=&s.notes[a][t];
+    if(t>=endOf(a)||!e->dur||(!e->n&&!wedge(kind)&&kind!=LIN)){
+        notice="Select a real note or chord for the system continuation.";return 1;
+    }
+    rangePitch=s.pitch;
+    if(kind==TIE){tieChord(a,t,t,edge);return 1;}
+    if(!saveBatch(a))return 1;
+    int old=nmarks;
+    addMark(kind,a,t,t,0,kind==GLI?"gliss.":kind==POR?"port.":NULL);
+    if(nmarks>old){marks[old].edge=edge;selectMark(old);}
+    return 1;
+}
 static int markCommand(const char *v,const char *original){
+    if(boundaryMark(v))return 1;
     static const char *verbs[]={"ARP","GLI","POR","LIN"};
     for(int j=0;j<4;j++)if(lstrlenA(v)>=3&&(!v[3]||v[3]==' ')&&v[0]==verbs[j][0]&&v[1]==verbs[j][1]&&v[2]==verbs[j][2]){
         int kind=ARP+j;

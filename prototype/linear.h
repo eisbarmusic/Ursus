@@ -27,7 +27,8 @@ static void drawLinear(int i,int x,int end,int origin){
         y=(pitchCenter(a,m->t)-nearPitch(l,m->side<0))*5;
         z=(pitchCenter(a,m->end)-nearPitch(r,m->side<0))*5;
         int inset=min(11,max(0,(end-x-4)/2));
-        x+=inset;end-=inset;
+        if(m->edge>=0)x+=inset;
+        if(m->edge<=0)end-=inset;
     }
     POINT *p=grips[i];
     p[1]=placed(i,1,x*4,y*4,origin);p[2]=placed(i,2,end*4,z*4,origin);

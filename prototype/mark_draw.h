@@ -93,6 +93,11 @@ static POINT placed(int i,int j,int x,int y,int origin){
     POINT q={snapUnit(x-origin,10),snapUnit(y,10)};
     bases[i][j]=q;
     Mark *m=&marks[i];
+    /* Preserve the edge inset even when the reference falls off grid. */
+    if((m->edge<0&&j==1)||(m->edge>0&&j==(m->kind<=TIE?4:2))){
+        q.x=(m->edge<0?incomingX[m->a]:outgoingX[m->a])-origin;
+        bases[i][j].x=q.x;
+    }
     q.x+=origin+m->delta[0].x;q.y+=m->delta[0].y;
     if(j){q.x+=m->delta[j].x;q.y+=m->delta[j].y;}
     return q;
@@ -114,6 +119,8 @@ static void renderMarks(int a,int staffLeft){
         if(!l->dur||!r->dur)continue;
         POINT *p=grips[i];
         int side=m->side,x=staffX(a,m->t),end=staffX(a,m->end);
+        if(m->edge<0)x=MulDiv(incomingX[a],1,4);
+        if(m->edge>0)end=MulDiv(outgoingX[a],1,4);
         int pitch=l->n?nearPitch(l,side<0):pitchCenter(a,m->t);
         int y=(pitchCenter(a,m->t)-pitch)*5;
         SetRectEmpty(&bounds[i]);
@@ -143,9 +150,11 @@ static void renderMarks(int a,int staffLeft){
             if(tie){
                 if(!hasPitch(l,m->pitch)||!hasPitch(r,m->pitch))continue;
                 y=(pitchCenter(a,m->t)-m->pitch)*5;y2=(pitchCenter(a,m->end)-m->pitch)*5;
-                x+=tieHead(a,m->t,m->pitch);end+=tieHead(a,m->end,m->pitch);
+                if(m->edge>=0)x+=tieHead(a,m->t,m->pitch);
+                if(m->edge<=0)end+=tieHead(a,m->end,m->pitch);
                 int inset=min(penStyle.tieInset+(l->n>1||r->n>1?5:0),max(0,(end-x-5)/2));
-                x+=inset;end-=inset;
+                if(m->edge>=0)x+=inset;
+                if(m->edge<=0)end-=inset;
             }
             if(voice(a)&&!tie){
                 if(written(l)<WHOLE&&stemPointsUp(a,m->t)==(side<0))y+=side*style.stem;

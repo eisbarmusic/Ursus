@@ -5,6 +5,18 @@
 #define STAVES 26
 #define GROUPS 52
 typedef struct {unsigned char num,den,common,key,hidden;} Signature;
+/* clef indices 0 and 1 preserve the original treble/bass flag.
+   Event and courtesy values are one-based so zero means no change. */
+enum {C_TR,C_BA,C_AL,C_TE,C_PE,C_COUNT};
+static const struct {const char *name;int center,offset;WCHAR glyph;} clefs[]={
+    {"TR",34,10,0xe050},{"BA",22,-10,0xe062},{"AL",28,0,0xe05c},
+    {"TE",26,-10,0xe05c},{"PE",28,0,0xe069}
+};
+static int clefNumber(const char *name){
+    for(int i=0;i<C_COUNT;i++)if(!lstrcmpA(name,clefs[i].name))return i+1;
+    return !lstrcmpA(name,"NONE")?0:-1;
+}
+typedef struct {Signature sig;unsigned char clef;} Courtesy;
 typedef struct {int top,bottom,kind;} Group;
 typedef struct {
     int count,left,right,bars,num,den,common,keySig,bass[STAVES];
@@ -18,6 +30,7 @@ typedef struct {
     unsigned char rule[STAVES][7];
     int pageHeight,pageTop;
     int pair[STAVES]; /* true on the upper row of a two-row pair */
+    Courtesy next[STAVES]; /* virtual bar n+1, never counted by barStart */
 } SystemSpec;
 static int validPairs(const SystemSpec *c){
     for(int a=0;a<STAVES;a++)if(c->pair[a]){
@@ -115,11 +128,13 @@ static int chordShift(Event *e,int i,int up){
 static int editA=-1,editT,editSide,editL,editR;
 static void clearEdits(void){editA=-1;tupletN=tupletD=0;}
 static int anchor=-1,selecting,stemMode;
-static int pitchCenter(int a,int t){
+static int clefAt(int a,int t){
     if(merged(a))a--;
-    for(int i=t;i>=0;i--)if(s.notes[a][i].clef)return s.notes[a][i].clef==2?22:34;
-    return cfg.bass[a]?22:34;
+    if(setup!=NEW_SYSTEM)for(int i=t;i>=0;i--)
+        if(s.notes[a][i].clef)return s.notes[a][i].clef-1;
+    return cfg.bass[a];
 }
+static int pitchCenter(int a,int t){return clefs[clefAt(a,t)].center;}
 typedef struct {Event event;Signature sig;int sigIndex,atStaff,atTime,staff,t,pitch,chord,rest,aligned;} Change;
 static Change history[64];
 static void *batchHistory[64];
