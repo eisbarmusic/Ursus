@@ -32,6 +32,12 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 
   Glyph outlines now use nonzero winding. For visual verification, export a sharp, natural, flat and time-signature zero in all three formats. Check all four sharp intersections stay black and enclosed white areas stay open at high zoom.
 
+## 4 — Staff-head alignment across different rastral sizes
+
+- [ ] On Space and RSP, align corresponding staff-head components in shared columns across the system. Keep each staff’s own glyph scale. Left-align the visible edges of the clefs. Align other components by their left edges or horizontal centers as appropriate. Allow enough room in each column for its widest item.
+
+  Test with a smaller treble staff with one flat above full-size treble and bass staves with four flats. The clefs share a left edge, the first flat of each key signature shares a left edge, and all three 4/4 signatures share a horizontal center. Check the result in Engrave, Assembly and vector exports.
+
 ## 4 — Pitch range, staff count and margins
 
 - [ ] Remove or substantially raise the pitch and ledger-line limits so conventional repertoire can be entered in full. Check keyboard entry, preview, engraving, saving, reopening and export at both extremes.
