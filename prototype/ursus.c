@@ -1767,6 +1767,28 @@ static int test(HWND win){
     layout(100,701);CHECK(xpos[0][0]==(100+lines[0][1])/2&&xpos[0][1536]==(lines[0][1]+1+700)/2);
     line(win,"INP");CHECK(!a[1536].dur&&a[0].barRest);
     cfg=initial;cfg.num=1;cfg.den=8;reset();
+    /* A span follows its anchors even after moving both grips and body. */
+    {
+        int kinds[]={SLUR,FLAT,TIE,CRESC,DIMIN,GLI,POR,LIN};
+        int baseX[4],oldBar;
+        cfg.bars=2;reset();
+        for(int j=0;j<8;j++)key('3',0);
+        preview();captureSpacing();layout(100,360);
+        oldBar=lines[0][1];
+        for(int j=0;j<4;j++)baseX[j]=xpos[0][64*j];
+        nmarks=1;
+        for(int i=0;i<8;i++){
+            ZeroMemory(&marks[0],sizeof marks[0]);
+            marks[0].kind=kinds[i];marks[0].end=320;
+            marks[0].delta[0].x=-240;marks[0].delta[1].x=-80;
+            marks[0].delta[2].x=marks[0].delta[4].x=480;
+            line(win,"RSP");layout(100,360);
+            CHECK(!manual[0][0].left&&!manual[0][320].right);
+            CHECK(lines[0][1]==oldBar);
+            for(int j=0;j<4;j++)CHECK(xpos[0][64*j]==baseX[j]);
+        }
+        resetMarks();cfg.bars=1;reset();
+    }
     for(int j=0;j<4;j++){if(j%2)key(VK_OEM_PLUS,0);key('3',0);}
     preview();layout(100,204);
     CHECK(onsetGap[0][64]==style.tightGap&&xpos[0][64]-xpos[0][0]==28&&xpos[0][128]-xpos[0][64]==28);
