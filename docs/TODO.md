@@ -6,9 +6,13 @@ Urgency runs from 0 (least urgent) to 5 (most urgent). Higher numbers come first
 
 - [ ] Exclude hairpins and slurs from horizontal spacing calculations. Audit other spanning marks for the same issue. Verify that adding or moving these marks and running RSP leaves note and barline positions unchanged.
 
+  Implemented on this branch for slurs, flat slurs, ties, both hairpins, glissandi, portamenti and generic lines. Arpeggios still reserve local space. Pending Windows verification with `./prototype/build.ps1 -Test` and a manual RSP check after dragging.
+
 ## 5 — Vector export
 
 - [ ] Fix incorrect rendering of sharp signs in PDF. Check other glyphs with overlapping strokes and compare PDF, SVG and EPS output against the on-screen rendering.
+
+  Glyph outlines now use nonzero winding. Pending Windows verification, export a sharp, natural, flat and time-signature zero in all three formats. Check all four sharp intersections stay black and enclosed white areas stay open at high zoom.
 
 ## 4 — System boundaries and courtesy changes
 
