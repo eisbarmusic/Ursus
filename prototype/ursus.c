@@ -210,6 +210,8 @@ static void drawStaff(int a,int x,int y,int right){
         }
     }
     }
+    /* Underpaint the candidate so committed notes and lines stay black. */
+    if(!setup&&!s.preview&&a==s.staff)shadowNote(a,staffX(a,s.t),y);
     int last=tail(a);
     for(int t=0;t<last;){
         Event *e=&s.notes[a][t];
@@ -243,7 +245,7 @@ static void drawStaff(int a,int x,int y,int right){
                     RestoreDC(dc,tupletDC);
                 }
             }
-            event(a,t,px,y,e,x);
+            event(a,t,px,y,e);
             if(e->cue){SelectObject(dc,original);DeleteObject(music);music=original;}
             t+=e->dur;}
         else{
@@ -266,12 +268,6 @@ static void drawStaff(int a,int x,int y,int right){
         for(int i=0;i<7;i++)box(px-10+i,z-6+i,1,13-2*i,TEAL);
         if(s.pendingSign)centered(px-21,z,s.pendingSign,TEAL);
         if(s.rest)label(px-4,z-10,ui,TEAL,s.rest==2?"H":"R");
-        else if(!s.notes[a][s.t].dur){
-            int w=advance(0xe0a4);
-            for(int j=30;j<=magnitude(z-y);j+=10)
-                box(px-w/2-4,y+(z>y?j:-j),w+8,1,RGB(150,165,185));
-            centered(px,z,0xe0a4,RGB(150,165,185));
-        }
     }
     RestoreDC(dc,state);
 }
@@ -1923,6 +1919,23 @@ static int test(HWND win){
         CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
         CHECK(openProject(path)&&DeleteFileW(path));
         CHECK(staffValue(&staffEdits,meter).hidden&&staffValue(&staffEdits,accidental).y==-10);
+    }
+    {
+        int l,r;
+        LedgerHead top[]={{100,-25,0,0},{111,-30,0,0}};
+        LedgerHead bottom[]={{100,30,0,0},{111,25,0,0}};
+        CHECK(ledgerSpan(top,2,-30,12,4,&l,&r)&&l==107&&r==127);
+        CHECK(ledgerSpan(bottom,2,30,12,4,&l,&r)&&l==96&&r==116);
+        CHECK(!ledgerSpan(bottom,2,-30,12,4,&l,&r));
+        LedgerHead high={100,-50,1,4*96};
+        CHECK(ledgerSpan(&high,1,-30,12,4,&l,&r)&&l==96&&r==116);
+        CHECK(ledgerSpan(&high,1,-40,12,4,&l,&r)&&l==96);
+        CHECK(ledgerSpan(&high,1,-50,12,4,&l,&r)&&l==97&&r==116);
+        high.signRight40-=8;CHECK(ledgerSpan(&high,1,-50,12,4,&l,&r)&&l==96);
+        high.signRight40=404;CHECK(ledgerSpan(&high,1,-50,12,4,&l,&r)&&l==100);
+        Event held={0};held.n=1;held.dur=512;held.p[0]=34;
+        CHECK(shadowPitch(&held,1,40)&&shadowPitch(&held,1,28));
+        CHECK(!shadowPitch(&held,1,34)&&!shadowPitch(&held,0,40));
     }
     /* Staff navigation uses onset ticks, with ties going left. */
     clearSlices();cfg=piano;reset();

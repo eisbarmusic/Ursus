@@ -4,7 +4,15 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
-## R0 alpha 0.1.23 | Nearest onset when switching staves
+## R0 alpha 0.1.23 | Ledger lines and chord previews
+
+Since [Windows build #8](https://github.com/eisbarmusic/Ursus/actions/runs/50000762049) at 53e9e49.
+
+- Draw each ledger line once. A displaced second nearer the staff no longer widens a line it does not need.
+- Shorten the left overhang on the accidental's level to allow 0.1 sp of clearance where possible. The other levels and right edge stay unchanged. Moving the accidental away restores the overhang.
+- In Input, keep showing the shadow note and its ledger lines when adding further pitches in chord mode. Committed music stays in front.
+
+## R0 alpha 0.1.23 | Windows build #8 | Nearest onset when switching staves
 
 Since [Windows build #7](https://github.com/eisbarmusic/Ursus/actions/runs/49999598809) at 7d9a7de.
 

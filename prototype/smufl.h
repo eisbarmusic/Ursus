@@ -149,6 +149,54 @@ static HFONT sizedFont(int percent100){
     return CreateFontA(-max(1,MulDiv(40,percent100,10000)),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
         OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,face);
 }
+/* Coordinates in tenths of a space, except for the accidental edge
+   which retains the manual offset's 1/40-sp precision. */
+typedef struct {int x,dy,hasSign,signRight40;} LedgerHead;
+static int ledgerSpan(const LedgerHead *heads,int n,int level,int width,int pad,int *l,int *r){
+    int found=0,cut=0,trim=0;
+    for(int i=0;i<n;i++){
+        const LedgerHead *h=heads+i;
+        /* A second on the staff side of this line needs no extension. */
+        if(level<0?h->dy>level:h->dy<level)continue;
+        if(!found){*l=h->x;*r=h->x+width;found=1;}
+        else{*l=min(*l,h->x);*r=max(*r,h->x+width);}
+        if(h->dy==level&&h->hasSign){
+            if(!trim||h->signRight40>cut)cut=h->signRight40;
+            trim=1;
+        }
+    }
+    if(!found)return 0;
+    /* Aim for 0.1 sp of clear space. Never cut into a notehead. */
+    int extra=trim?min(pad,max(0,(*l*4-cut-4)/4)):pad;
+    *l-=extra;*r+=pad;
+    return 1;
+}
+static void drawLedgers(const LedgerHead *heads,int n,int y,int width,int pad,COLORREF color){
+    for(int side=-1;side<=1;side+=2){
+        int l,r;
+        for(int k=30;ledgerSpan(heads,n,side*k,width,pad,&l,&r);k+=10)
+            box(l,y+side*k,r-l,1,color);
+    }
+}
+static int shadowPitch(Event *e,int chord,int pitch){
+    if(!e->dur)return 1;
+    if(!chord||!e->n||e->n>=MAXNOTES)return 0;
+    for(int i=0;i<e->n;i++)if(e->p[i]==pitch)return 0;
+    return 1;
+}
+static void shadowNote(int a,int px,int y){
+    Event *e=&s.notes[a][s.t];
+    if(s.rest||!shadowPitch(e,s.chord,s.pitch))return;
+    int w=advance(0xe0a4),dy=5*(center(a)-s.pitch);
+    if(e->n){
+        Event trial=*e;trial.p[trial.n++]=s.pitch;
+        px+=chordShift(&trial,e->n,stemPointsUp(a,s.t))*(w-1);
+    }
+    COLORREF dim=RGB(150,165,185);
+    LedgerHead h={px-w/2,dy,0,0};
+    drawLedgers(&h,1,y,w,4,dim);
+    centered(px,y+dy,0xe0a4,dim);
+}
 static void graceRun(int a,int t,int px,Event *e){
     if(!e->countGrace)return;
     HFONT full=music;
@@ -160,7 +208,8 @@ static void graceRun(int a,int t,int px,Event *e){
         music=sizedFont(scale);
         WCHAR ch=g->level==0?0xe0a2:g->level==1?0xe0a3:0xe0a4;
         int w=advance(ch),left=x-w/2,stem=left+w-1,top=z-MulDiv(style.stem,scale,10000);
-        for(int k=30;k<=magnitude(z);k+=10)box(left-2,z>0?k:-k,w+4,1,INK);
+        LedgerHead h={left,z,g->sign,4*(left-2)};
+        drawLedgers(&h,1,0,w,2,INK);
         glyph(left,z,ch,INK);
         if(g->sign){WCHAR sign=0xe25f+g->sign;glyph(left-advance(sign)-2,z,sign,INK);}
         if(g->level){
@@ -176,7 +225,7 @@ static void graceRun(int a,int t,int px,Event *e){
         x+=graceAdvance(e,i);
     }
 }
-static void event(int a,int t,int x,int y,Event *e,int staffLeft){
+static void event(int a,int t,int x,int y,Event *e){
     int lo=10000,hi=-10000,level=0;
     for(int d=written(e);d<WHOLE;d*=2)level++;
     level=min(level,11);
@@ -191,36 +240,39 @@ static void event(int a,int t,int x,int y,Event *e,int staffLeft){
     WCHAR head=level==0?0xe0a2:level==1?0xe0a3:0xe0a4;
     int width=advance(head),left=x-width/2;
     int columns[MAXNOTES]={0};signColumns(e,columns);
-    int depths[MAXNOTES+1]={0};
-    for(int i=0;i<e->n;i++)if(columns[i]){
-        int w=advance(e->accidental[i]);
-        depths[columns[i]]=max(depths[columns[i]],max(9,w+onsetGap[a][t]));
+    int depths[MAXNOTES+1]={0},signWidth[MAXNOTES]={0};
+    LedgerHead heads[MAXNOTES]={0};
+    for(int i=0;i<e->n;i++){
+        heads[i].dy=(pitchCenter(a,t)-e->p[i])*5;
+        int z=y+heads[i].dy;lo=min(lo,z);hi=max(hi,z);
+        if(columns[i]){
+            int w=signWidth[i]=advance(e->accidental[i]);
+            depths[columns[i]]=max(depths[columns[i]],max(9,w+onsetGap[a][t]));
+        }
     }
     for(int i=1;i<=MAXNOTES;i++)depths[i]+=depths[i-1];
     int dotRows[MAXNOTES],joined=t<=beamLast;
-    for(int i=0;i<e->n;i++){
-        int z=y+(pitchCenter(a,t)-e->p[i])*5;lo=min(lo,z);hi=max(hi,z);
-    }
     int up=joined?beamUp:stemUp(a,e,lo+hi>2*y);
     int leftmost=left,rightmost=left;
     for(int i=0;i<e->n;i++){
-        int v=left+chordShift(e,i,up)*(width-1);
+        int v=heads[i].x=left+chordShift(e,i,up)*(width-1);
         leftmost=min(leftmost,v);rightmost=max(rightmost,v);
     }
+    for(int i=0;i<e->n;i++)if(columns[i]){
+        int moving=signSelected(a,t,i)&&s.preview&&!setup&&signDragging;
+        int edge=leftmost-onsetGap[a][t]-depths[columns[i]-1]-voiceShift(a,t)-extraSignSpace(a,t);
+        heads[i].hasSign=1;
+        heads[i].signRight40=4*edge+(moving?signPreview:e->signX[i]);
+    }
+    drawLedgers(heads,e->n,y,width,4,INK);
     for(int i=0;i<e->n;i++){
-        int z=y+(pitchCenter(a,t)-e->p[i])*5;
-        lo=min(lo,z);hi=max(hi,z);
-        for(int k=30;k<=max(z-y,y-z);k+=10)
-            box(leftmost-4,y+(z>y?k:-k),width+8+rightmost-leftmost,1,INK);
-        glyph(left+chordShift(e,i,up)*(width-1),z,head,INK);
+        int z=y+heads[i].dy;
+        glyph(heads[i].x,z,head,INK);
         if(columns[i]){
             WCHAR sign=e->accidental[i];
             int active=signSelected(a,t,i)&&s.preview&&!setup;
-            int shift=active&&signDragging?signPreview:e->signX[i];
-            int w=advance(sign),sx=leftmost-onsetGap[a][t]-w-depths[columns[i]-1]-voiceShift(a,t)-extraSignSpace(a,t);
-            /* Preserve the locally negotiated gap before adding the manual shift. */
-            int rel=4*(sx-staffLeft);
-            POINT start={staffLeft*4+rel+shift,0};
+            int w=signWidth[i];
+            POINT start={heads[i].signRight40-4*w,0};
             int state=SaveDC(dc);
             ScaleWindowExtEx(dc,4,1,4,1,NULL);LPtoDP(dc,&start,1);
             RestoreDC(dc,state);state=SaveDC(dc);
