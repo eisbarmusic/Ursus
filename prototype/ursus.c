@@ -1918,7 +1918,17 @@ static int test(HWND win){
     return 0;
 }
 int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
-    unattended=lstrlenA(cmd)>=6&&!lstrcmpA(cmd+lstrlenA(cmd)-6,"--test");
+    /* The CRT-free entry receives the full command line. Accept a
+       quoted final switch and whitespace appended by a launcher. */
+    int len=lstrlenA(cmd);
+    while(len&&(cmd[len-1]==' '||cmd[len-1]=='\t'))len--;
+    int quoted=len&&cmd[len-1]=='"';
+    int at=len-quoted-6;
+    if(at>=0&&(!quoted||(at&&cmd[at-1]=='"'))){
+        int start=at-quoted;
+        unattended=(!start||cmd[start-1]==' '||cmd[start-1]=='\t');
+        for(int i=0;i<6;i++)if(cmd[at+i]!="--test"[i])unattended=0;
+    }
     if(unattended)SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX|SEM_NOOPENFILEERRORBOX);
     testStep(__LINE__);
     WNDCLASSA wc={0};MSG m;
@@ -1929,7 +1939,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     testStep(__LINE__);settings();zoom=style.zoom;testStep(__LINE__);
     ui=(HFONT)GetStockObject(DEFAULT_GUI_FONT);
     if(!loadMusic()){
-        if(lstrlenA(cmd)<6||lstrcmpA(cmd+lstrlenA(cmd)-6,"--test"))MessageBoxA(NULL,"Install EB-Vivace, Finale Maestro, Bravura or Leland, then reopen Ursus.","Music font required",MB_ICONERROR);
+        if(!unattended)MessageBoxA(NULL,"Install EB-Vivace, Finale Maestro, Bravura or Leland, then reopen Ursus.","Music font required",MB_ICONERROR);
         return 3;
     }
     testStep(__LINE__);cfg=initial;reset();
@@ -1950,7 +1960,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     SendMessageA(cmdLog,WM_SETFONT,(WPARAM)consoleFont,TRUE);
     arrangeConsole(win,r.right,r.bottom);
     SendMessageA(entry,EM_SETLIMITTEXT,240,0);
-    if(lstrlenA(cmd)>=6&&!lstrcmpA(cmd+lstrlenA(cmd)-6,"--test"))return test(win);
+    if(unattended)return test(win);
     ShowWindow(win,show);beginSetup(win);UpdateWindow(win);
     if(IsWindowVisible(win)&&!IsIconic(win))showSplash(win,1);
     while(GetMessageA(&m,NULL,0,0)>0){
