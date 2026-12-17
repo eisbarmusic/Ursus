@@ -88,7 +88,7 @@ static int readTarget(Properties *p){
     }else{
         Event *ev=&s.notes[s.staff][s.t];
         if(!ev->dur||(s.preview&&!draft.notes[s.staff][s.t].dur)){notice="Select an entered event or an object.";return 0;}
-        p->type=PT_NOTE;p->x=ev->xOffset;p->hidden=ev->hidden;if(!ev->n)p->y=ev->restSteps*20;p->cue=ev->cue;p->member=-1;
+        p->type=PT_NOTE;p->x=ev->xOffset;p->hidden=ev->hidden;if(!ev->n)p->y=ev->restSteps*20;else if(s.preview&&freeStem(p->a,p->t))p->y=ev->stemY;p->cue=ev->cue;p->member=-1;
         for(int i=0;i<ev->n;i++)if(ev->p[i]==s.pitch||ev->n==1){p->member=i;p->pitch=ev->p[i];}
         p->dots=ev->dots;
         for(int k=1;k<=8;k++)if((16<<(k-1))*(2*(1<<p->dots)-1)/(1<<p->dots)==written(ev))p->value=k;
@@ -101,6 +101,7 @@ static int readTarget(Properties *p){
 static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int opening,int mirror,Properties *edit){
     if(p.type==PT_STAFF)return storeStaff(x,y,edit->hidden);
     if(p.type==PT_NOTE&&magnitude(x)>3200)return 0;
+    if(p.type==PT_NOTE&&s.preview&&freeStem(p.a,p.t)&&magnitude(y)>320)return 0;
     if(linear(kind)&&!validLine(edit->line))return 0;
     if(p.type==PT_NOTE&&!s.notes[p.a][p.t].n&&(y%20||magnitude(y)>1280))return 0;
     if(p.type==PT_TEXTS)return moveLabels(0,x,y);
@@ -124,6 +125,11 @@ static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int op
         if(p.type==PT_BEAM){e->adjustL=editL=x/2;e->adjustR=editR=y/2;}
         else{
             Event *at=&s.notes[p.a][p.t];at->cue=cue;at->xOffset=x;if(!at->n){at->hidden=edit->hidden;at->restSteps=y/20;}
+            if(s.preview&&freeStem(p.a,p.t)){
+                Event next=*at;next.stem=side;
+                int up=stemUp(p.a,&next,nearPitch(at,0)+nearPitch(at,1)<2*pitchCenter(p.a,p.t));
+                at->stemY=stemOffset(stemLength(at),up,y);
+            }
             if(!s.preview&&p.member>=0&&p.pitch!=edit->pitch)s.pitch=at->p[p.member]=edit->pitch;
             if(!s.preview&&(edit->value!=p.value||edit->dots!=p.dots)){
                 at->dots=edit->dots;
@@ -161,10 +167,11 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         int beam=p.type==PT_BEAM,mark=p.type==PT_MARK;
         int relative=p.type==PT_TEXTS||(mark&&!handle&&p.kind<=TIE);
         int rest=p.type==PT_NOTE&&!s.notes[p.a][p.t].n;
+        int tip=s.preview&&p.type==PT_NOTE&&freeStem(p.a,p.t);
         int enabled=s.preview&&p.type!=PT_NOTE;
         numberRow(w,10,beam?"Left offset (sp)":relative?"Move X (sp)":"X offset (sp)",38,p.x,enabled||(p.type==PT_NOTE&&s.preview));
-        numberRow(w,11,beam?"Right offset (sp)":relative?"Move Y (sp)":"Y offset (sp)",68,p.y,(enabled&&p.type!=PT_SIGN)||(rest&&s.preview));
-        field(w,0,"STATIC",rest?"Rest Y in 0.5 sp steps":beam?"0.05 sp steps, +/-4 sp":p.type==PT_SIGN?"Y locked, X +/-80 sp":relative?"Relative to current position":"Positive Y moves down",246,41,172,0);
+        numberRow(w,11,beam?"Right offset (sp)":tip?"Stem tip Y (sp)":relative?"Move Y (sp)":"Y offset (sp)",68,p.y,(enabled&&p.type!=PT_SIGN)||tip||(rest&&s.preview));
+        field(w,0,"STATIC",rest?"Rest Y in 0.5 sp steps":tip?"Stem Y +/-8 sp, down +":beam?"0.05 sp steps, +/-4 sp":p.type==PT_SIGN?"Y locked, X +/-80 sp":relative?"Relative to current position":"Positive Y moves down",246,41,172,0);
         if(p.type==PT_STAFF){
             field(w,30,"BUTTON","Hidden",12,103,112,BS_AUTOCHECKBOX);
             CheckDlgButton(w,30,p.hidden);

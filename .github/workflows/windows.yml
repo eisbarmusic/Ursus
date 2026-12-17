@@ -67,7 +67,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -Type Directory -Path test-build
-          Copy-Item CHANGELOG.md,BUILD.txt test-build
+          Copy-Item CHANGELOG.md,BUILD.txt,docs/manuals/manual.txt test-build
           Copy-Item prototype/Ursus-22c.exe test-build/Ursus.exe
           Copy-Item prototype/Fonts,examples test-build -Recurse
           Copy-Item prototype/HouseStyle.ini,prototype/README.md test-build
@@ -76,3 +76,65 @@ jobs:
           name: Ursus-Windows-${{ github.run_number }}
           path: test-build/
           retention-days: 7
+      - name: Verify the extracted R0 Windows package
+        shell: powershell
+        timeout-minutes: 2
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = 'Ursus-R0-Windows.zip'
+          Compress-Archive -Path test-build/* -DestinationPath $zip
+          Expand-Archive $zip -DestinationPath smoke
+          foreach ($item in 'Ursus.exe','Fonts/NOTICE.txt','HouseStyle.ini','examples/Assembly.urs','CHANGELOG.md','manual.txt','BUILD.txt') {
+            if (!(Test-Path "smoke/$item")) { throw "Missing $item" }
+          }
+          Push-Location smoke
+          try {
+            & .\Ursus.exe --test | Select-Object -Last 1
+            if ($LASTEXITCODE) { throw "Packaged tests failed at $LASTEXITCODE" }
+          } finally { Pop-Location }
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          "$hash  $zip" | Set-Content -Encoding ascii "$zip.sha256"
+          Write-Output "Verified R0 package $hash"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: R0-package-${{ github.run_number }}
+          path: |
+            Ursus-R0-Windows.zip
+            Ursus-R0-Windows.zip.sha256
+          retention-days: 7
+  publish-r0:
+    needs: windows
+    if: >-
+      github.repository == 'eisbarmusic/Ursus' &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.before == 'a448773e0f56915ed2c57faa2da6fc3ecce897ed' &&
+      github.event.head_commit.message == 'Prepare Ursus R0 alpha 0.1.23 for release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: R0-package-${{ github.run_number }}
+      - name: Publish the tested Windows archive as the R0 prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c Ursus-R0-Windows.zip.sha256
+          cat > notes.md <<'NOTES'
+          Ursus R0 alpha 0.1.23 is a 32-bit Windows prerelease for music engraving.
+
+          Download **Ursus-R0-Windows.zip** and extract the entire folder. Run Ursus.exe. Keep Fonts beside the program. Use File > Mary Had a Little Lamb or open examples/Assembly.urs to try it.
+
+          - F2 Setup, F3 Input, F4 Engrave, F5 Assembly. Shift+F5 edits the layout.
+          - Ctrl+S updates the current project. Use Ctrl+Shift+S to preserve an original.
+          - The archive includes examples, a bilingual guide, build history and the EB-Vivace font notice.
+
+          Older builds cannot read slices containing the new staff-symbol or stem-tip edits. Keep backups. NT 4.0 compatibility remains unverified. Please include your Help > About build number with bug reports.
+          NOTES
+          gh release create R0 Ursus-R0-Windows.zip Ursus-R0-Windows.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Ursus R0 alpha 0.1.23" --notes-file notes.md
+          gh release view R0 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets

@@ -175,13 +175,14 @@ static StemJoin headJoin(int x,int y,int width,int up,int scale,WCHAR ch){
     }
     return (StemJoin){q.x-(up?w:0),q.y,w,0};
 }
-static void singleStem(StemJoin q,int end,int nominal,int flag){
+static void singleStem(StemJoin q,int end,int nominal,int flag,int offset40){
     POINT p={nominal,end};LPtoDP(dc,&p,1);
+    int dy=deviceScale(offset40,4);p.y+=dy;
     int state=deviceSpace();
     box(q.x,min(q.y,p.y),q.w,max(1,magnitude(q.y-p.y)),INK);
     RestoreDC(dc,state);
     if(flag){
-        state=SaveDC(dc);OffsetViewportOrgEx(dc,q.x-p.x,0,NULL);
+        state=SaveDC(dc);OffsetViewportOrgEx(dc,q.x-p.x,dy,NULL);
         glyph(nominal,end,flag,INK);RestoreDC(dc,state);
     }
 }

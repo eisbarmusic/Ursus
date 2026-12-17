@@ -28,6 +28,7 @@ static int zoom=10;
 static int paintOK,systemX,panX,panMax;
 static HFONT ui;
 #define INK RGB(0,0,0)
+#define GUIDE_INK RGB(218,232,250)
 #define TEAL RGB(0,65,160)
 #define DIM RGB(90,90,90)
 #define RED RGB(199,55,40)
@@ -169,8 +170,8 @@ static void drawStaff(int a,int x,int y,int right){
         else name[1]=voice(a)>0?'+':'-';
     }
     if(extensions&&!setup&&!assembly)for(int i=3;i<=7;i++){
-        box(x,y-i*10,right-x,1,RGB(218,232,250));
-        box(x,y+i*10,right-x,1,RGB(218,232,250));
+        box(x,y-i*10,right-x,1,GUIDE_INK);
+        box(x,y+i*10,right-x,1,GUIDE_INK);
     }
     if(!assembly)label(6,y-9,ui,!setup&&s.staff==a?TEAL:DIM,name);
     if(!vectorMode)for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
@@ -594,7 +595,7 @@ static HMENU menus(void){
     AppendMenuA(edit,MF_STRING,517,"Hidden rest entry\tHR");
     AppendMenuA(edit,MF_STRING,518,"Hide / show rest or mark\tH");
     AppendMenuA(file,MF_STRING,512,"&New draft\tCtrl+N");
-    AppendMenuA(file,MF_STRING,VK_F10,"&Mary Had a Little Lamb\tF10");
+    AppendMenuA(file,MF_STRING,MARY_SAMPLE,"&Mary Had a Little Lamb");
     AppendMenuA(file,MF_SEPARATOR,0,NULL);
     AppendMenuA(file,MF_STRING,513,"&House Style...\tHST");
     AppendMenuA(file,MF_SEPARATOR,0,NULL);
@@ -616,13 +617,13 @@ static HMENU menus(void){
     AppendMenuA(nav,MF_STRING,VK_F2,"&Setup\tF2");
     AppendMenuA(nav,MF_STRING,VK_F3,"&Input\tF3");
     AppendMenuA(nav,MF_STRING,VK_F4,"&Engrave\tF4");
-    AppendMenuA(nav,MF_STRING,VK_F11,"&Assembly\tF11");
+    AppendMenuA(nav,MF_STRING,VK_F5,"&Assembly\tF5");
     AppendMenuA(nav,MF_SEPARATOR,0,NULL);
     AppendMenuA(nav,MF_STRING,VK_F12,"Command &history\tF12");
     AppendMenuA(nav,MF_STRING|MF_CHECKED,VK_F8,"Tool &palette\tF8");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)nav,"&Workspace");
     HMENU tools=CreatePopupMenu();
-    AppendMenuA(tools,MF_STRING,VK_F5,"&Edit current system / layout\tF5");
+    AppendMenuA(tools,MF_STRING,LAYOUT_EDIT,"&Edit current system / layout\tShift+F5");
     for(int i=0;i<16;i++)if(i!=7&&i!=10)AppendMenuA(tools,MF_STRING,600+i,findButton(600+i)->caption);
     AppendMenuA(tools,MF_STRING,616,"Barline type...\tBLN");
     AppendMenuA(tools,MF_STRING,618,"Pair voices...\tVOI");
@@ -935,9 +936,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         }
         if(!lp&&(wp==514||wp==515||wp==516||wp==860)){navigateSlice(win,wp);return 0;}
         if(!lp&&wp==619){pageDialog(win);return 0;}
-        if(!lp&&assembly&&(wp==512||wp==VK_F10||wp==513))assemblyMode(win,0);
+        if(!lp&&assembly&&(wp==512||wp==MARY_SAMPLE||wp==513))assemblyMode(win,0);
         if(!lp&&assembly&&wp!=510&&wp!=511&&wp!=SAVE_AS&&wp!=500&&wp!=ABOUT_URSUS&&wp!=VK_F1&&wp!=VK_F12&&
-            wp!=VK_F11&&(wp<VK_F2||wp>VK_F4))return 0;
+            wp!=VK_F11&&(wp<VK_F2||wp>VK_F5))return 0;
         if(!lp&&wp==ABOUT_URSUS){showSplash(win,0);return 0;}
         if(!lp&&wp==VK_F12){toggleLog(win);return 0;}
         if((HWND)lp==cmdLog){
@@ -978,6 +979,19 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==517||wp==518){
             if(setup)lstrcpyA(feedback,"Finish Setup first.");
             else projectCommand(win,wp==517?"HR":"HID");
+            InvalidateRect(win,NULL,FALSE);return 0;
+        }
+        if(wp==LAYOUT_EDIT){
+            if(!setup)editSetup(win);
+            else if(stage==COMMAND&&!GetWindowTextLengthA(entry))finishSetup(win,1);
+            else submit(win);
+            return 0;
+        }
+
+        if(wp==MARY_SAMPLE){
+            if((sliceCount>1||hasMusic()||(setup==NEW_SYSTEM&&s.notes[0][0].dur))&&MessageBoxA(win,"Replace the current draft?","Ursus",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return 0;
+            if(setup)finishSetup(win,0);
+            clearSlices();example();
             InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(wp==512){if(setup)finishSetup(win,0);beginSetup(win);return 0;}
@@ -1053,17 +1067,17 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         return SendMessageA(win,WM_KEYDOWN,wp,0);
     case WM_SYSKEYDOWN:
         if(wp==VK_RETURN&&!setup&&!markDrag&&!dragging&&!signDragging&&!staffDrag){if(!(lp&(1L<<30)))properties(win);return 0;}
-        if(wp==VK_F10&&!(lp&(1L<<29)))return SendMessageA(win,WM_KEYDOWN,wp,lp);
-        break;
-    case WM_SYSKEYUP:
-        if(wp==VK_F10)return 0;
         break;
     case WM_KEYDOWN:
         if(wp==VK_F12){if(!(lp&(1L<<30)))toggleLog(win);return 0;}
         if(staffDrag||markDrag||dragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
         if(signDragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
         if(staffKey(wp,GetKeyState(VK_SHIFT)<0)){InvalidateRect(win,NULL,FALSE);return 0;}
-        if(wp==VK_F9||(wp>=VK_F2&&wp<=VK_F4)||wp==VK_F11)dropStaffChoice();
+        if(wp==VK_F5&&GetKeyState(VK_SHIFT)<0){
+            if(!(lp&(1L<<30)))SendMessageA(win,WM_COMMAND,LAYOUT_EDIT,0);
+            return 0;
+        }
+        if(wp==VK_F9||(wp>=VK_F2&&wp<=VK_F5)||wp==VK_F11)dropStaffChoice();
         if(signKey(wp,GetKeyState(VK_SHIFT)<0)){InvalidateRect(win,NULL,FALSE);return 0;}
         if(wp!=VK_SHIFT&&wp!=VK_CONTROL&&wp!=VK_SPACE&&wp!=VK_F8&&wp!=VK_MENU&&wp!=VK_OEM_2&&wp!=VK_DIVIDE&&wp!='Z')signStaff=-1;
         if(wp==VK_F8){
@@ -1075,7 +1089,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if((wp==VK_PRIOR||wp==VK_NEXT)&&GetKeyState(VK_CONTROL)<0){navigateSlice(win,wp==VK_PRIOR?515:516);return 0;}
-        if(wp==VK_F11||(wp>=VK_F2&&wp<=VK_F4)){if(!(lp&(1L<<30)))switchWorkspace(win,wp);return 0;}
+        if(wp==VK_F11||(wp>=VK_F2&&wp<=VK_F5)){if(!(lp&(1L<<30)))switchWorkspace(win,wp);return 0;}
         if(wp=='N'&&GetKeyState(VK_CONTROL)<0)return SendMessageA(win,WM_COMMAND,512,0);        if(s.preview&&!setup&&GetKeyState(VK_CONTROL)<0&&
            (wp==VK_ADD||wp==VK_SUBTRACT||wp==VK_OEM_PLUS||wp==VK_OEM_MINUS||wp=='0')){
             RECT r;GetClientRect(win,&r);
@@ -1103,6 +1117,10 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             if(wp=='H'&&GetKeyState(VK_CONTROL)>=0){
                 if(!(lp&(1L<<30)))restEdit(0);
                 InvalidateRect(win,NULL,FALSE);return 0;
+            }
+            if(s.preview&&noteFocus&&selected<0&&editA<0&&!selecting&&!ranged()&&
+               GetKeyState(VK_CONTROL)<0&&(wp==VK_UP||wp==VK_DOWN||wp==VK_HOME)){
+                nudgeStem(wp);InvalidateRect(win,NULL,FALSE);return 0;
             }
             if(s.preview&&noteFocus&&selected<0&&editA<0&&!selecting&&
                (wp==VK_HOME||((wp==VK_LEFT||wp==VK_RIGHT)&&GetKeyState(VK_CONTROL)<0))){
@@ -1183,15 +1201,8 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             else scrollY+=wp==VK_NEXT?260:-260;follow=0;
             InvalidateRect(win,NULL,FALSE);return 0;
         }
-        if(wp==VK_F5){
-            if(!setup)editSetup(win);
-            else if(stage==COMMAND&&!GetWindowTextLengthA(entry))finishSetup(win,1);
-            else submit(win);
-            return 0;
-        }
-
         if(wp==VK_F1&&setup){
-            MessageBoxA(win,"F2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nEnter SYS 2 10 0 or follow the prompts. Up recalls the last command.\n"
+            MessageBoxA(win,"F2 Setup    F3 Input    F4 Engrave    F5 Assembly    Ctrl+N New\nEnter SYS 2 10 0 or follow the prompts. Up recalls the last command.\n"
             "SYS    Staves, left and right margin in sp\nSBL    Toggle systemic barline\n"
             "CLF    TR treble / BA bass / AL alto / TE tenor / PE percussion\nCLC ANEXT BA    Courtesy clef    KSC *NEXT 0    TSC *NEXT 3/4\nKSG    Sharps 1 to 7, flats -1 to -7, none 0\n"
             "TSG    Meter such as 6/8 or COMMON\nBRK    Top, bottom, BRACE or BRACKET\n"
@@ -1207,15 +1218,10 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 "Del    Clear event     Shift+Del    Remove chord member\n"
                 "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR / BA / AL / TE / PE / NONE    Clef at caret or courtesy at system end\nCLF NEXT BA    Courtesy bass clef from anywhere\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
                 "Shift+Left/Right or drag notes in either direction    Range menu for bulk edits\nTXT    Mixed fonts    CRE / DIM    Hairpins    DYN mf    Dynamics\n"
-                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nShift+S slur   FSL flat slur   Shift+T tie   Home from previous / End to next\nSYM centers shoulders horizontally    SLR PREV / TIE NEXT    X flips\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save    Ctrl+Shift+S    Save As    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
+                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nShift+S slur   FSL flat slur   Shift+T tie   Home from previous / End to next\nSYM centers shoulders horizontally    SLR PREV / TIE NEXT    X flips\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save    Ctrl+Shift+S    Save As    Ctrl+O    Open\nEngrave: Ctrl+Up/Down stem tip, Ctrl+Home reset\nLeft/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F5 Assembly    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nShift+F5    Edit system or layout     PgUp/PgDn    Scroll",
                 "Ursus keyboard commands",MB_OK);return 0;
         }
-        if(wp==VK_F10){
-            if(lp&(1L<<30))return 0;
-            if((sliceCount>1||hasMusic()||(setup==NEW_SYSTEM&&s.notes[0][0].dur))&&MessageBoxA(win,"Replace the current draft?","Ursus",MB_YESNO|MB_DEFBUTTON2)!=IDYES)return 0;
-            if(setup)finishSetup(win,0);
-            clearSlices();example();
-        }else key(wp>=VK_NUMPAD1&&wp<=VK_NUMPAD8?wp-VK_NUMPAD0+'0':wp,GetKeyState(VK_SHIFT)<0);
+        key(wp>=VK_NUMPAD1&&wp<=VK_NUMPAD8?wp-VK_NUMPAD0+'0':wp,GetKeyState(VK_SHIFT)<0);
         InvalidateRect(win,NULL,FALSE);return 0;
     case WM_PAINT:{
         PAINTSTRUCT ps;RECT r;
@@ -1636,7 +1642,7 @@ static int test(HWND win){
     CHECK(s.preview&&workspace()==4);
     SendMessageA(modes[0],BM_CLICK,0,0);
     CHECK(workspace()==1&&a[0].dur);switchWorkspace(win,VK_F3);
-    reset();SendMessageA(win,WM_KEYDOWN,VK_F10,0);
+    reset();SendMessageA(win,WM_COMMAND,MARY_SAMPLE,0);
     CHECK(cfg.count==2&&a[2048].n==2&&workspace()==2);
     CHECK(OLD_ONSET==48);
     SendMessageA(win,WM_KEYDOWN,VK_F8,0);
@@ -2031,6 +2037,24 @@ static int test(HWND win){
     for(int j=0;j<4;j++)key('5',0);
     s.t=0;anchor=768;line(win,"GRP 4");line(win,"RPT 1");
     CHECK(a[1024].beamEnd==1792&&beamable(0,1024,1792));
+    /* Free stems use local fortieths. Beam offsets and rest steps are independent. */
+    clearSlices();cfg=initial;reset();s.pitch=30;key('5',0);key('5',0);key('5',0);
+    s.t=512;anchor=256;line(win,"BEM");preview();s.t=0;
+    {
+        CHECK(sizeof(Onset)==124&&onsetSize(5)==108);
+        int oldGrid=grid;grid=5;
+        CHECK(nudgeStem(VK_UP)&&a[0].stemY==-5&&draft.notes[0][0].stemY==-5);
+        SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!a[0].stemY);
+        SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(a[0].stemY==-5);
+        CHECK(nudgeStem(VK_HOME)&&!a[0].stemY);
+        CHECK(nudgeStem(VK_DOWN)&&a[0].stemY==5);
+        s.t=256;CHECK(!nudgeStem(VK_UP));s.t=512;CHECK(!nudgeStem(VK_DOWN));s.t=0;
+        InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+        CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+        CHECK(openProject(path)&&DeleteFileW(path)&&a[0].stemY==5);
+        CHECK(stemOffset(35,1,320)==100&&stemOffset(35,0,-320)==-100);
+        grid=oldGrid;
+    }
     /* A roomy inline clef borrows half a space from its left only. */
     clearSlices();cfg=initial;cfg.bars=1;reset();
     for(int j=0;j<4;j++)key('6',0);
@@ -2092,7 +2116,7 @@ static int test(HWND win){
     line(win,"PAG A4");line(win,"MGN 18 20 18 20");CHECK(paper.width==21000&&paper.left==1800);
     CHECK(appendSlice());cfg=initial;reset();key('E',0);key('8',0);
     CHECK(appendSlice());example();CHECK(appendSlice());example();
-    SendMessageA(win,WM_KEYDOWN,VK_F11,0);CHECK(assembly&&sliceCount==4);
+    SendMessageA(win,WM_KEYDOWN,VK_F5,0);CHECK(assembly&&sliceCount==4);
     SendMessageA(win,WM_KEYDOWN,'B',0);CHECK(pageCount==2&&assemblyPage==1);
     SendMessageA(win,WM_KEYDOWN,VK_LEFT,0);
     CHECK(!assemblyPage&&systemHeight[0]!=systemHeight[1]);
@@ -2192,10 +2216,6 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
             if(m.wParam==VK_ESCAPE){toggleLog(win);continue;}
             if(m.wParam==VK_RETURN){SendMessageA(win,WM_COMMAND,MAKEWPARAM(0,LBN_DBLCLK),(LPARAM)cmdLog);continue;}
         }
-        if((m.message==WM_SYSKEYDOWN||m.message==WM_SYSKEYUP)&&m.wParam==VK_F10&&!(m.lParam&(1L<<29))){
-            if(m.message==WM_SYSKEYDOWN)SendMessageA(win,WM_KEYDOWN,VK_F10,m.lParam);
-            continue;
-        }
         if(m.hwnd!=cmdLog&&m.message==WM_MOUSEWHEEL){SendMessageA(win,WM_MOUSEWHEEL,m.wParam,m.lParam);continue;}
         if(m.hwnd==entry&&m.message==WM_KEYDOWN){
             if((m.wParam=='O'||m.wParam=='S'||m.wParam=='N')&&GetKeyState(VK_CONTROL)<0){
@@ -2210,7 +2230,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
                 else beginSetup(win);
                 continue;
             }
-            if((m.wParam>=VK_F1&&m.wParam<=VK_F5)||m.wParam==VK_F11||m.wParam==VK_F8||m.wParam==VK_F10||m.wParam==VK_PRIOR||m.wParam==VK_NEXT){
+            if((m.wParam>=VK_F1&&m.wParam<=VK_F5)||m.wParam==VK_F11||m.wParam==VK_F8||m.wParam==VK_PRIOR||m.wParam==VK_NEXT){
                 SendMessageA(win,WM_KEYDOWN,m.wParam,0);continue;
             }
         }

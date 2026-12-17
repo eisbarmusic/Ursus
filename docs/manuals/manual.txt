@@ -2,7 +2,7 @@
 !Ursus Music Engraving System|Ursus 乐谱排版系统
 +Getting started|开始使用
 Extract the entire ZIP and open Ursus.exe. Keep Fonts beside the program. On modern Windows, Ursus loads EB-Vivace privately. No font installation is necessary.|请先完整解压压缩包，再运行 Ursus.exe。将 Fonts 文件夹保留在程序所在目录。在现代 Windows 系统上，Ursus 会自行载入 EB-Vivace，无需安装字体。
-Press Ctrl+O, open Assembly.urs and press F11. The five slices occupy two pages. Select a slice in the list and press Enter to examine it in Engrave.|按 Ctrl+O 打开 Assembly.urs，再按 F11。示例包含五个乐谱片段，共两页。在右侧列表中选中一个片段，按 Enter 即可进入精排工作区。
+Press Ctrl+O, open Assembly.urs and press F5. The five slices occupy two pages. Select a slice in the list and press Enter to examine it in Engrave.|按 Ctrl+O 打开 Assembly.urs，再按 F5。示例包含五个乐谱片段，共两页。在右侧列表中选中一个片段，按 Enter 即可进入精排工作区。
 @
 =Fig. 1   Assembly. The blue bracket identifies the selected slice.|图 1   拼版工作区。页面左侧的蓝色方括号标示当前片段。
 +Inside this guide|本手册内容
@@ -35,7 +35,7 @@ Tab holds the caret for chord entry. The second Tab advances it. Shift+R repeats
 +3   Check the result   /   F4|3   检查结果   /   F4
 Press F4. The second bar on A should contain three C–E chords and a quarter rest. On B, the last half note is followed by a half rest. Save with Ctrl+S.|按 F4。A 谱表第二小节应有三个 C、E 构成的和弦和一个四分休止符。B 谱表最后一个二分音符后应有一个二分休止符。按 Ctrl+S 保存。
 &
-*F10 loads the built-in Mary Had a Little Lamb example. Save your work before replacing the current project.|按 F10 可载入内置的《玛丽有只小羊羔》示例。替换当前项目前请先保存。
+*Open Mary Had a Little Lamb from the File menu. Save your work before replacing the current project.|从 File 菜单可载入内置的《玛丽有只小羊羔》示例。替换当前项目前请先保存。
 #Entering and correcting music|输入与修改乐谱
 !Input   /   F3|音符输入   /   F3
 +Pitch, rhythm and the caret|音高、时值与光标
@@ -55,7 +55,7 @@ In Setup, VOI A B pairs adjacent rows. Enter both parts separately, switching wi
 From the end of staff A, press Left three times and Delete. Enter Tab E 6 G 6 Tab in the gap. The middle chord should now read E–G. Press F4 to check the alignment.|光标位于 A 谱表末端时，按三次左方向键，再按 Delete。在空缺处依次按 Tab E 6 G 6 Tab。第二个和弦应变为 E、G。按 F4 检查对齐效果。
 *Space aligns simultaneous onsets and justifies the system. F4 also fills gaps temporarily. A wholly empty bar receives a centered whole-bar rest. F3 returns to the editable draft.|空格键将同时发声的音符对齐并调整整行宽度。F4 还会用临时休止符填补空缺，整小节空白时使用居中的全小节休止符。按 F3 返回输入稿。
 #From engraving to print|从精排到输出
-!Engrave   /   F4      ·      Assembly   /   F11|精排   /   F4      ·      拼版   /   F11
+!Engrave   /   F4      ·      Assembly   /   F5|精排   /   F4      ·      拼版   /   F5
 +Select a mark or a passage|选择记号或乐段
 Click a note, press /, type ACC and press Enter to add an accent. For a slur, select the first note, enter SLR and double-click the other endpoint. You can also select a range in either direction on one staff, then enter the command.|单击音符，按 /，输入 ACC 并回车，即可添加重音记号。添加连奏线时，选中起始音，输入 SLR，再双击另一端的音符。也可先在同一行谱表上从左至右或从右至左选区，再输入命令。
 TIE makes a separate tie for each shared pitch in two chords. Click a curve or press F7 to select it. Tab cycles its handles. The center moves both shoulders, the outer double square moves the whole curve, and Shift mirrors a shoulder adjustment.|TIE 为两个和弦中的每个共同音分别绘制延音线。单击曲线或按 F7 选中，按 Tab 切换控制点。中央控制点同时移动两侧肩点，外侧双框移动整条曲线。按住 Shift 调整一侧肩点可作对称修改。
@@ -66,19 +66,19 @@ Use F6 for beam editing. Tab switches handles. To adjust an accidental, select i
 Select a note and enter TXT. Highlight a word in the editor to change its font or size. Double-click a label to edit it. For score-wide settings enter HST. Save the style as an INI file, apply it and save the project. Keep the INI beside the score when sharing it.|选中音符后输入 TXT。在编辑器中选中文字即可更改字体或字号。双击文字标签可再次编辑。输入 HST 设置全谱排版样式。将样式另存为 INI 文件，应用后再保存项目。分享项目时，请将 INI 文件与乐谱放在同一目录。
 +Assemble a page|拼版
 Use PAG to choose paper and margins. NXT starts the next slice with the previous layout. Confirm with INP. Save before switching slices because switching clears the undo history.|用 PAG 选择纸张和页边距。NXT 按上一片段的布局新建片段，输入 INP 确认。切换片段时会清空撤销记录，请事先保存。
-Press F11 and choose a slice in the list. Ursus equalizes the clear gaps between the outer staff lines. Drag a slice vertically or nudge it with Up and Down. B starts a page at the selected slice. Home clears its vertical adjustment.|按 F11，从列表中选取片段。程序按相邻系统最外侧谱线之间的净距均匀分配空间。上下拖动片段或用上下方向键微调。按 B 从所选片段另起一页。Home 清除该片段的纵向调整。
+Press F5 and choose a slice in the list. Ursus equalizes the clear gaps between the outer staff lines. Drag a slice vertically or nudge it with Up and Down. B starts a page at the selected slice. Home clears its vertical adjustment.|按 F5，从列表中选取片段。程序按相邻系统最外侧谱线之间的净距均匀分配空间。上下拖动片段或用上下方向键微调。按 B 从所选片段另起一页。Home 清除该片段的纵向调整。
 +Print or export|打印或导出
 In File, choose Export current page in Assembly, or Export selected slice for one system. Include .pdf, .svg or .eps in the filename. Export pages individually. For printing, match the driver’s paper and orientation to the project.|在 Assembly 的 File 菜单中选择 Export current page 导出当前页，或用 Export selected slice 导出单个系统。文件名应含 .pdf、.svg 或 .eps 扩展名。请逐页导出。打印时，驱动程序中的纸张和方向应与项目一致。
-*When reporting a problem, include alpha 0.1.22c, your Windows version, the slice and bar, the steps, the expected result and what appeared. Attach a small .urs example if possible.|报告问题时，请注明 alpha 0.1.22c、Windows 版本、片段与小节位置、操作步骤、预期结果和实际现象。如方便，请附上精简的 .urs 示例。
+*When reporting a problem, include R0 alpha 0.1.23, your Windows version, the slice and bar, the steps, the expected result and what appeared. Attach a small .urs example if possible.|报告问题时，请注明 R0 alpha 0.1.23、Windows 版本、片段与小节位置、操作步骤、预期结果和实际现象。如方便，请附上精简的 .urs 示例。
 #Command reference   I|命令速查（一）
 !Project, setup and input|项目、设置与输入
 Press / and submit one command at a time with Enter. Each row gives a working example or a choice of keys. A2 means staff A, bar 2 of this slice. *2 addresses bar 2 on all staves.|在谱面上按 /，输入命令后回车。下表列出命令示例或可选按键。A2 指 A 谱表第 2 小节，*2 指全部谱表的第 2 小节。
 +Project and navigation|项目与导航
 :F2 SET    F3 INP|Setup and Input.|设置与输入。
-:F4 ENG    F11 ASM|Engrave and Assembly.|精排与拼版。
+:F4 ENG    F5 ASM|Engrave and Assembly.|精排与拼版。
 :Ctrl+N   Ctrl+O   Ctrl+S|New, open, save. Finish Setup before saving.|新建、打开、保存。保存前先结束设置。
 :Ctrl+Shift+S|Save As. Further saves update the new file.|另存为。此后保存时将更新新文件。
-:F1   F8   F10   F12|Help, palette, sample score, command history.|帮助、工具栏、示例乐谱、命令历史。
+:F1   F8   F12|Help, palette, command history.|帮助、工具栏、命令历史。
 :HIS    HST|Command history or House Style dialog.|命令历史或排版样式窗口。
 :NXT    SLC    SLC 2|Append a slice, list slices or go to slice 2.|追加片段、列出片段或跳至第 2 个片段。
 :PRE    NXS|Previous or next slice. Also Ctrl+PgUp or Ctrl+PgDn.|上一个或下一个片段。也可按 Ctrl+PgUp 或 Ctrl+PgDn。
@@ -125,19 +125,19 @@ Press / and submit one command at a time with Enter. Each row gives a working ex
 :TXT    TXT Allegro    ALN|Open text editor, add plain text or align labels to the first.|打开文字编辑器、添加纯文本或以首个标签为准对齐文字。
 +Engrave   /   F4|精排   /   F4
 :PRP    Alt+Enter|Properties. Select text inside the editor to change its font.|属性。在文字编辑器中选中部分文字即可更改其字体。
-:F5    DONE    Esc|Edit the layout, accept it or cancel changes.|编辑布局、确认或取消修改。
+:Shift+F5    DONE    Esc|Edit the layout, accept it or cancel changes.|编辑布局、确认或取消修改。
 :F6    F7    Ctrl+F7|Beam focus, next mark or next mark covering this onset.|符杠选择、下一个记号或当前位置的下一个记号。
 :F9    Tab    Shift+Tab|Select accidental. Cycle signs or handles forward or back.|选中变音记号。正向或反向切换变音记号或控制点。
 :Ctrl+Left    Ctrl+Right|Move selected onset horizontally. Home resets its offset.|横移所选起音位置。Home 重置偏移。
 :H    HID    EXT|Toggle a rest or mark’s visibility. EXT toggles staff guides.|切换休止符或记号的可见性。EXT 开关谱表辅助线。
 :Ctrl+wheel    Middle drag|Zoom or pan. Shift+wheel scrolls horizontally.|缩放或平移。Shift 加滚轮横向滚动。
-+Assembly   /   F11|拼版   /   F11
++Assembly   /   F5|拼版   /   F5
 :Left    Right    Enter|Select adjacent slice or open the current slice in Engrave.|选相邻片段或进入当前片段的精排工作区。
 :Up    Down    Home|Nudge vertically. Hold Shift for 1 sp. Home resets the offset.|上下微调。按住 Shift 每次移动 1 sp。Home 重置偏移。
 :B    PBK    RST|Toggle a page break before the slice. RST clears its offset.|切换片段前的分页标记。RST 清除片段偏移。
 :PgUp    PgDn    Ctrl+0|Previous page, next page or fit the page in the window.|上一页、下一页或整页适应窗口。
 :Ctrl+P    File|Print the current page. File also offers slice printing and export.|打印当前页。File 菜单还可打印和导出单个片段。
-~ALPHA TEST EDITION  ·  DECEMBER 2026   内部测试版   2026 年 12 月   URSUS  MUSIC ENGRAVING SYSTEM    User’s Guide   用户手册   Eisbär Music   alpha 0.1.22c    ©   1/128 1/64 1/32 1/16 1/8 1/4 1/2 1  全音符    128th 64th 32nd 16th Eighth Quarter Half Whole   一百二十八分 六十四分 三十二分 十六分 八分 四分 二分 全音符   时值键   Duration    Key   按键   第页
+~ALPHA TEST EDITION  ·  DECEMBER 2026   内部测试版   2026 年 12 月   URSUS  MUSIC ENGRAVING SYSTEM    User’s Guide   用户手册   Eisbär Music   R0 alpha 0.1.23    ©   1/128 1/64 1/32 1/16 1/8 1/4 1/2 1  全音符    128th 64th 32nd 16th Eighth Quarter Half Whole   一百二十八分 六十四分 三十二分 十六分 八分 四分 二分 全音符   时值键   Duration    Key   按键   第页
 +Moving staff symbols in Engrave|在雕版工作区移动谱表符号
 Click a clef, key or time signature. Ctrl+F7 cycles at the onset. Tab selects individual accidentals or meter rows. Drag, use arrows or press Alt+Enter for offsets in sp. Home resets offsets. Delete hides the selection. H toggles visibility. Run RSP to respace.|单击谱号、调号或拍号。按 Ctrl+F7 在当前位置循环选择，按 Tab 选取单个变音记号或拍号的分子、分母。可拖动、用方向键微调，或按 Alt+Enter 以谱间距为单位输入偏移量。Home 重置偏移，Delete 隐藏所选符号，H 切换显示。输入 RSP 重新计算间距。
 +System continuations and curve edits|跨系统连线与曲线编辑
@@ -145,3 +145,5 @@ Select a note, then Shift-click the staff edge or use Shift+Home or Shift+End. A
 In Engrave, select the curve and run SYM to center its shoulders horizontally without changing their heights. The shoulders retain their horizontal proportions when either endpoint moves.|在 Engrave 中选中曲线并输入 SYM，使两肩控制点在水平方向上居中，高度保持不变。横向移动任一端点时，两肩控制点的水平位置随跨度按比例调整。
 +Assembly dimensions|组版间距标注
 The dimensions on the left measure gaps between outer staff lines in sp. They do not print. Select a system and Shift-click another on the same page, or extend with Shift+Left or Shift+Right. D or DST distributes the intervening systems evenly, keeping both ends fixed. Ctrl+Z undoes the change.|左侧尺寸线以 sp 为单位，标注相邻系统最外侧谱线之间的距离，不参与打印。选中一个系统，按住 Shift 单击同一页的另一个系统，或按 Shift 加左右方向键扩展选区。按 D 或输入 DST，保持首尾系统不动，将中间系统等距排列。按 Ctrl+Z 撤销。
++Stem tips in Engrave|精排中的符干端点
+On an unbeamed note or chord, Ctrl+Up and Ctrl+Down move the free stem tip vertically. Ctrl+Home resets it. Alt+Enter accepts a numeric stem tip Y in sp. The flag follows the tip. Use the beam controls for beamed notes.|选中不带符杠的音符或和弦，按 Ctrl 加上下方向键微调符干末端，按 Ctrl+Home 复位。按 Alt+Enter 可用 sp 输入纵向偏移量。符尾随符干端点移动。连杠音符请使用符杠编辑功能。

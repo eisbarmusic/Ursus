@@ -1,4 +1,4 @@
-/* .urs v9: little-endian prototype snapshots. Only occupied ticks are stored.
+/* .urs v10: little-endian prototype snapshots. Only occupied ticks are stored.
    Read into staging memory and validate before touching the active draft. */
 #include <commdlg.h>
 typedef struct {
@@ -22,7 +22,7 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     SystemSpec *c=&p->spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>9)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>10)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
        checksum(p,size)!=p->checksum)return 0;
@@ -63,6 +63,7 @@ static int validProject(Project *p,DWORD size){
            (e->actual&&(!e->written||!e->normal||e->index>=e->actual))||
            (e->beamEnd&&(e->beamEnd<=t||e->beamEnd>=barStart(c,a,c->bars)))||
            (!e->dur&&((!e->clef&&!e->countGrace)||e->n||e->beamEnd)))return 0;
+        if(p->version>=10&&(e->stemY < -320||e->stemY>320))return 0;
         if((unsigned)e->barRest>1||e->xOffset < -3200||e->xOffset>3200)return 0;
         if(e->barRest&&(e->n||e->written!=WHOLE||t!=barStart(c,a,barAt(c,a,t))||
             t+e->dur!=barStart(c,a,barAt(c,a,t)+1)))return 0;
@@ -104,16 +105,18 @@ static int validProject(Project *p,DWORD size){
 static Project *packSlice(DWORD *bytes){
     Score *src=s.preview?&draft:&s;
     /* Leave slices that use only legacy features readable by 22c. */
-    int count=0,version=7;
+    int count=0,version=7,stemOffsets=0;
     for(int a=0;a<STAVES;a++)
         if(cfg.bass[a]>1||cfg.next[a].clef||cfg.next[a].sig.num||cfg.next[a].sig.key)version=8;
     for(int i=0;i<nmarks;i++)if(marks[i].edge)version=8;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&src->notes[a][t];
         if(e->clef>2)version=8;
+        if(e->stemY)stemOffsets=1;
         if(e->dur||e->clef||e->countGrace)count++;
     }
     if(staffEdits.count)version=9;
+    if(stemOffsets)version=10;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;CopyMemory(&p->spec,&cfg,headerSize(version)-FIELD_OFFSET(Project,spec));
@@ -142,7 +145,9 @@ static void unpackSlice(Project *p){
         BYTE *o=(BYTE *)p+headerSize(p->version);
         for(int i=0;i<p->count;i++){
             Onset item={0};unsigned bytes=onsetSize(p->version);
-            CopyMemory(&item,o+i*bytes,bytes);s.notes[item.a][item.t]=item.e;
+            CopyMemory(&item,o+i*bytes,bytes);
+            if(p->version<10)item.e.stemY=0;
+            s.notes[item.a][item.t]=item.e;
         }
         dropStaffChoice();staffEdits.count=0;
         if(p->version>=9)CopyMemory(&staffEdits,o+p->count*onsetSize(p->version)+p->markCount*markSize(p->version),sizeof staffEdits);

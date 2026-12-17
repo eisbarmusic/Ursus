@@ -4,7 +4,17 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
-## R0 alpha 0.1.23 | Assembly dimensions and project saving
+## R0 alpha 0.1.23 | Public prerelease
+
+Since [Windows build #11](https://github.com/eisbarmusic/Ursus/actions/runs/50006534561) at 2b72c48.
+
+- F5 opens Assembly. F11 remains available. Shift+F5 handles system and layout edits. The File menu keeps the Mary sample without an F10 shortcut.
+- Ordinary Assembly dimensions share the pale blue of staff extension guides. Selected gaps retain their highlight and overlaps stay red.
+- In Engrave, Ctrl+Up/Down nudges a free stem tip, Ctrl+Home resets it and Alt+Enter accepts a numeric Y offset. Flags follow stem tips. Beamed notes follow their beam.
+- Slices with stem adjustments use format 10. Earlier files remain readable. Use Save As for a separate copy.
+- The Windows distribution is tested again after ZIP extraction. NT 4.0 and VM-specific keyboard handling remain unverified.
+
+## R0 alpha 0.1.23 | Windows build #11 | Assembly dimensions and project saving
 
 Since [Windows build #10](https://github.com/eisbarmusic/Ursus/actions/runs/50005205760) at dfb75e9.
 

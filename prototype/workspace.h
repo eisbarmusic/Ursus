@@ -11,7 +11,7 @@ static int showPalette=1;
 static int workspace(void){return assembly?8:setup&&setup!=ENGRAVE_LAYOUT?1:s.preview?4:2;}
 static HFONT paletteFont;
 static int hot=-1;
-enum {DISTRIBUTE=891};
+enum {DISTRIBUTE=891,LAYOUT_EDIT=892,MARY_SAMPLE=893};
 static int rangeSlice=-1,pagePast,pageFuture;
 static int canDistribute(void){
     return assembly&&rangeSlice>=0&&rangeSlice<sliceCount&&pageOf[rangeSlice]==pageOf[sliceIndex]&&magnitude(rangeSlice-sliceIndex)>1;
@@ -186,7 +186,7 @@ static void paletteLabel(char *out,ToolButton *b){
 static int createControls(HWND win,HINSTANCE inst){
     paletteScroll=CreateWindowA("SCROLLBAR","",WS_CHILD|SBS_VERT,0,0,1,1,win,NULL,inst,NULL);
     if(!paletteScroll)return 0;
-    static const char *names[]={"Setup   F2","Input   F3","Engrave   F4","Assembly F11"};
+    static const char *names[]={"Setup   F2","Input   F3","Engrave   F4","Assembly F5"};
     sliceList=CreateWindowExA(WS_EX_CLIENTEDGE,"LISTBOX","",WS_CHILD|WS_VSCROLL|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,
          0,0,1,1,win,(HMENU)861,inst,NULL);
     if(!sliceList)return 0;
@@ -341,6 +341,7 @@ static void chrome(int w,int h){
     }
 }
 static void switchWorkspace(HWND win,int k){
+    if(k==VK_F5)k=VK_F11;
     if(assembly){
         if(k==VK_F11)return;
         assemblyMode(win,0);

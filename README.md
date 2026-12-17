@@ -1,12 +1,14 @@
 # Ursus Music Engraving System
 
-Alpha 0.1.22c is the December 2026 tester build. It is a native 32-bit Windows application.
+[R0 alpha 0.1.23](https://github.com/eisbarmusic/Ursus/releases/tag/R0) is a public prerelease of the native 32-bit Windows application.
 
-## Testing
+## Trying R0
 
-The local distribution is `Ursus-alpha-0.1.22c-Testers.zip`. Extract the whole package and keep the Fonts folder beside Ursus.exe. Open Assembly.urs with Ctrl+O and press F11. Save test projects under new names.
+Extract the entire Windows ZIP. Keep Fonts beside Ursus.exe. Open examples/Assembly.urs with Ctrl+O and press F5. To try the built-in two-bar score choose File > Mary Had a Little Lamb.
 
-The [bilingual manual source](docs/manuals/manual.txt) covers the keyboard exercise and command reference. Both rendered PDFs are in the local tester package. See the [prototype notes](prototype/README.md) for implementation details and the [backlog](docs/TODO.md) for known follow-ups.
+F2 opens Setup, F3 Input, F4 Engrave and F5 Assembly. Shift+F5 edits the system or layout. Ctrl+S updates the active project. Use Ctrl+Shift+S for a separate copy. Keep originals when testing, especially if you use older versions.
+
+See the [user guide in English and Chinese](docs/manuals/manual.txt), [Windows notes](prototype/README.md), [build history](CHANGELOG.md) and [backlog](docs/TODO.md). Include the build number from Help > About in bug reports.
 
 ## Building
 

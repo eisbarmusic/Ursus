@@ -92,6 +92,7 @@ typedef struct {
     short signX[MAXNOTES]; /* manual shifts in fortieths of a staff space */
     unsigned char countGrace,cue;
     Grace grace[MAX_GRACE];
+    short stemY; /* Free stem tip Y in 1/40 sp, in the former alignment gap. */
     int restSteps,hidden;
     int barRest,xOffset; /* X in local fortieths */
 } Event;
@@ -324,7 +325,7 @@ static void put(int d,int repeat){
     if(!s.chord)s.t+=length;
 }
 static void eraseEvent(Event *e){
-    e->countGrace=e->cue=e->hidden=e->restSteps=0;
+    e->countGrace=e->cue=e->hidden=e->stemY=e->restSteps=0;
     if(e->actual){
         e->n=0;e->beamEnd=0;
         ZeroMemory(e->accidental,sizeof e->accidental);ZeroMemory(e->signX,sizeof e->signX);

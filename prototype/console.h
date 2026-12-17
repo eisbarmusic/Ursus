@@ -104,6 +104,10 @@ static void statusLine(char *b,int width){
             if(s.dots)lstrcatA(b,&"...."[4-s.dots]);
             lstrcatA(b,s.aligned?"   Aligned":"   Independent");
         }else{
+            if(noteFocus&&freeStem(s.staff,s.t)){
+                formatSP(y,s.notes[s.staff][s.t].stemY);
+                wsprintfA(b+lstrlenA(b),"   Stem Y %s sp",y);
+            }
             int physical=MulDiv(plateWidth(),style.reference,1000);
             wsprintfA(b+lstrlenA(b),"   %s   Plate %d.%d sp / %d.%d mm",
                 noteFocus?"Notes":"Beams",plateWidth()/10,plateWidth()%10,physical/10,physical%10);

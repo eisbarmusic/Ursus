@@ -101,7 +101,7 @@ static void flipObject(void){
     if(!e->n){notice="Choose a note, beam or mark.";return;}
     int up=stemPointsUp(a,t);
     if(!saveBatch(a))return;e->stem=up?-1:1;
-    e->adjustL=-e->adjustL;e->adjustR=-e->adjustR;
+    e->stemY=-e->stemY;e->adjustL=-e->adjustL;e->adjustR=-e->adjustR;
     if(s.preview)draft.notes[a][t]=*e;
     s.staff=a;s.t=t;editA=-1;notice="Stem direction flipped";
 }

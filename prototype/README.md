@@ -1,6 +1,14 @@
-# Ursus R0 alpha 0.1.23 | Windows development build
+# Ursus R0 alpha 0.1.23 | Windows prerelease
 
 Report the number in Help > About. See BUILD.txt and CHANGELOG.md in the Windows ZIP.
+
+## R0 shortcuts
+
+F2 opens Setup, F3 Input, F4 Engrave and F5 Assembly. F11 remains an alias for Assembly. Shift+F5 edits the system or layout. The Mary example is available in File.
+
+In Engrave select an unbeamed note or chord and use Ctrl+Up or Ctrl+Down to nudge the stem tip by one grid step. With snapping off the step is 0.1 sp. Ctrl+Home restores the default. Alt+Enter offers a numeric Stem tip Y in sp, positive downward. The flag follows the tip. The notehead stays fixed. For beamed groups use the beam controls.
+
+Slices containing stem-tip offsets require format 10. Save a copy with Ctrl+Shift+S before sharing with earlier builds.
 
 ## Saving projects
 
@@ -69,8 +77,8 @@ The program opens in Setup. Click a workspace button or use the function keys.
 | F4 | Engrave, including curves, text, dynamic marks, grid and the fixed plate |
 | F8 | Show or hide the side palette |
 | F9 | Select an accidental at the current onset in Engrave |
-| F10 | Load the two-bar Mary Had a Little Lamb sample |
-| F11 | Assembly, including page layout, slice list and nudging |
+| File > Mary Had a Little Lamb | Load the two-bar Mary Had a Little Lamb sample |
+| F5 or F11 | Assembly, including page layout, slice list and nudging |
 | F12 | Show or hide command history |
 | Ctrl+N | New draft |
 
@@ -90,7 +98,7 @@ Each continuous beam level is drawn from end to end. Vector exports join stems t
 
 PAG opens project paper settings. Choose ISO A or B, US or music formats or enter custom dimensions. PAG A4, PAG CONCERT and PAG 210 297 are examples. MGN 18 20 18 20 sets left, top, right and bottom in mm. All editing views show the page. Slice commands are available throughout. Their palette buttons are in Setup. SLC opens the list.
 
-F11 or ASM opens Assembly. The layout uses the outer staff lines after merging voices and leaves at least 10 sp between systems before distributing spare space equally. A single system starts at the top margin. Marks can extend beyond these bounds. Check collisions manually.
+F5, F11 or ASM opens Assembly. The layout uses the outer staff lines after merging voices and leaves at least 10 sp between systems before distributing spare space equally. A single system starts at the top margin. Marks can extend beyond these bounds. Check collisions manually.
 
 Select a slice from the list or with Left and Right. Drag vertically or use Up and Down. Shift nudges by 1 sp. Home or RST clears the current offset. B or PBK toggles a break before the selected slice. Page Up and Page Down switch pages. Enter opens Engrave. Ctrl+0 fits the page.
 
@@ -135,7 +143,7 @@ Use matching clefs and the same key and meter changes in each pair. The upper ro
 
 In Input, Shift+Up/Down moves to the nearest note, chord or rest onset by rhythmic time. An exact match wins. Equal distances favor the earlier onset. An empty staff starts at beat 1. HR followed by a duration enters a hidden rest. Hidden rests appear pale in Input. In Engrave click a rest, then use Up/Down for half-space moves, or Alt+Enter for a numeric Y offset from its default. H or HID toggles a selected rest or mark. Editing a temporary rest commits that rest to Input. To recover a hidden rest, select its onset with the keyboard or return to Input. F7 cycles marks, including hidden ones.
 
-EXT toggles five blue guide lines on either side of each staff. The guides are view settings. They are excluded from project data. F5 in Engrave opens layout editing. Use GAP, EDGE, PAG or TOP and finish with DONE. TOP AUTO restores the default top inset. Use Assembly to assess final vertical spacing after voice merging.
+EXT toggles five blue guide lines on either side of each staff. The guides are view settings. They are excluded from project data. Shift+F5 in Engrave opens layout editing. Use GAP, EDGE, PAG or TOP and finish with DONE. TOP AUTO restores the default top inset. Use Assembly to assess final vertical spacing after voice merging.
 
 NXT starts a new slice from the current layout. INP or DONE appends it. Esc cancels. SLC 2 jumps to slice 2. Ctrl+Page Up/Down moves between slices while retaining the workspace. Switching slices clears undo history and selection. Ctrl+N starts a replacement project. Save before replacing it. Project limits are 256 slices and 128 MiB. Earlier single-slice files open as one slice. Use a new name when saving because earlier builds cannot read the new container.
 
@@ -166,7 +174,7 @@ Select a continuous passage in Input with Shift+arrows or a drag. RPT 2 copies i
 
 NXT inherits the staff layout, ending clefs and top staff's closing key and meter. It clears the system indent and hides the repeated meter.
 
-The right palette lists actions and their commands or keys. Each workspace remembers its own scroll position. Use the scrollbar or wheel over the palette, or press F8 to hide it. The four square buttons are O (Open), S (Save as), U (Undo) and R (Redo). Hover for details. The command line stays available with /. F5 opens the layout editor from Engrave. Finish with DONE or cancel with Esc. Finish an active Setup prompt or cancel it with Esc before switching. Switching from Engrave to Input restores the draft without the temporary rests.
+The right palette lists actions and their commands or keys. Each workspace remembers its own scroll position. Use the scrollbar or wheel over the palette, or press F8 to hide it. The four square buttons are O (Open), S (Save as), U (Undo) and R (Redo). Hover for details. The command line stays available with /. Shift+F5 opens the layout editor from Engrave. Finish with DONE or cancel with Esc. Finish an active Setup prompt or cancel it with Esc before switching. Switching from Engrave to Input restores the draft without the temporary rests.
 
 In Engrave, drag an accidental horizontally and release to commit. Left and Right nudge the selected sign. Tab and Shift+Tab cycle through signs in the chord. Home resets one sign to its automatic column. Esc cancels a drag or leaves selection. Manual offsets survive Space and save in format v3, which requires Ursus 12 or later. Keep a separate copy if you still work with older builds.
 
@@ -256,7 +264,7 @@ Press / to focus the command strip. In Input, use the caret or click a note. In 
 | Select next or previous mark | F7 or Shift+F7 |
 | Save / Save As / Open | Ctrl+S / Ctrl+Shift+S / Ctrl+O |
 
-For a curve, select the first note, invoke the command, then double-click the other endpoint or navigate there and press Enter. Either direction works on one staff. Alternatively, extend the selection with Shift+click or Shift+Left/Right before issuing the command. A tie requires the same staff pitch at both ends. Check accidentals manually. To try a tie, load F10, click the lower C of the first chord in bar two, issue TIE and double-click the next C.
+For a curve, select the first note, invoke the command, then double-click the other endpoint or navigate there and press Enter. Either direction works on one staff. Alternatively, extend the selection with Shift+click or Shift+Left/Right before issuing the command. A tie requires the same staff pitch at both ends. Check accidentals manually. To try a tie, open Mary Had a Little Lamb from File, click the lower C of the first chord in bar two, issue TIE and double-click the next C.
 
 Click a curve or use F7. Tab cycles through paired shoulders (center), start, individual shoulders, end and the whole curve (outer double square). Shift+Tab reverses direction. In Engrave, drag a handle or use the arrows at the selected grid interval. Shift mirrors a shoulder edit. Home resets the active handle or all offsets on Whole. Release or nudge to commit. Esc during a drag cancels that drag. Otherwise Esc leaves a handle and then clears the selection. Delete removes the mark. Placement considers the endpoints. Adjust manually for intervening notes, beams and other marks. HouseStyle.ini controls SlurEndThickness, SlurCenterThickness, SlurLift, TieInset, TieOffset and TieLift in sp.
 
@@ -324,7 +332,7 @@ Other spanning marks are planned to share the endpoint gesture.
 The command bar stays visible. Type SET and press Enter from Input to
 reopen Setup. INP returns to Input. The old IN still works in Setup.
 From the score use / or click the field to type any other command.
-Esc in the field returns focus to the score. F5 edits the current layout.
+Esc in the field returns focus to the score. Shift+F5 edits the current layout.
 
 | Command | Effect |
 | --- | --- |
@@ -385,8 +393,8 @@ rounded to the drawing grid.
 
 ## Change the current system
 
-Use F5 from Input to edit Setup. Use F5 from Engrave preview to edit
-layout while viewing the music. DONE or F5 on an empty command line applies
+Use Shift+F5 from Input to edit Setup. Use Shift+F5 from Engrave preview to edit
+layout while viewing the music. DONE or Shift+F5 on an empty command line applies
 the changes. Esc cancels. In preview, applying the layout runs Lineup and
 Justify. Space can repeat it. The layout survives the return to Input.
 
@@ -458,7 +466,7 @@ carried accidentals or suppress signs according to the key signature.
 
 ## Try Lineup and Justify
 
-1. Press F10 to load Mary Had a Little Lamb. The caret lands at the end of B.
+1. Choose File > Mary Had a Little Lamb. The caret lands at the end of B.
 2. Press Left, Delete, R 6, R 6. Two quarter rests replace the final half rest.
    Look at the barlines. The extra onset in the bass changes the first bar's
    share of the available width on that staff alone.

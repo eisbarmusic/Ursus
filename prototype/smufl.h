@@ -213,7 +213,7 @@ static void graceRun(int a,int t,int px,Event *e){
         glyph(left,z,ch,INK);
         if(g->sign){WCHAR sign=0xe25f+g->sign;glyph(left-advance(sign)-2,z,sign,INK);}
         if(g->level){
-            singleStem(headJoin(left,z,w,1,scale,ch),top,stem,g->level>=3?0xe240+2*(g->level-3):0);
+            singleStem(headJoin(left,z,w,1,scale,ch),top,stem,g->level>=3?0xe240+2*(g->level-3):0,0);
             if(g->slash){
                 int mid=top+(z-top)*2/5;
                 HGDIOBJ pen=SelectObject(dc,GetStockObject(BLACK_PEN));
@@ -224,6 +224,30 @@ static void graceRun(int a,int t,int px,Event *e){
         SelectObject(dc,full);DeleteObject(music);music=full;
         x+=graceAdvance(e,i);
     }
+}
+static int stemLength(const Event *e){
+    return e->cue?MulDiv(style.stem,cuePercent,100):style.stem;
+}
+static int freeStem(int a,int t){
+    Event *e=&s.notes[a][t];
+    return e->n&&written(e)<WHOLE&&beamOwner(a,t)<0;
+}
+/* Keep the free tip on the correct side of the outermost head. */
+static int stemOffset(int length,int up,int value){
+    int room=max(0,4*(length-SP(1)));
+    return up?min(value,room):max(value,-room);
+}
+static int nudgeStem(int key){
+    int a=s.staff,t=s.t;
+    if(!s.preview||!freeStem(a,t)){
+        notice="Select an unbeamed stem. Use F6 to adjust beams.";return 0;
+    }
+    Event *e=&s.notes[a][t];
+    int delta=(grid?grid:4)*(key==VK_UP?-1:1);
+    int v=key==VK_HOME?0:stemOffset(stemLength(e),stemPointsUp(a,t),e->stemY+delta);
+    if(v==e->stemY||magnitude(v)>320||!saveBatch(a))return 0;
+    draft.notes[a][t].stemY=e->stemY=v;
+    notice="Stem tip   Ctrl+Home to reset";return 1;
 }
 static void event(int a,int t,int x,int y,Event *e){
     int lo=10000,hi=-10000,level=0;
@@ -289,13 +313,13 @@ static void event(int a,int t,int x,int y,Event *e){
     }
     if(level){
         int stem=left+(up?width-1:0);
-        int length=e->cue?MulDiv(style.stem,cuePercent,100):style.stem;
+        int length=stemLength(e);
         int outer=up?lo-length:hi+length;
         StemJoin q=headJoin(left,up?hi:lo,width,up,e->cue?cuePercent*100:10000,head);
         if(joined){
             q.levels=level-2;joins[joinCount++]=q;
             if(t==beamLast)finishBeams();
-        }else singleStem(q,outer,stem,level>=3?0xe240+2*(level-3)+!up:0);
+        }else singleStem(q,outer,stem,level>=3?0xe240+2*(level-3)+!up:0,stemOffset(length,up,e->stemY));
     }
 }
 

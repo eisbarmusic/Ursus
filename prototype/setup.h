@@ -119,7 +119,7 @@ static void finishSetup(HWND win,int apply){
         if(s.t>END)s.t=END;
         if(saved.bass[s.staff]!=cfg.bass[s.staff])s.pitch=center(s.staff);
         if(mode==ENGRAVE_LAYOUT)s.aligned=1;
-        notice="Layout applied   /   F5 to edit again";
+        notice="Layout applied   /   Shift+F5 to edit again";
     }
     setup=appending=0;follow=1;listDirty=1;
     SetWindowTextA(entry,"");ready();SetFocus(win);

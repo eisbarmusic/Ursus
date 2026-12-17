@@ -65,7 +65,7 @@ static int applyRange(int op){
                 if(op==UNBEAM_RANGE)e->beamEnd=0;
                 else if(op==FLIP_RANGE||op==FLIP_STEMS){
                     e->stem=stemPointsUp(a,i)?-1:1;
-                    e->adjustL=-e->adjustL;e->adjustR=-e->adjustR;
+                    e->stemY=-e->stemY;e->adjustL=-e->adjustL;e->adjustR=-e->adjustR;
                 }else e->stem=op==UP_RANGE?1:op==DOWN_RANGE?-1:0;
                 if(s.preview)draft.notes[a][i]=*e;
                 if(last>i)i=last;

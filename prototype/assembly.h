@@ -98,7 +98,7 @@ static void gapDimension(int i,int x,int y){
     int state=deviceSpace();
     int a=tips[0].y,b=tips[1].y,mid=(a+b)/2;
     int axis=max(DIMENSION_GUTTER-8,tips[0].x-max(16,zoom*3));
-    COLORREF ink=gap<0?RED:inPageRange(i)&&inPageRange(i-1)?TEAL:RGB(53,65,78);
+    COLORREF ink=gap<0?RED:inPageRange(i)&&inPageRange(i-1)?TEAL:GUIDE_INK;
     int outside=b-a<16;
     for(int j=0;j<2;j++){
         int py=tips[j].y,dir=(j?-1:1)*(outside?-1:1);
@@ -109,6 +109,8 @@ static void gapDimension(int i,int x,int y){
     box(axis,min(a,b)-extra,1,magnitude(b-a)+1+2*extra,ink);
     char text[32];formatSP(text,gap*4);lstrcatA(text," sp");
     SelectObject(dc,ui);SetTextColor(dc,ink);
+    /* Keep pale lettering readable on both the page and gray desktop. */
+    if(ink==GUIDE_INK){SetBkMode(dc,OPAQUE);SetBkColor(dc,RGB(62,77,94));}
     RECT rect={axis-DIMENSION_GUTTER+8,mid-11,axis-8,mid+11};
     DrawTextA(dc,text,-1,&rect,DT_RIGHT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
     RestoreDC(dc,state);
@@ -382,7 +384,7 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     }else if(ctrl&&wp=='0'){assemblyZoom=0;panX=scrollY=0;InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_OEM_2||wp==VK_DIVIDE)SetFocus(entry);
     else if(wp==VK_F1)MessageBoxA(win,"Left / Right   Select slice\nShift+click or Shift+Left/Right   Extend on this page\nD or DST   Distribute gaps between fixed systems\nCtrl+Z / Ctrl+Shift+Z   Undo / redo placement\nUp / Down   Nudge   Shift for 1 sp\nHome   Reset\nB   Toggle page break before slice\nPgUp / PgDn   Change page\nCtrl+wheel   Zoom   Ctrl+0   Fit\nEnter   Engrave selected slice","Assembly",MB_OK);
-    else if((wp>=VK_F2&&wp<=VK_F4)||wp==VK_F11||wp==VK_F12||(ctrl&&(wp=='S'||wp=='O'||wp=='N')))return 0;
+    else if((wp>=VK_F2&&wp<=VK_F5)||wp==VK_F11||wp==VK_F12||(ctrl&&(wp=='S'||wp=='O'||wp=='N')))return 0;
     return 1;
 }
 
