@@ -136,3 +136,5 @@ Press / and submit one command at a time with Enter. Each row gives a working ex
 :PgUp    PgDn    Ctrl+0|Previous page, next page or fit the page in the window.|上一页、下一页或整页适应窗口。
 :Ctrl+P    File|Print the current page. File also offers slice printing and export.|打印当前页。File 菜单还可打印和导出单个片段。
 ~ALPHA TEST EDITION  ·  DECEMBER 2026   内部测试版   2026 年 12 月   URSUS  MUSIC ENGRAVING SYSTEM    User’s Guide   用户手册   Eisbär Music   alpha 0.1.22c    ©   1/128 1/64 1/32 1/16 1/8 1/4 1/2 1  全音符    128th 64th 32nd 16th Eighth Quarter Half Whole   一百二十八分 六十四分 三十二分 十六分 八分 四分 二分 全音符   时值键   Duration    Key   按键   第页
++Moving staff symbols in Engrave|在雕版工作区移动谱表符号
+Click a clef, key or time signature. Ctrl+F7 cycles at the onset. Tab selects individual accidentals or meter rows. Drag, use arrows or press Alt+Enter for offsets in sp. Home resets offsets. Delete hides the selection. H toggles visibility. Run RSP to respace.|单击谱号、调号或拍号。按 Ctrl+F7 在当前位置循环选择，按 Tab 选取单个变音记号或拍号的分子、分母。可拖动、用方向键微调，或按 Alt+Enter 以谱间距为单位输入偏移量。Home 重置偏移，Delete 隐藏所选符号，H 切换显示。输入 RSP 重新计算间距。

@@ -1,0 +1,30 @@
+# Ursus build history
+
+Each entry describes changes since the preceding successful Windows build on the same branch. Add the newest entry first. Include changes to commands, file compatibility and any testing limitations. Use the build number from Help > About when reporting a problem.
+
+Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
+
+## R0 alpha 0.1.23 | Staff symbols
+
+Previous build [49998461388](https://github.com/eisbarmusic/Ursus/actions/runs/49998461388), revision ef6da88.
+
+- In Engrave, select, offset or hide initial, changed and courtesy clefs and signatures. Adjust a key accidental or a time signature row independently.
+- Drag using the active grid or use arrows. Alt+Enter opens Properties. Home clears the selected offset. Delete hides the symbol and H toggles visibility. The underlying clef, key and meter remain in effect.
+- RSP includes additional horizontal clearance for moved symbols. Undo and redo cover offsets and visibility.
+- Slices with these edits use format 9. Keep a separate copy for older builds. Older projects remain readable. Edits belong to the staff and position, with up to 512 edited groups or parts per slice.
+
+## Development build [49998461388](https://github.com/eisbarmusic/Ursus/actions/runs/49998461388) | ef6da88
+
+Since [49994926088](https://github.com/eisbarmusic/Ursus/actions/runs/49994926088) at 07abae2.
+
+- Beam across barlines and clef, key and meter changes. Beam geometry follows staff positions as clefs change.
+- In Input, use CLF NEXT BA for a courtesy bass clef or CLF NEXT NONE to clear it. At the end of a complete system, CLF BA also works.
+- Shift+Up and Shift+Down retain the rhythmic position when the target staff has an onset there. Otherwise the caret goes to the end of entered music.
+
+## Earlier development history | through 07abae2
+
+These builds still displayed 0.1.22c. This section groups the work since the 0.1.22c baseline at a448773.
+
+- 616ba72 corrected spacing affected by spanning marks and overlapping glyph outlines in vector output.
+- fcd8f7b added boundary anchors, courtesy changes, key cancellation and additional clefs, and adjusted time signature digits.
+- 0fa8044 through 07abae2 established Windows build and test packaging.

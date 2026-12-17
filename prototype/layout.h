@@ -77,7 +77,10 @@ static int changeWidth(int a,int b,Signature q){
     KeyPlan k=keyPlan(a,b,q);
     int count=k.naturals+k.signs;
     int width=count?12*count+8+(k.naturals&&k.signs?6:0):0;
-    return (reserves(q,2)?width:0)+(q.num&&reserves(q,1)?42:0);
+    int at=b==cfg.bars?SC_NEXT:b;
+    int extra=width&&reserves(q,2)?staffExtra(a,SC_KEY,at,1):0;
+    if(q.num&&reserves(q,1))extra=max(extra,staffExtra(a,SC_TIME,at,1));
+    return (reserves(q,2)?width:0)+(q.num&&reserves(q,1)?42:0)+extra;
 }
 /* Anchor X in fortieths of a local space. The incoming anchor is
    refined from the visible staff-head ink during drawing. */
@@ -182,7 +185,7 @@ static void layout(int left,int right){
             int rule=right-cfg.rightInset[k]-strip-rules[cfg.rule[k][cfg.bars]].width;
             lines[k][cfg.bars]=rule;
             int id=cfg.next[k].clef;
-            if(id)rule-=scaled(k,MulDiv(clefAdvance[id-1],style.small,100)+SP(1));
+            if(id)rule-=scaled(k,MulDiv(clefAdvance[id-1],style.small,100)+SP(1)+staffExtra(k,SC_LAST,0,-1));
             stop=min(stop,rule);
             closingInset[limit]=max(closingInset[limit],scaled(k,SP(0.5)));
             if(cfg.rule[k][0])opening=max(opening,rules[cfg.rule[k][0]].width+SP(2));
@@ -204,9 +207,9 @@ static void layout(int left,int right){
                 Event *e=&s.notes[k][t];
                 if(e->clef&&!merged(k)){
                     boundary[t]=1;
-                    int b=clefBar(k,t),slot=scaled(k,clefSlot(e,b));
+                    int b=clefBar(k,t),slot=scaled(k,clefSlot(e,b)+staffExtra(k,SC_CLEF,t,-1));
                     if(b)preRule[t]=max(preRule[t],slot);
-                    else before[t]=max(before[t],min(250,slot));
+                    else before[t]=max(before[t],slot);
                 }
                 if(e->countGrace){
                     boundary[t]=1;

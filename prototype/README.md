@@ -1,4 +1,12 @@
-# Ursus alpha 0.1.22c (build 22c) | Classic Windows workspaces
+# Ursus R0 alpha 0.1.23 | Windows development build
+
+Report the number in Help > About. See BUILD.txt and CHANGELOG.md in the Windows ZIP.
+
+## Engrave | Clefs and signatures
+
+Click a symbol or press Ctrl+F7 at its onset. Add Shift to cycle backwards. Use the last onset for a courtesy symbol. Double-click a key accidental or a time signature row to select it individually. Tab and Shift+Tab cycle through the group and its parts.
+
+Drag or nudge with arrows. Alt+Enter opens Properties in sp. Home resets the selected offset. Delete hides the symbol without changing the music. Use Ctrl+F7 and H to restore it. Esc clears selection. Run RSP after horizontal adjustments. Save a separate copy when sharing with older builds, which cannot read slices containing these format 9 edits.
 
 ## Development branch | System boundaries
 

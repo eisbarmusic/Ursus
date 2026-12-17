@@ -1,6 +1,6 @@
 /* A single history slot swaps all changes made by one range command.
    Store just the active staff, and the marks needed on either side. */
-typedef struct {int a,count,len;Event events[1];} Batch;
+typedef struct {int a,count,len;StaffEdits edits;Event events[1];} Batch;
 /* The key handler enables merging only for repeated nudges of one target. */
 static int mergeNudge;
 static int saveBatch(int a){
@@ -8,7 +8,7 @@ static int saveBatch(int a){
     int len=endOf(a)+1;
     Batch *b=GlobalAlloc(GPTR,sizeof(Batch)+len*sizeof(Event)+MAXMARK*sizeof(Mark));
     if(!b){notice="Insufficient memory for undo.";return 0;}
-    b->a=a;b->count=nmarks;b->len=len;
+    b->edits=staffEdits;b->a=a;b->count=nmarks;b->len=len;
     CopyMemory(b->events,(s.preview?draft.notes[a]:s.notes[a]),len*sizeof(Event));
     CopyMemory(b->events+len,marks,nmarks*sizeof(Mark));
     int slot=head;saveAt(a,s.t);batchHistory[slot]=b;
@@ -16,6 +16,7 @@ static int saveBatch(int a){
 }
 static void swapBatch(int slot){
     Batch *b=batchHistory[slot];
+    static StaffEdits tmpEdits;tmpEdits=staffEdits;staffEdits=b->edits;b->edits=tmpEdits;dropStaffChoice();
     Event *events=s.preview?draft.notes[b->a]:s.notes[b->a];
     for(int i=0;i<b->len;i++){
         Event e=events[i];events[i]=b->events[i];b->events[i]=e;

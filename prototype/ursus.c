@@ -56,6 +56,7 @@ static void label(int x,int y,HFONT font,COLORREF c,const char *str){
 #include "rich.h"
 #include "mark_draw.h"
 #include "house_dialog.h"
+#include "staff_edit.h"
 static void timeDigit(int x,int y,int digit){
     /* Aim half a line thickness into the staff line. Offset in device
        space so the correction survives sub-tenth-sp vector resolution. */
@@ -70,6 +71,17 @@ static void digits(int x,int y,int n){
     int first=advance(0xe081);
     x-=(first+width)/2;
     timeDigit(x,y,1);timeDigit(x+first,y,n%10);
+}
+static void staffMeter(int a,int b,int tick,int x,int y,int common,int num,int den){
+    StaffRef ref={b,a,SC_TIME,0};
+    if(common){staffGlyph(ref,tick,x,y,0xe08a,1,100);return;}
+    for(int j=0;j<2;j++){
+        ref.part=j+1;
+        int n=j?den:num,cy=y+(j?10:-10);
+        int width=advance(0xe080+n%10)+(n>=10?advance(0xe081):0);
+        int state=staffBegin(ref,tick,x-width/2,cy,width,10,10);
+        if(state){digits(x,cy,n);RestoreDC(dc,state);}
+    }
 }
 static int keyOffset(int n){return cfg.keySig<0?(102*n+5)/10:12*n;}
 static int keyWidth(void){return keyOffset(max(cfg.keySig,-cfg.keySig));}
@@ -100,12 +112,13 @@ static void smallClef(int a,int t,int px,int y,Event *e){
                 for(int j=1;j<n;j++)left=min(left,pts[j].x);
                 width=dragUnits(a,edge-left);
             }
-            outgoingX[a]-=40+width;
+            StaffOffset move=staffLive((StaffRef){0,a,SC_LAST,0});
+            if(!move.hidden)outgoingX[a]-=40+width-move.x;
             if(voice(a)>0&&merged(a+1))outgoingX[a+1]=outgoingX[a];
         }
         x=0;
     }
-    glyph(x,y+clefs[id].offset,code,INK);
+    staffGlyph((StaffRef){b==cfg.bars?0:t,a,b==cfg.bars?SC_LAST:SC_CLEF,0},t,x,y+clefs[id].offset,code,0,style.small);
     RestoreDC(dc,state);SelectObject(dc,old);DeleteObject(music);music=old;
 }
 /* Use the same reference-space x coordinates for staves and connectors. */
@@ -164,19 +177,18 @@ static void drawStaff(int a,int x,int y,int right){
 
     measureHead=1;headInk=x*4;
     int id=cfg.bass[a];
-    glyph(x+10,y+clefs[id].offset,clefs[id].glyph,INK);
+    staffGlyph((StaffRef){0,a,SC_HEAD,0},0,x+10,y+clefs[id].offset,clefs[id].glyph,0,100);
     if(!(cfg.change[a][0].hidden&2))for(int i=0;i<max(cfg.keySig,-cfg.keySig);i++){
         int step=keyStep(id,cfg.keySig,i);
-        centered(x+50+keyOffset(i),y-5*step,cfg.keySig>0?0xe262:0xe260,INK);
+        staffGlyph((StaffRef){0,a,SC_KEY,i+1},0,x+50+keyOffset(i),y-5*step,cfg.keySig>0?0xe262:0xe260,1,100);
     }
     int meter=x+(reserves(cfg.change[a][0],2)?keyWidth():0)+64;
-    if(cfg.change[a][0].hidden&1){}else if(cfg.common)centered(meter,y,0xe08a,INK);
-    else {digits(meter,y-10,cfg.num);digits(meter,y+10,cfg.den);}
+    if(!(cfg.change[a][0].hidden&1))staffMeter(a,0,0,meter,y,cfg.common,cfg.num,cfg.den);
     measureHead=0;
     incomingX[a]=headInk+MulDiv(incomingGap,40,100);
     if(voice(a)>0&&merged(a+1))incomingX[a+1]=incomingX[a];
     for(int b=1;b<=cfg.bars;b++){
-        int final=b==cfg.bars,t=barStart(&cfg,a,b);
+        int final=b==cfg.bars,t=barStart(&cfg,a,b),slot=final?SC_NEXT:b;
         Signature q=final?cfg.next[a].sig:cfg.change[a][b];
         int clef=clefAt(a,final?t-1:t);
         if(final&&cfg.next[a].clef){
@@ -187,15 +199,14 @@ static void drawStaff(int a,int x,int y,int right){
         if(q.key&&reserves(q,2)){
             KeyPlan k=keyPlan(a,b,q);
             for(int j=0;j<k.naturals;j++,left+=12)
-                if(!(q.hidden&2))centered(left,y-5*keyStep(clef,k.oldKey,k.first+j),0xe261,INK);
+                if(!(q.hidden&2))staffGlyph((StaffRef){slot,a,SC_KEY,j+1},t,left,y-5*keyStep(clef,k.oldKey,k.first+j),0xe261,1,100);
             if(k.naturals&&k.signs)left+=6;
             for(int j=0;j<k.signs;j++,left+=12)
-                if(!(q.hidden&2))centered(left,y-5*keyStep(clef,k.value,j),k.value>0?0xe262:0xe260,INK);
+                if(!(q.hidden&2))staffGlyph((StaffRef){slot,a,SC_KEY,k.naturals+j+1},t,left,y-5*keyStep(clef,k.value,j),k.value>0?0xe262:0xe260,1,100);
             if(k.signs||k.naturals)left+=8;
         }
         if(q.num&&!(q.hidden&1)){
-            if(q.common)centered(left+9,y,0xe08a,INK);
-            else{digits(left+9,y-10,q.num);digits(left+9,y+10,q.den);}
+            staffMeter(a,slot,t,left+9,y,q.common,q.num,q.den);
         }
     }
     }
@@ -333,7 +344,7 @@ static void staffFrame(int x,int right,int *posY,int systemic){
     geometry(p,types,n,-1);
 }
 static void paintSystem(int origin,int topLine,int h){
-    signCount=hitCount=0;ZeroMemory(markVisible,sizeof markVisible);
+    staffCount=signCount=hitCount=0;ZeroMemory(markVisible,sizeof markVisible);
     int state=SaveDC(dc);
     SetMapMode(dc,MM_ANISOTROPIC);
     SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
@@ -353,7 +364,10 @@ static void paintSystem(int origin,int topLine,int h){
     for(int i=0;i<cfg.count;i++){
         if(merged(i))continue;
         Signature q=cfg.change[i][0];
-        int width=scaled(i,62+(reserves(q,2)?keyWidth():0)+(reserves(q,1)?38:0));
+        int extra=staffExtra(i,SC_HEAD,0,1);
+        if(cfg.keySig&&reserves(q,2))extra=max(extra,staffExtra(i,SC_KEY,0,1));
+        if(reserves(q,1))extra=max(extra,staffExtra(i,SC_TIME,0,1));
+        int width=scaled(i,62+(reserves(q,2)?keyWidth():0)+(reserves(q,1)?38:0)+extra);
         headWidth=max(headWidth,width);
     }
     systemX=MulDiv(x,zoom,10);
@@ -449,7 +463,7 @@ static void scoreView(int w,int h){
     if(assembly)drawAssembly(left,start);
     else paintSystem(left,start+inset,MulDiv(h,10,zoom));
     RestoreDC(dc,state);
-    if(!assembly){drawGuides(w,h-STRIP-logHeight-barH);handles();markHandles();signHandles(w-DOCK,h-STRIP-logHeight-barH);}
+    if(!assembly){drawGuides(w,h-STRIP-logHeight-barH);handles();markHandles();signHandles(w-DOCK,h-STRIP-logHeight-barH);staffHandles(w-DOCK,h-STRIP-logHeight-barH);}
     RECT corner={w-DOCK-barW,h-STRIP-logHeight-barH,w-DOCK,h-STRIP-logHeight};
     FillRect(dc,&corner,GetSysColorBrush(COLOR_BTNFACE));
     int cw=max(1,corner.left),ch=max(1,corner.top-TOPBAR);
@@ -510,7 +524,7 @@ static const int grids[]={40,20,10,5,0};
 static const char *markActions[]={"CRE","DIM","ACC","STA","TEN","STI","MAR","FER","TR","TURN","MOR","INV",
     "DYN ppp","DYN pp","DYN p","DYN mp","DYN mf","DYN f","DYN ff","DYN fff","DYN sfz","DYN fp"};
 static void resetView(void){
-    panX=scrollY=0;follow=1;signStaff=-1;noteFocus=1;ready();
+    dropStaffChoice();panX=scrollY=0;follow=1;signStaff=-1;noteFocus=1;ready();
 }
 static void restEdit(int step){
     if(selected>=0){
@@ -527,7 +541,8 @@ static void restEdit(int step){
     notice=e->hidden?"Rest hidden   H to show":"Rest   H to hide";
 }
 static int projectCommand(HWND win,const char *v){
-    if(!lstrcmpA(v,"HID"))restEdit(0);
+    if(staffActive()&&(!lstrcmpA(v,"HID")||!lstrcmpA(v,"DEL")))staffKey(*v=='H'?'H':VK_DELETE,0);
+    else if(!lstrcmpA(v,"HID"))restEdit(0);
     else if(!lstrcmpA(v,"HR")&&!s.preview){
         s.rest=2;s.pendingSign=graceMode=0;s.pitch=center(s.staff);
         notice="Hidden rest   Enter duration";
@@ -717,7 +732,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(pt.y<TOPBAR||pt.y>=client.bottom-STRIP-logHeight-barH||pt.x>=client.right-DOCK-barW)return 0;
         if(!ranged()){
             signStaff=-1;
-            if(hitSign(pt.x,pt.y))signDragging=0;
+            dropStaffChoice();
+            if(staffHit(pt.x,pt.y,0,0)){}
+            else if(hitSign(pt.x,pt.y))signDragging=0;
             else if(!hitMark(pt.x,pt.y)){
                 selected=-1;
                 if(!s.preview||!hitBeam(pt.x,pt.y)){editA=-1;pickNote(pt.x,pt.y,0,0);}
@@ -726,8 +743,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         HMENU pop=CreatePopupMenu();
         AppendMenuA(pop,MF_STRING,PROP,"Properties...\tAlt+Enter");
         if(ranged()&&s.preview)AppendMenuA(pop,MF_STRING,ALIGN_TEXT,"Align text");
-        if(signStaff<0)AppendMenuA(pop,MF_STRING,723,"Flip\tX");
-        if(s.preview&&!ranged()&&(selected>=0||signStaff>=0||editA>=0))AppendMenuA(pop,MF_STRING,RESET_OFFSET,"Reset\tHome");
+        if(staffActive())AppendMenuA(pop,MF_STRING,518,"Hide symbol");
+        else if(signStaff<0)AppendMenuA(pop,MF_STRING,723,"Flip\tX");
+        if(s.preview&&!ranged()&&(selected>=0||signStaff>=0||editA>=0||staffActive()))AppendMenuA(pop,MF_STRING,RESET_OFFSET,"Reset\tHome");
         if(selected>=0&&marks[selected].kind==WORDS)AppendMenuA(pop,MF_STRING,724,"Edit text...");
         if(selected>=0)AppendMenuA(pop,MF_STRING,725,"Delete mark");
         ClientToScreen(win,&pt);InvalidateRect(win,NULL,FALSE);
@@ -744,7 +762,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             cycleHit=GetKeyState(VK_CONTROL)<0;
             int x=(short)LOWORD(lp),y=(short)HIWORD(lp);
             signStaff=-1;
-            if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&hitSign(x,y)){SetCapture(win);}
+            dropStaffChoice();
+            if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&staffHit(x,y,msg==WM_LBUTTONDBLCLK,1)){SetCapture(win);}
+            else if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&hitSign(x,y)){SetCapture(win);}
             else if(!selecting&&!(wp&MK_SHIFT)&&hitMark(x,y)){
                 if(!cycleHit&&msg==WM_LBUTTONDBLCLK&&marks[selected].kind==WORDS)textDialog(win);
                 else if(s.preview&&!cycleHit){markDrag=1;SetCapture(win);}
@@ -772,6 +792,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(panning){panning=0;ReleaseCapture();}
         return 0;
     case WM_MOUSEMOVE:
+        if(staffDrag){staffMotion((short)LOWORD(lp),(short)HIWORD(lp),0);InvalidateRect(win,NULL,FALSE);return 0;}
         if(signDragging&&signStaff>=0){
             signPreview=limitSign(signOrigin+dragDelta(signStaff,(short)LOWORD(lp)-signStart));
             InvalidateRect(win,NULL,FALSE);return 0;
@@ -796,6 +817,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         }
         return 0;
     case WM_LBUTTONUP:
+        if(staffDrag){staffMotion((short)LOWORD(lp),(short)HIWORD(lp),1);ReleaseCapture();InvalidateRect(win,NULL,FALSE);return 0;}
         if(signDragging&&signStaff>=0){
             signDragging=0;
             storeSign(signOrigin+dragDelta(signStaff,(short)LOWORD(lp)-signStart));
@@ -819,6 +841,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(GetCapture()==win)ReleaseCapture();
         return DefWindowProcA(win,msg,wp,lp);
     case WM_CAPTURECHANGED:
+        if(staffDrag){staffDrag=0;InvalidateRect(win,NULL,FALSE);}
         if(markDrag&&selected>=0){marks[selected]=mouseMark;InvalidateRect(win,NULL,FALSE);}
         if(signDragging){signDragging=0;InvalidateRect(win,NULL,FALSE);}
         if(dragging){editL=originL;editR=originR;InvalidateRect(win,NULL,FALSE);}
@@ -984,7 +1007,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==501){key('R',1);InvalidateRect(win,NULL,FALSE);return 0;}
         return SendMessageA(win,WM_KEYDOWN,wp,0);
     case WM_SYSKEYDOWN:
-        if(wp==VK_RETURN&&!setup&&!markDrag&&!dragging&&!signDragging){if(!(lp&(1L<<30)))properties(win);return 0;}
+        if(wp==VK_RETURN&&!setup&&!markDrag&&!dragging&&!signDragging&&!staffDrag){if(!(lp&(1L<<30)))properties(win);return 0;}
         if(wp==VK_F10&&!(lp&(1L<<29)))return SendMessageA(win,WM_KEYDOWN,wp,lp);
         break;
     case WM_SYSKEYUP:
@@ -992,8 +1015,10 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         break;
     case WM_KEYDOWN:
         if(wp==VK_F12){if(!(lp&(1L<<30)))toggleLog(win);return 0;}
-        if(markDrag||dragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
+        if(staffDrag||markDrag||dragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
         if(signDragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
+        if(staffKey(wp,GetKeyState(VK_SHIFT)<0)){InvalidateRect(win,NULL,FALSE);return 0;}
+        if(wp==VK_F9||(wp>=VK_F2&&wp<=VK_F4)||wp==VK_F11)dropStaffChoice();
         if(signKey(wp,GetKeyState(VK_SHIFT)<0)){InvalidateRect(win,NULL,FALSE);return 0;}
         if(wp!=VK_SHIFT&&wp!=VK_CONTROL&&wp!=VK_SPACE&&wp!=VK_F8&&wp!=VK_MENU&&wp!=VK_OEM_2&&wp!=VK_DIVIDE&&wp!='Z')signStaff=-1;
         if(wp==VK_F8){
@@ -1868,6 +1893,36 @@ static int test(HWND win){
     for(int b=1;b<=3;b++){
         int edge=b==3?850-rules[BL_FINAL].width:lines[0][b];
         CHECK(magnitude(edge-xpos[0][b*WHOLE-512]+5-stride)<=1);
+    }
+    /* Engrave-only adjustments survive a project round trip. */
+    clearSlices();cfg=initial;cfg.bars=2;cfg.keySig=3;
+    cfg.change[0][1]=(Signature){3,4,0,6,0};cfg.next[0].clef=2;reset();
+    key('6',0);line(win,"CLF BA");key('6',0);
+    preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    {
+        StaffRef accidental={0,0,SC_KEY,2},meter={1,0,SC_TIME,1};
+        RECT box;Properties prop;
+        CHECK(staffBox(accidental,&box));
+        int x=(box.left+box.right)/2,y=(box.top+box.bottom)/2;
+        CHECK(staffHit(x,y,0,0)&&staffChoice.kind==SC_KEY&&!staffChoice.part);
+        CHECK(staffKey(VK_TAB,0)&&staffChoice.part==1);
+        CHECK(staffHit(x,y,1,0)&&sameStaffRef(staffChoice,accidental));
+        CHECK(staffKey(VK_RIGHT,0)&&staffLive(accidental).x>0);
+        CHECK(staffKey(VK_HOME,0)&&!staffEdits.count);
+        CHECK(readTarget(&prop)&&prop.type==PT_STAFF);
+        CHECK(applyTarget(prop,40,-10,0,0,0,0,0,&prop));
+        line(win,"RSP");CHECK(staffExtra(0,SC_KEY,0,1)==10);
+        CHECK(staffBox(meter,&box));
+        CHECK(staffBox((StaffRef){512,0,SC_CLEF,0},&box));
+        CHECK(staffBox((StaffRef){0,0,SC_LAST,0},&box));
+        chooseStaff(meter,WHOLE);
+        CHECK(staffKey(VK_DELETE,0)&&staffLive(meter).hidden);
+        SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!staffLive(meter).hidden);
+        SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(staffLive(meter).hidden);
+        dropStaffChoice();s.t=0;localMark(0);CHECK(staffActive());
+        CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+        CHECK(openProject(path)&&DeleteFileW(path));
+        CHECK(staffValue(&staffEdits,meter).hidden&&staffValue(&staffEdits,accidental).y==-10);
     }
     /* A shared onset wins over the destination tail. A sustained
        note and an empty staff retain the normal append behavior. */

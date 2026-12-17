@@ -5,6 +5,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   windows:
     runs-on: windows-2022
@@ -13,6 +14,35 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Identify this build and the previous passing build on this branch
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $repo = $env:GITHUB_REPOSITORY
+          $branch = $env:GITHUB_REF_NAME
+          $run = $env:GITHUB_RUN_NUMBER
+          $sha = $env:GITHUB_SHA
+          $header = Get-Content prototype/splash.h -Raw
+          $header = $header.Replace(' local"', " #$run`"")
+          Set-Content prototype/splash.h $header -Encoding utf8NoBOM
+          $previous = gh api --method GET "repos/$repo/actions/workflows/windows.yml/runs" -f branch="$branch" -f status=success -f per_page=1 --jq '.workflow_runs[0]'
+          if ($LASTEXITCODE) { throw 'Cannot determine previous Windows build' }
+          $base = $previous | ConvertFrom-Json
+          @("Ursus Windows #$run", "Branch $branch", "Commit $sha", "https://github.com/$repo/actions/runs/$env:GITHUB_RUN_ID") | Set-Content BUILD.txt
+          if ($base) {
+            $from = $base.head_sha
+            "Previous build #$($base.run_number)  $from" >> BUILD.txt
+            if ($from -eq $sha) { "Rebuild of the same source" >> BUILD.txt }
+            else {
+              "https://github.com/$repo/compare/$from...$sha" >> BUILD.txt
+              git log --reverse --format="%h %s" "$from..$sha" >> BUILD.txt
+              if ($LASTEXITCODE) { throw 'Cannot generate build history' }
+            }
+          } else { "First successful Windows build on this branch" >> BUILD.txt }
+          Get-Content BUILD.txt
       - name: Install Zig 0.17.1
         shell: pwsh
         run: |
@@ -37,11 +67,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -Type Directory -Path test-build
+          Copy-Item CHANGELOG.md,BUILD.txt test-build
           Copy-Item prototype/Ursus-22c.exe test-build/Ursus.exe
           Copy-Item prototype/Fonts,examples test-build -Recurse
           Copy-Item prototype/HouseStyle.ini,prototype/README.md test-build
       - uses: actions/upload-artifact@v4
         with:
-          name: Ursus-Windows-test
+          name: Ursus-Windows-${{ github.run_number }}
           path: test-build/
           retention-days: 7

@@ -24,11 +24,30 @@ static int moveLabels(int align,int dx,int dy){
 }
 static void localMark(int reverse){
     int a=selected>=0?marks[selected].a:s.staff,t=selected>=0?marks[selected].t:s.t;
-    for(int j=1;j<=nmarks;j++){
-        int i=((selected<0?(reverse?0:nmarks-1):selected)+nmarks+(reverse?-j:j))%nmarks;
-        if((markVisible[i]||marks[i].hidden)&&marks[i].a==a&&marks[i].t<=t&&marks[i].end>=t){selectMark(i);return;}
+    static int ids[MAXMARK+8192];
+    int n=0,current=-1;
+    for(int i=0;i<nmarks;i++){
+        if(!(markVisible[i]||marks[i].hidden)||marks[i].a!=a||marks[i].t>t||marks[i].end<t)continue;
+        if(selected==i)current=n;
+        ids[n++]=i;
     }
-    notice="No mark at this onset.";
+    if(s.preview&&!assembly){
+        int end=endOf(a);
+        /* Courtesy objects share the last onset's keyboard cycle. */
+        if(t==end)while(t>0&&!s.notes[a][--t].dur){}
+        for(int i=0;i<staffCount;i++){
+            StaffHit *h=staffHits+i;
+            if(h->ref.a!=a||(h->tick!=t&&!(h->tick==end&&t+s.notes[a][t].dur==end)))continue;
+            StaffRef group=wholeStaffRef(h->ref);
+            if(i&&sameStaffRef(group,wholeStaffRef(staffHits[i-1].ref)))continue;
+            if(staffActive()&&sameStaffRef(group,wholeStaffRef(staffChoice)))current=n;
+            ids[n++]=-1-i;
+        }
+    }
+    if(!n){notice="No mark at this onset.";return;}
+    int id=ids[current<0?(reverse?n-1:0):(current+n+(reverse?-1:1))%n];
+    if(id>=0)selectMark(id);
+    else chooseStaff(wholeStaffRef(staffHits[-1-id].ref),t);
 }
 static int readOffset(const char *v,int *out){
     int sign=1,n=0,k=0,unit=1000;
@@ -38,11 +57,16 @@ static int readOffset(const char *v,int *out){
     if(!k||*v||n>1000000||n*unit%25)return 0;
     *out=sign*n*unit/25;return magnitude(*out)<=50000;
 }
-enum {PT_MARK,PT_BEAM,PT_SIGN,PT_TEXTS,PT_NOTE};
+enum {PT_MARK,PT_BEAM,PT_SIGN,PT_TEXTS,PT_NOTE,PT_STAFF};
 typedef struct {int type,a,t,x,y,side,cue,kind,opening,hidden,member,pitch,value,dots;LineStyle line;char desc[512],dynamic[112];} Properties;
 static int readTarget(Properties *p){
     ZeroMemory(p,sizeof *p);p->a=s.staff;p->t=s.t;
-    statusLine(p->desc,700);
+    if(staffActive()){
+        StaffOffset q=staffLive(staffChoice);
+        p->type=PT_STAFF;p->x=q.x;p->y=q.y;p->hidden=q.hidden;
+        staffDescription(p->desc);return 1;
+    }
+    statusLine(p->desc,sizeof p->desc);
     if(ranged()){
         int events,labels;rangeCounts(&events,&labels);
         if(!labels||!s.preview){notice="Select labels in Engrave for a group move.";return 0;}
@@ -75,6 +99,7 @@ static int readTarget(Properties *p){
     char *q=p->desc;while(*q&&*q!='|')q++;*q=0;return 1;
 }
 static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int opening,int mirror,Properties *edit){
+    if(p.type==PT_STAFF)return storeStaff(x,y,edit->hidden);
     if(p.type==PT_NOTE&&magnitude(x)>3200)return 0;
     if(linear(kind)&&!validLine(edit->line))return 0;
     if(p.type==PT_NOTE&&!s.notes[p.a][p.t].n&&(y%20||magnitude(y)>1280))return 0;
@@ -140,6 +165,10 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         numberRow(w,10,beam?"Left offset (sp)":relative?"Move X (sp)":"X offset (sp)",38,p.x,enabled||(p.type==PT_NOTE&&s.preview));
         numberRow(w,11,beam?"Right offset (sp)":relative?"Move Y (sp)":"Y offset (sp)",68,p.y,(enabled&&p.type!=PT_SIGN)||(rest&&s.preview));
         field(w,0,"STATIC",rest?"Rest Y in 0.5 sp steps":beam?"0.05 sp steps, +/-4 sp":p.type==PT_SIGN?"Y locked, X +/-80 sp":relative?"Relative to current position":"Positive Y moves down",246,41,172,0);
+        if(p.type==PT_STAFF){
+            field(w,30,"BUTTON","Hidden",12,103,112,BS_AUTOCHECKBOX);
+            CheckDlgButton(w,30,p.hidden);
+        }
         if(mark||beam||p.type==PT_NOTE){
             field(w,0,"STATIC",mark?"Placement":"Stem direction",12,103,128,0);
             const char *labels[]={"Automatic",mark?"Above":"Up",mark?"Below":"Down"};

@@ -101,6 +101,7 @@ typedef struct {
     WCHAR pendingSign;int dots;
 } Score;
 static Score s,draft;
+#include "staff_offsets.h"
 static int voice(int a){return cfg.pair[a]?1:a&&cfg.pair[a-1]?-1:0;}
 static int merged(int a){return s.preview&&setup!=NEW_SYSTEM&&voice(a)<0;}
 static int restY(int a,const Event *e){return 5*e->restSteps-voice(a)*30;}
@@ -163,6 +164,7 @@ static int tail(int a){
 static void resetMarks(void);
 static void reset(void){
     for(int i=0;i<64;i++)freeBatch(i);
+    staffEdits.count=staffFrozen.count=0;dropStaffChoice();
     graceMode=cueMode=0;resetMarks();ZeroMemory(&s,sizeof s);
     clearEdits();anchor=dotStaff=-1;selecting=stemMode=0;s.pitch=center(0);
     past=future=0;scrollY=0;follow=1;
@@ -365,7 +367,7 @@ static void key(int k,int shift){
     notice="";
     if(s.preview){
         if(k==VK_SPACE){s.aligned=1;captureSpacing();notice="Respaced with current offsets";return;}
-        if(k==VK_ESCAPE||k==VK_F3)CopyMemory(&s,&draft,sizeof s);
+        if(k==VK_ESCAPE||k==VK_F3){dropStaffChoice();CopyMemory(&s,&draft,sizeof s);}
         return;
     }
     if(k==UNDO_EDIT||k==REDO_EDIT){restore(k==REDO_EDIT);return;}

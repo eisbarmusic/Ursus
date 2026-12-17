@@ -54,7 +54,8 @@ static void statusLine(char *b,int width){
     }
     char pos[96],x[24],y[24],spacing[24];address(pos);
     const char *mode=s.preview?"ENGRAVE":"INPUT";
-    if(signStaff>=0&&s.preview){
+    if(staffActive()){staffDescription(b);}
+    else if(signStaff>=0&&s.preview){
         int d=signDragging?signPreview:s.notes[signStaff][signTimeIndex].signX[signMember];
         formatSP(x,d);wsprintfA(b,"%s   %s   Accidental %d   X %s sp   Y locked   Tab cycles",mode,pos,signMember+1,x);
     }else if(selected>=0&&selected<nmarks){

@@ -31,6 +31,7 @@ static int arpInset(Event *e){
     return d;
 }
 static void captureSpacing(void){
+    staffFrozen=staffEdits;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&s.notes[a][t];
         Clearance *q=&manual[a][t];q->left=q->right=q->tuck=0;
@@ -71,6 +72,7 @@ static void resetMarks(void){
 }
 static int wholeGrip(int kind){return kind<=TIE?5:0;}
 static void selectMark(int i){
+    dropStaffChoice();
     selected=i;handle=i>=0?wholeGrip(marks[i].kind):0;editA=-1;noteFocus=0;cancelSpan();
     if(i>=0){notice=s.preview?"Mark selected    Del removes    Tab handles    Arrows move    X flips    Esc deselects":"Mark selected    Del removes    F4 to adjust in Engrave";}
 }

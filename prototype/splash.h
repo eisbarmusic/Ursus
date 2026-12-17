@@ -1,4 +1,4 @@
-#define URSUS_VERSION "alpha 0.1.22c"
+#define URSUS_VERSION "R0 alpha 0.1.23 local"
 #define ABOUT_URSUS 840
 static HWND splash;
 static LRESULT CALLBACK splashProc(HWND win,UINT msg,WPARAM wp,LPARAM lp){

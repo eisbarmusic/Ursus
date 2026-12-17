@@ -7,6 +7,7 @@ typedef DWORD (WINAPI *GlyphIndices)(HDC,LPCWSTR,int,LPWORD,DWORD);
 static int alternateBraces;
 /* Distances above and below the glyph origin in 1/20 sp. */
 static int inkAbove[0x263],inkBelow[0x263];
+static int staffInkDX;
 static int digitBottom[10],headRight[0x263],measureHead,headInk;
 /* Measure descents in thousandths of an em. A screen-size measurement
    would round away the fractions that matter in vector output. */
@@ -116,7 +117,7 @@ static void glyph(int x,int baseline,WCHAR c,COLORREF color){
     if(measureHead&&c>=0xe000&&c<=0xe262){
         int edge=headRight[c-0xe000];
         if(!edge)edge=advance(c)*4;
-        headInk=max(headInk,x*4+edge);
+        headInk=max(headInk,x*4+edge+staffInkDX);
     }
     SetTextColor(dc,color);
     UINT align=SetTextAlign(dc,TA_BASELINE|TA_LEFT);
