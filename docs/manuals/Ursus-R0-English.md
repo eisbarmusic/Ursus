@@ -1,0 +1,551 @@
+# Ursus R0 reference manual
+
+Alpha 0.1.23  /  Windows build 14
+
+## Task index
+
+- [2 Projects and workspaces](#2-projects-and-workspaces) — Open, save or switch slices. Use the command strip and history.
+
+- [3 Page and staff layout](#3-page-and-staff-layout) — Set dimensions, staff sizes, gaps, margins, braces and barlines.
+
+- [4 Clefs, keys and meters](#4-clefs-keys-and-meters) — Change a signature, hide it or add a courtesy change.
+
+- [5 Notes, chords and rests](#5-notes-chords-and-rests) — Choose pitch and duration, add dots, repeat chords or repair gaps.
+
+- [6 Voices, tuplets and small notes](#6-voices-tuplets-and-small-notes) — Pair two voices, enter tuplets, add grace notes or resize cues.
+
+- [7 Selections, beams and stems](#7-selections-beams-and-stems) — Select or repeat a passage, remove a beam, flip or adjust a stem.
+
+- [8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets) — Respace music, move accidentals, edit signatures and use the grid.
+
+- [9 Slurs, ties and system edges](#9-slurs-ties-and-system-edges) — Create a curve, continue it on another slice or center its shoulders.
+
+- [10 Marks, dynamics and text](#10-marks-dynamics-and-text) — Apply articulations, draw hairpins and lines, format or align labels.
+
+- [11 Assembly and page breaks](#11-assembly-and-page-breaks) — Measure clear gaps, distribute systems or start a new page.
+
+- [12 House style, output and troubleshooting](#12-house-style-output-and-troubleshooting) — Manage fonts and styles, print a slice, export a page or diagnose a problem.
+
+- [13 Command index](#13-command-index) — Find the reference page for a command code.
+
+## 2 Projects and workspaces
+
+A slice is one system of music. Setup defines the staves and bars, Input records the music, Engrave adjusts its appearance, and Assembly places slices on pages. One staff space (sp) is the distance between adjacent staff lines.
+
+### Switch workspaces
+
+- `F2 · SET` — Setup defines the system, signatures and page.
+
+- `F3 · INP` — Input edits the rhythmic draft, with paired voices on separate rows.
+
+- `F4 · ENG` — Engrave aligns the music, merges paired rows and enables graphical adjustments.
+
+- `F5 · ASM` — Assembly places slices on pages. F11 also works.
+
+- `F1` / `F8` / `F12` — Open help, toggle the palette or show command history. HIS also opens history.
+
+### Run commands
+
+Press / from the score. Type a command in the upper row and press Enter. Read the status below it. Use Up or Down to recall previous commands. Esc cancels a prompt or returns focus to the score.
+
+Enter one command per line. In Setup, supply arguments together or enter a command such as SYS alone and answer the prompts. Finish any active prompt before changing workspace.
+
+### Manage .urs files
+
+- `Ctrl+N` / `Ctrl+O` — Start a new project or open a file. Finish Setup before saving.
+
+- `Ctrl+S` — Save to the current file. An untitled project prompts for a name. Check the title bar.
+
+- `Ctrl+Shift+S` — Save As. Subsequent saves update the new copy. R0 has no autosave.
+
+- `Ctrl+Z` / `Ctrl+Shift+Z` — Undo or redo. Save before switching slices because the undo history is cleared.
+
+### Manage slices
+
+- `NXT` — Append a slice based on the preceding system. Check the inherited settings and confirm with INP.
+
+- `SLC` / `SLC 2` — Open the slice list or go directly to slice 2.
+
+- `PRE` / `NXS` — Previous or next slice. Ctrl+PgUp and Ctrl+PgDn are equivalent.
+
+[Task index](#task-index)
+
+## 3 Page and staff layout
+
+Use Setup (F2). Page dimensions and margins use millimetres. System offsets use sp. Page margins and system insets are cumulative.
+
+### Define the page
+
+- `PAG A4` / `PAG 210 297` — Paper preset or width and height in mm. PAG opens the dialog.
+
+- `MGN 18 20 18 20` — Page margins in mm, left, top, right, bottom.
+
+- `PLT 82.5` / `TOP 8` — Plate width and first staff inset in sp. TOP AUTO resets.
+
+### Define the system
+
+- `SYS 2 10 0` — Two staves, 10 sp of left indent and no extra right indent. The order is staff count, left, right. A system supports 1–26 rows.
+
+- `BAR 2` — Set the number of bars in this slice, from 1 to 6. Staff letters run from A at the top. Bar numbers restart at 1 in every slice.
+
+- `GAP 12` / `GAP A 8` — All staff gaps or only the gap below A. GAP A AUTO resets.
+
+- `EDGE ALL 2 0` / `EDGE B 3 4` — Left/right system insets or extra insets on B.
+
+- `RAS ALL 3` / `RAS B 1.375mm` — Rastral number or physical size of one staff space.
+
+Rastral sizes 0 through 8 correspond to 2.300, 1.975, 1.850, 1.750, 1.625, 1.500, 1.375, 1.200 and 0.925 mm per sp. For a custom size, include mm with no intervening space.
+
+### Group staves and join barlines
+
+- `BRK A B BRACE` — Brace A through B. Use BRACKET for a square bracket. Repeat to layer groups. BRK POP removes the last group. BRK NONE clears them.
+
+- `SBL` / `BLC A B` — SBL toggles the initial system barline. BLC connects ordinary barlines across A and B. BLC ALL joins all rows. BLC NONE separates them.
+
+- `BLN *2 DOUBLE` — Double barline after bar 2 on every staff. Use A2 for A only, 0 for the start, LAST for the end. Types are SINGLE, DOUBLE, FINAL, START, END and BOTH.
+
+[Task index](#task-index)
+
+## 4 Clefs, keys and meters
+
+### Initial signatures in Setup
+
+- `CLF TR BA` — Supply one clef per staff, top to bottom. TR treble, BA bass, AL alto, TE tenor, PE percussion. The percussion middle line uses C4 for pitch entry.
+
+- `KSG -2` — Two flats. Use positive values for sharps, negative for flats and 0 for no accidentals. Range is −7 to 7.
+
+- `TSG 4/4` / `TSG COMMON` — Use a numeric meter or the common-time symbol. Beat addresses count the denominator unit, including in compound meters.
+
+### Change a signature within the slice
+
+- `KSC A2 -2` — In Setup, change the key at the start of bar 2 on A. Use \*2 for all staves. KSC \*2 0 cancels the preceding key. KSC \*2 NONE removes the change.
+
+- `TSC *2 3/4` — Change bar 2 onward to 3/4 on every staff. TSC \*2 NONE removes the change.
+
+- `VIS *1 TIME HIDE` — Choose TIME or KEY. SHOW displays the signature. HIDE hides it and releases its space. KEEP hides it but retains the space.
+
+- `CLF BA` / `CLF NONE` — In Input, place a small clef at the caret or remove it. At a bar boundary the clef appears before the barline, with a 1 sp gap.
+
+### Show the next system’s signatures
+
+- `CLF NEXT BA` — In Input, add a courtesy clef from any position. CLF BA also works at the end of a full system. CLF NEXT NONE clears it.
+
+- `CLC ANEXT TE` — In Setup, put a tenor clef on staff A before the final barline. Use \*NEXT to address all staves.
+
+- `KSC *NEXT 0` / `TSC *NEXT 3/4` — Courtesy key and time signatures occupy a separate strip after the final barline. NEXT means bar n+1 and adds no time. Check the next slice separately if it already exists.
+
+[Task index](#task-index)
+
+## 5 Notes, chords and rests
+
+In Input (F3), give the score keyboard focus. A plus sign joins simultaneous keys. Spaces between keystrokes indicate successive presses.
+
+### Move the caret and set pitch
+
+A–G selects the nearest occurrence of that letter. Up and Down move by one staff step. Use [ and ] for octaves. A number commits the pitch and advances the caret unless chord mode is active. Each higher number doubles the duration.
+
+In Input, Shift+Up or Shift+Down moves to the nearest note, chord or rest onset on the adjacent staff. If two onsets are equally close, the caret moves to the earlier one. On an empty staff the caret starts at beat 1.
+
+- `1 · 2 · 3 · 4` — 1/128, 1/64, 1/32 and 1/16 notes, respectively.
+
+- `5 · 6 · 7 · 8` — Eighth, quarter, half and whole notes, respectively.
+
+Press = for sharp, - for flat or 0 for natural before the duration. Repeat = or - quickly for a double accidental. Type dots immediately after entry. For example, = C 6 . . makes a double-dotted C-sharp quarter note.
+
+Up to four dots are available. For multiple dots, repeat the period within the system double-click interval.
+
+### Enter several notes at one onset
+
+- `Tab` / `CHD` — Hold the caret at this onset. Enter pitches with duration keys. Enter reuses the chord duration. All chord members share the most recent duration. Tab again exits and advances. The preview shows ledger lines for additional pitches.
+
+- `Shift+R` — Repeat the previous event at the caret and advance.
+
+### Rests and gaps
+
+- `R 6` / `HR` — Press R then a duration for a rest. R 6 is a quarter rest. Run HR before a duration for a hidden rest. H toggles visibility on a selected rest.
+
+- `MBR` — In an empty bar, insert a centered whole-bar rest for the full meter, even outside 4/4.
+
+Left and Right move between onsets and gaps. Delete clears the current event. Backspace normally removes the preceding event. At a signature change, it first removes a small clef, removes the key change or hides the meter while keeping its timing.
+
+A red gap retains its duration. Two eighth notes can fill a missing quarter. Longer values cannot overwrite the next event. Shift+Delete removes the pointed chord member if another remains. Ctrl+Z undoes an edit and Ctrl+Shift+Z restores it.
+
+- `Ctrl+Backspace` — Also removes just the indicated chord member when another note remains. Ctrl+Up/Down changes the chosen pitch in Input.
+
+[Task index](#task-index)
+
+## 6 Voices, tuplets and small notes
+
+### Put two voices on one staff
+
+In Setup, VOI A B pairs adjacent rows. Enter both parts separately, switching with Shift+Up or Shift+Down. F4 merges them with opposite stem directions. F3 separates them for editing. HR followed by a duration enters a hidden rest.
+
+- `VOI A OFF` / `VOI NONE` — Unpair the rows starting at A, or clear all pairs. Pairing changes the display in Engrave and Assembly. Each row keeps its own events.
+
+In Engrave, the upper or lower half of the blue highlight identifies the active voice. Select a rest and press Up or Down to move it by half a staff space. H hides or shows it. A hidden rest still occupies time.
+
+### Fit equal notes into a different duration
+
+- `TUP 3:2` — Run before the first note. Enter three equal written durations in the time normally taken by two. For an eighth-note triplet, use 5 for each note. Finish the group before moving away.
+
+- `TUP 5:4` / `TUP OFF` — The first number is the count to enter. The second is the normal count. Use OFF to end tuplet entry. It does not erase notes.
+
+### Choose grace or cue notation
+
+GRA and GRS enter grace notes before the current onset. Esc ends entry. Grace notes take horizontal space without consuming time. Cue notes are smaller but retain their rhythmic value.
+
+- `GRA` / `GRS` / `GRA DEL` — Grace, slashed grace or remove last grace. GRA OFF ends entry.
+
+- `CUE ON` / `CUE OFF` / `CUE` — Cue entry on or off. CUE toggles the selection.
+
+Use GRA OFF or Esc before entering the main note. A grace group can contain up to eight pitches. The last grace-to-main gap is independent of the grace duration. HST controls the grace and cue scales. A cue-sized grace note uses both scale factors.
+
+[Task index](#task-index)
+
+## 7 Selections, beams and stems
+
+### Select and edit a passage
+
+- `Shift+Left` / `Shift+Right` — Extend a range. Drag across notes or Shift-click an endpoint.
+
+Either endpoint may come first. Keep both on the same staff. Esc cancels a pending selection. If a mark is still selected, deselect it before editing the notes underneath.
+
+- `RPT 2` — In Input, copy the selected passage twice into empty time immediately after it. Include complete beams and tuplets. The copy count can be 1–99.
+
+- `DEV` / `DEL` — DEV removes the selected events in Input. DEL removes a selected mark or marks enclosed in the range. The Delete key acts on music in Input and on marks in an Engrave range.
+
+### Create and remove beams
+
+- `Shift+B` / `BEM` — Select consecutive short notes and apply the beam. Alternatively, start on one endpoint, press Shift+B and confirm the other with Enter. A beam may cross a barline, clef, key or meter change.
+
+- `UNB` / `GRP 3` — UNB removes a beam at the caret or over a range. GRP 3 beams complete groups of three in a selection. Group sizes run from 2 to 99.
+
+- `SU` / `SD` / `SO` — Force stems up, down or restore automatic direction.
+
+- `FLP` / `FST` / `FLM` — Flip all, stems and beams only, or marks only. X also flips.
+
+### Move the tip or the beam in Engrave
+
+- `Ctrl+Up` / `Ctrl+Down` — On an unbeamed note or chord, nudge its free stem tip. The flag follows. Ctrl+Home resets the tip. Alt+Enter sets Stem tip Y in sp, positive downward. Whole notes have no stem.
+
+- `F6` / `Tab` — Click the beam or switch to beam navigation with F6 and use Left/Right. Tab chooses the whole beam or either end. Up/Down nudges it. Home resets the active part. Release the mouse to commit a drag.
+
+[Task index](#task-index)
+
+## 8 Spacing and graphical offsets
+
+### Line up and justify
+
+- `Space` / `SPC` — In Input the rows may be spaced independently. Space lines up simultaneous onsets and justifies them within the system. Entering Engrave also runs spacing.
+
+- `RSP` — In Engrave, run after moving an onset, accidental or signature. The spacing pass accounts for the offsets. Text, slurs, ties, hairpins and horizontal lines do not push notes apart. Arpeggios reserve local space.
+
+- `Shift+F5` / `DONE` — Edit the current system or layout. In Engrave adjust GAP, EDGE or TOP. Apply with DONE or cancel with Esc. Use F2 for structural changes.
+
+### Choose a target in Engrave
+
+- `Ctrl+Left` / `Ctrl+Right` — Move selected onset horizontally. Home resets its offset.
+
+- `F9` — Select an onset and press F9, or click an accidental. Tab and Shift+Tab cycle the chord’s signs. Drag sideways or use Left/Right. Home clears its horizontal offset.
+
+- `Ctrl+F7` — Cycle through marks and staff symbols at the onset. Add Shift for reverse order. For courtesy symbols, start at the last onset. F7 cycles through marks more broadly.
+
+Click a clef, key or meter to move it as a unit. Double-click a key accidental or one row of a meter for individual control. Tab cycles parts. Home resets the selected offset. Delete hides a staff symbol without changing its musical meaning. Use Ctrl+F7 and H to show it again.
+
+### Set precision
+
+Use the Grid menu to choose a step from 1 to 0.125 sp or turn snapping off. Drag and release to commit, or nudge with the arrows. Esc cancels a drag. Alt+Enter opens Properties. Numeric Y offsets increase downward.
+
+- `PRP` / `EXT` — PRP opens Properties for the selection. EXT toggles five nonprinting guide lines above and below each staff.
+
+[Task index](#task-index)
+
+## 9 Slurs, ties and system edges
+
+### Join notes on one staff
+
+- `Shift+S` / `SLR` — Draw a regular slur over a selected range. Without a range, start on one note, invoke the command, then double-click the other note or move to it and press Enter.
+
+- `FSL` — Create a flat slur with a straight middle segment. Both selection directions work.
+
+- `Shift+T` / `TIE` — Tie matching pitches at the two endpoints. In chords, each shared pitch gets its own editable tie. If no tie appears, check the pitches, octaves and accidentals at both ends.
+
+### Continue across a system break
+
+- `Shift+Home` / `Shift+End` — Select the real note, then extend to the previous or next system edge. Alternatively Shift-click the edge, or continue Shift+Left or Shift+Right past the outermost onset. Apply SLR, FSL or TIE.
+
+- `TIE NEXT` / `TIE PREV` — Create the outgoing half on the first slice and the incoming half on the next. Each slice owns its own curve. PREV and 0 mean the same thing. SLR and FSL accept the same suffixes.
+
+Marks > System continuations provides the same choices. If you started a curve before choosing its endpoint, press Home for the previous edge or End for the next. HST controls the default boundary insets.
+
+### Reshape a selected curve in Engrave
+
+- `Tab` / `Shift+Tab` — Cycle handles. The center moves both shoulders together. The outer double square moves the whole curve. Hold Shift when moving one shoulder to mirror the other.
+
+- `SYM` — Center the two shoulders horizontally between the endpoints without changing their heights. Dragging an endpoint horizontally or diagonally preserves their horizontal proportions.
+
+- `X` / `Delete` — Flip the selected curve or remove it. Home resets the selected handle. On the whole-curve handle it clears all offsets.
+
+[Task index](#task-index)
+
+## 10 Marks, dynamics and text
+
+### Attach a mark
+
+Select a note or a range on one staff. Enter the command with /. Use F7 to select an existing mark, X to flip it and Delete to remove it. H or HID toggles visibility. Ctrl+F7 can reach hidden marks at an onset.
+
+- `ACC` / `TEN` / `STA` / `STI` — Accent, tenuto, staccato, staccatissimo.
+
+- `MAR` / `FER` — Marcato or fermata.
+
+- `TR` / `TURN` / `MOR` / `INV` — Trill, turn, mordent or inverted mordent.
+
+- `DYN mf` — Create a dynamic. Use letters p, m, f, s, z, r or n. Select an existing dynamic and open Properties to edit it.
+
+### Span a passage
+
+- `CRE` / `DIM` — Crescendo or diminuendo. Select both ends first, or invoke the command on one event and confirm the other. Adjust the opening in Properties.
+
+- `ARP` / `GLI` / `POR` — Arpeggio on a chord, glissando or portamento between notes.
+
+- `LIN 8va` / `GLI -` — Labeled line or glissando without text. Edit hooks in Properties.
+
+Use Alt+Enter to edit the line pattern, dash length, gap and hooks. For a continuation across a system edge, add PREV or NEXT to CRE, DIM, GLI, POR or LIN. Add the matching half on the adjacent slice.
+
+### Edit and align text
+
+- `TXT` / `TXT Allegro` — Select an anchor note. TXT opens the text editor. Add a label directly with TXT followed by plain text. Double-click existing text to edit it.
+
+- `Font and size…` — Highlight part of the text before choosing its font and size. Paste accented characters or Chinese using a font that contains them. The editor includes Flat, Natural, Sharp, Quarter and Eighth buttons. Choose Apply to finish.
+
+- `ALN` — In Engrave, select a range of labels on one staff and align them to the first. Use Properties on the range to move them together. Text can overlap music after respacing. Move it manually as needed.
+
+[Task index](#task-index)
+
+## 11 Assembly and page breaks
+
+Open Assembly with F5, F11 or ASM. The slice list shows page assignments. Each page starts with equal clear gaps between systems. The page layout accounts for paired voices and differing staff sizes.
+
+### Navigate the page
+
+- `Left` / `Right` / `Enter` — Select adjacent slice or open the current slice in Engrave.
+
+- `PgUp` / `PgDn` / `Ctrl+0` — Previous page, next page or fit the page in the window.
+
+- `Ctrl+wheel` / `Shift+wheel` — Zoom or pan horizontally. Horizontal movement is available when the page is wider than the view. A native horizontal wheel also works.
+
+### Read the dimensions
+
+The left dimension lines run from the bottom staff line of the upper system to the top staff line of the lower one. Values use reference sp. These are staff-line distances. A slur, lyric or dynamic can still extend into a gap. A negative value indicates overlap.
+
+Blue brackets identify the selected endpoints. Selected gaps are highlighted. Check any red overlap or page-fit warning before export. Dimensions and selection guides do not print.
+
+### Move and distribute systems
+
+- `Up` / `Down` / `Home` — Nudge vertically. Hold Shift for 1 sp. Home resets the offset.
+
+- `Shift+click` — Select one system and Shift-click the other on the same page. Either order works. Shift+Left/Right extends the selection from the keyboard. Esc clears the range.
+
+- `D` / `DST` — Click Distribute or use D or DST. The endpoints stay fixed. At least one system must lie between them. All intervening gaps become equal to within 0.1 sp. If there is too little room, move the endpoints apart first.
+
+- `B` / `PBK` / `RST` — Toggle a page break before the slice. RST clears its offset.
+
+- `Ctrl+Z` / `Ctrl+Shift+Z` — Undo or redo placements and page breaks. Leaving Assembly or changing paper settings clears this history.
+
+[Task index](#task-index)
+
+## 12 House style, output and troubleshooting
+
+### Prepare a Windows installation
+
+Extract the entire ZIP and open Ursus.exe. Keep Fonts beside the program. On modern Windows, Ursus loads EB-Vivace privately. No font installation is necessary.
+
+- `HST` — Open House Style. Load an INI file or adjust values, apply the settings and save the style under the desired name. Save the project to retain the link. Keep a copy of the INI beside the .urs file when moving a project.
+
+Use Save As before editing an older score. A slice with staff-symbol edits uses format 9. A saved stem-tip adjustment requires format 10. Older builds may be unable to open these files.
+
+### Print and export from File
+
+- `Export current page` — In Assembly, choose the desired page and export it. Repeat for other pages. Use a .pdf, .svg or .eps filename extension.
+
+- `Export selected slice` — Finish Setup, select the slice and export one system. The file includes a small border for braces and marks.
+
+- `Ctrl+P` — In Assembly, print the current page. In Input or Engrave, print the selected slice. File also offers Print selected slice. Match the printer paper and orientation to the project.
+
+### Resolve common problems
+
+Commands appear as notes. Press / on the canvas before typing a command. If a shortcut seems unresponsive, press Esc to leave the command field or finish the active prompt. Use ASM if the computer intercepts a function key.
+
+Unexpected rests appear in Engrave. F4 temporarily fills unoccupied time, including empty bars. Return to F3 to correct the draft. Insert MBR if the whole-bar rest should be explicit.
+
+For a reproducible fault, include the build number from Help > About, Windows version, slice, staff, bar and command sequence. Attach a small .urs example if possible.
+
+[Task index](#task-index)
+
+## 13 Command index
+
+- [ACC — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [ALN — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [ARP — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [ASM — 2 Projects and workspaces](#2-projects-and-workspaces)
+
+- [BAR — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [BEM — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [BLC — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [BLN — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [BRK — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [CHD — 5 Notes, chords and rests](#5-notes-chords-and-rests)
+
+- [CLC — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
+
+- [CLF — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
+
+- [CRE — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [CUE — 6 Voices, tuplets and small notes](#6-voices-tuplets-and-small-notes)
+
+- [DEL — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [DEV — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [DIM — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [DONE — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
+
+- [DST — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+
+- [DYN — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [EDGE — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [ENG — 2 Projects and workspaces](#2-projects-and-workspaces)
+
+- [EXT — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
+
+- [FER — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [FLM — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [FLP — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [FSL — 9 Slurs, ties and system edges](#9-slurs-ties-and-system-edges)
+
+- [FST — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [GAP — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [GLI — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [GRA — 6 Voices, tuplets and small notes](#6-voices-tuplets-and-small-notes)
+
+- [GRP — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [GRS — 6 Voices, tuplets and small notes](#6-voices-tuplets-and-small-notes)
+
+- [HID — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [HIS — 2 Projects and workspaces](#2-projects-and-workspaces)
+
+- [HR — 5 Notes, chords and rests](#5-notes-chords-and-rests)
+
+- [HST — 12 House style, output and troubleshooting](#12-house-style-output-and-troubleshooting)
+
+- [INP — 2 Projects and workspaces](#2-projects-and-workspaces)
+
+- [INV — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [KSC — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
+
+- [KSG — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
+
+- [LIN — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [MAR — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [MBR — 5 Notes, chords and rests](#5-notes-chords-and-rests)
+
+- [MGN — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [MOR — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [NXS — 2 Projects and workspaces](#2-projects-and-workspaces)
+
+- [NXT — 2 Projects and workspaces](#2-projects-and-workspaces)
+
+- [PAG — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [PBK — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+
+- [PLT — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [POR — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [PRE — 2 Projects and workspaces](#2-projects-and-workspaces)
+
+- [PRP — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
+
+- [RAS — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [RPT — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [RSP — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
+
+- [RST — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+
+- [SBL — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [SD — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [SET — 2 Projects and workspaces](#2-projects-and-workspaces)
+
+- [SLC — 2 Projects and workspaces](#2-projects-and-workspaces)
+
+- [SLR — 9 Slurs, ties and system edges](#9-slurs-ties-and-system-edges)
+
+- [SO — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [SPC — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
+
+- [STA — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [STI — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [SU — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [SYM — 9 Slurs, ties and system edges](#9-slurs-ties-and-system-edges)
+
+- [SYS — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [TEN — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [TIE — 9 Slurs, ties and system edges](#9-slurs-ties-and-system-edges)
+
+- [TOP — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [TR — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [TSC — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
+
+- [TSG — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
+
+- [TUP — 6 Voices, tuplets and small notes](#6-voices-tuplets-and-small-notes)
+
+- [TURN — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [TXT — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
+
+- [UNB — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [VIS — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
+
+- [VOI — 6 Voices, tuplets and small notes](#6-voices-tuplets-and-small-notes)
+
+[Task index](#task-index)
