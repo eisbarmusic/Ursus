@@ -7,6 +7,17 @@ void *memcpy(void *dst,const void *src,unsigned n){
 void *memset(void *dst,int v,unsigned n){
     volatile char *d=dst;while(n--)*d++=(char)v;return dst;
 }
+/* In unattended tests a modal prompt has no operator. Report the
+   call site as the failing source line instead of blocking the runner. */
+static int unattended;
+static void testStep(int line){
+    if(!unattended)return;
+    char buf[48];DWORD written;
+    int n=wsprintfA(buf,"Last check: %d\r\n",line);
+    WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),buf,n,&written,NULL);
+}
+#define MessageBoxA(w,t,c,f) (unattended?(ExitProcess(__LINE__),0):MessageBoxA(w,t,c,f))
+#define MessageBoxW(w,t,c,f) (unattended?(ExitProcess(__LINE__),0):MessageBoxW(w,t,c,f))
 #include "model.h"
 #include "layout.h"
 #include "marks.h"
@@ -1156,7 +1167,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     }
     return DefWindowProcA(win,msg,wp,lp);
 }
-#define CHECK(c) if(!(c))return __LINE__
+#define CHECK(c) do { testStep(__LINE__);if(!(c))return __LINE__; } while(0)
 static void line(HWND win,const char *cmd){
     SetWindowTextA(entry,cmd);submit(win);
 }
@@ -1907,18 +1918,21 @@ static int test(HWND win){
     return 0;
 }
 int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
+    unattended=lstrlenA(cmd)>=6&&!lstrcmpA(cmd+lstrlenA(cmd)-6,"--test");
+    if(unattended)SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX|SEM_NOOPENFILEERRORBOX);
+    testStep(__LINE__);
     WNDCLASSA wc={0};MSG m;
     wc.lpfnWndProc=proc;wc.hInstance=inst;wc.lpszClassName="UrsusInput";
     initTools();wc.hIcon=appIcon;
     wc.hCursor=LoadCursor(NULL,IDC_ARROW);wc.style=CS_HREDRAW|CS_VREDRAW|CS_DBLCLKS;
     if(!RegisterClassA(&wc))return 1;
-    settings();zoom=style.zoom;
+    testStep(__LINE__);settings();zoom=style.zoom;testStep(__LINE__);
     ui=(HFONT)GetStockObject(DEFAULT_GUI_FONT);
     if(!loadMusic()){
         if(lstrlenA(cmd)<6||lstrcmpA(cmd+lstrlenA(cmd)-6,"--test"))MessageBoxA(NULL,"Install EB-Vivace, Finale Maestro, Bravura or Leland, then reopen Ursus.","Music font required",MB_ICONERROR);
         return 3;
     }
-    cfg=initial;reset();
+    testStep(__LINE__);cfg=initial;reset();
     HWND win=CreateWindowA(wc.lpszClassName,"Ursus - Setup",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,
         CW_USEDEFAULT,CW_USEDEFAULT,min(1210,GetSystemMetrics(SM_CXSCREEN)),min(770,GetSystemMetrics(SM_CYSCREEN)-44),NULL,menus(),inst,NULL);
     if(!win)return 2;

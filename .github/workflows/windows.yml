@@ -30,14 +30,18 @@ jobs:
         shell: powershell
         working-directory: prototype
         run: |
-          $run = Start-Process .\Ursus-22c.exe -ArgumentList '--test' -WindowStyle Hidden -PassThru
+          $run = Start-Process .\Ursus-22c.exe -ArgumentList '--test' -RedirectStandardOutput checks.log -PassThru
+          $null = $run.Handle
           if (-not $run.WaitForExit(90000)) {
             $run.Refresh()
             Write-Output "Timed out. Window title $($run.MainWindowTitle), CPU seconds $($run.CPU)"
             $run.Kill()
+            Get-Content checks.log -Tail 5
             throw 'Test executable timed out'
           }
           $code = $run.ExitCode
+          Get-Content checks.log -Tail 5
+          if ($null -eq $code) { throw 'No exit code' }
           if ($code) {
             if ($code -gt 4 -and $code -le (Get-Content ursus.c).Length) {
               Write-Output ((Get-Content ursus.c)[$code - 1])
