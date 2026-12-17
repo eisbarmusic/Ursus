@@ -92,7 +92,7 @@ enum { GLYPH_FILL=-1 };
 /* Hundredths of a vector unit (1/10000 reference sp). Keep the
    fractional part through the shared SVG, EPS and PDF path writer. */
 static void fineNumber(int value){
-    char b[40];int v=magnitude(value);
+    char b[40];int v=value<0?-value:value;
     wsprintfA(b,"%s%d.%02d ",value<0?"-":"",v/100,v%100);emit(b);
 }
 static void fineGeometry(POINT *p,BYTE *types,int count){
