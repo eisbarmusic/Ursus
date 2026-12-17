@@ -130,7 +130,7 @@ Press / and submit one command at a time with Enter. Each row gives a working ex
 :F9    Tab    Shift+Tab|Select accidental. Cycle signs or handles forward or back.|选中变音记号。正向或反向切换变音记号或控制点。
 :Ctrl+Left    Ctrl+Right|Move selected onset horizontally. Home resets its offset.|横移所选起音位置。Home 重置偏移。
 :H    HID    EXT|Toggle a rest or mark’s visibility. EXT toggles staff guides.|切换休止符或记号的可见性。EXT 开关谱表辅助线。
-:Ctrl+wheel    Middle drag|Zoom or pan. Shift+wheel scrolls horizontally.|缩放或平移。Shift 加滚轮横向滚动。
+:Ctrl+wheel    Middle drag|Zoom or pan. Shift+wheel or a horizontal wheel pans when the score is wider than the window.|缩放或平移。乐谱宽度超出窗口时，可按住 Shift 滚动滚轮，或使用横向滚轮平移乐谱。
 +Assembly   /   F5|拼版   /   F5
 :Left    Right    Enter|Select adjacent slice or open the current slice in Engrave.|选相邻片段或进入当前片段的精排工作区。
 :Up    Down    Home|Nudge vertically. Hold Shift for 1 sp. Home resets the offset.|上下微调。按住 Shift 每次移动 1 sp。Home 重置偏移。
@@ -147,3 +147,4 @@ In Engrave, select the curve and run SYM to center its shoulders horizontally wi
 The dimensions on the left measure gaps between outer staff lines in sp. They do not print. Select a system and Shift-click another on the same page, or extend with Shift+Left or Shift+Right. D or DST distributes the intervening systems evenly, keeping both ends fixed. Ctrl+Z undoes the change.|左侧尺寸线以 sp 为单位，标注相邻系统最外侧谱线之间的距离，不参与打印。选中一个系统，按住 Shift 单击同一页的另一个系统，或按 Shift 加左右方向键扩展选区。按 D 或输入 DST，保持首尾系统不动，将中间系统等距排列。按 Ctrl+Z 撤销。
 +Stem tips in Engrave|精排中的符干端点
 On an unbeamed note or chord, Ctrl+Up and Ctrl+Down move the free stem tip vertically. Ctrl+Home resets it. Alt+Enter accepts a numeric stem tip Y in sp. The flag follows the tip. Use the beam controls for beamed notes.|选中不带符杠的音符或和弦，按 Ctrl 加上下方向键微调符干末端，按 Ctrl+Home 复位。按 Alt+Enter 可用 sp 输入纵向偏移量。符尾随符干端点移动。连杠音符请使用符杠编辑功能。
+Text labels do not affect the horizontal spacing of music when you run RSP.|执行 RSP 重新计算间距时，文本标记不影响音符或小节线的水平位置。

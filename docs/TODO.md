@@ -4,7 +4,7 @@ Urgency runs from 0 (least urgent) to 5 (most urgent). Higher numbers come first
 
 ## R0 development branch
 
-Implementation is complete for the items below. The Windows suite exercises
+Checked items are implemented. The Windows suite exercises
 spacing, continuation marks, courtesy signatures and project round trips.
 Before publishing, check the engraved result at normal size and at high zoom.
 Save test scores separately from originals. See [commands](../prototype/README.md).
@@ -29,6 +29,10 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 - [x] Support key-signature cancellation, including cancellation naturals when changing to a key with no sharps or flats. Check both ordinary changes and courtesy changes at system breaks.
 
   Check both ends of a system break using HST > Spacing. Defaults are 0.50 sp after visible staff-head ink and 0.75 sp before the closing barline or courtesy clef.
+
+## 3 — Explicit space object
+
+- [ ] Add a dedicated space object for reserving horizontal room at a musical position without adding rhythmic time. Give it a width in sp and honor it during Space and RSP. Text remains independent of horizontal spacing.
 
 ## 3 — Clefs
 

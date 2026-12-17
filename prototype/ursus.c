@@ -1,5 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#ifndef WM_MOUSEHWHEEL
+#define WM_MOUSEHWHEEL 0x020E
+#endif
 /* No CRT startup or runtime dependency. */
 void *memcpy(void *dst,const void *src,unsigned n){
     volatile char *d=dst;const char *b=src;while(n--)*d++=*b++;return dst;
@@ -425,6 +428,19 @@ static void paintSystem(int origin,int topLine,int h){
 }
 #include "assembly.h"
 #include "output.h"
+/* Horizontal wheel deltas are positive to the right. Shifted vertical
+   wheels are positive to the left. Preserve small trackpad deltas. */
+static void wheelPan(HWND win,int horizontal,int delta){
+    static int partial[2];
+    int axis=!!horizontal;
+    int *pos=axis?&panX:&scrollY,limit=axis?panMax:scrollMax;
+    int movement=partial[axis]+delta*SP(8);
+    int step=movement/WHEEL_DELTA;
+    partial[axis]=movement%WHEEL_DELTA;
+    *pos=max(0,min(limit,*pos+step));
+    if((*pos==0&&movement<0)||(*pos==limit&&movement>0))partial[axis]=0;
+    follow=0;InvalidateRect(win,NULL,FALSE);
+}
 static void scoreView(int w,int h){
     int pw=physical(paper.width),ph=physical(paper.height),top=physical(paper.top);
     int rows[STAVES];int height=systemRows(&cfg,s.preview&&setup!=NEW_SYSTEM,rows);
@@ -880,8 +896,10 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(signDragging){signDragging=0;InvalidateRect(win,NULL,FALSE);}
         if(dragging){editL=originL;editR=originR;InvalidateRect(win,NULL,FALSE);}
         rangeDrag=panning=markDrag=dragging=0;return 0;
+    case WM_MOUSEHWHEEL:
+        wheelPan(win,1,GET_WHEEL_DELTA_WPARAM(wp));return 0;
     case WM_MOUSEWHEEL:
-        if(showPalette&&scrollWidth&&!LOWORD(wp)){
+        if(showPalette&&scrollWidth&&!LOWORD(wp)&&GetKeyState(VK_SHIFT)>=0){
             POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};
             RECT r;GetClientRect(win,&r);ScreenToClient(win,&pt);
             if(pt.x>=r.right-DOCK&&pt.x<r.right&&pt.y>=TOPBAR&&pt.y<r.bottom-STRIP){
@@ -907,9 +925,8 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             zoom=max(1,min(32,zoom+GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA));
             follow=1;InvalidateRect(win,NULL,FALSE);return 0;
         }
-        if(LOWORD(wp)&MK_SHIFT)panX-=GET_WHEEL_DELTA_WPARAM(wp)*80/WHEEL_DELTA;
-        else scrollY-=GET_WHEEL_DELTA_WPARAM(wp)*80/WHEEL_DELTA;follow=0;
-        InvalidateRect(win,NULL,FALSE);return 0;
+        wheelPan(win,(LOWORD(wp)&MK_SHIFT)||GetKeyState(VK_SHIFT)<0,-GET_WHEEL_DELTA_WPARAM(wp));
+        return 0;
     case WM_SIZE:
         follow=1;
         arrangeConsole(win,LOWORD(lp),HIWORD(lp));
@@ -1499,6 +1516,22 @@ static int test(HWND win){
     SendMessageA(win,WM_HSCROLL,MAKEWPARAM(SB_THUMBTRACK,panMax/2),(LPARAM)hbar);
     SendMessageA(win,WM_VSCROLL,MAKEWPARAM(SB_THUMBPOSITION,scrollMax/2),(LPARAM)vbar);
     CHECK(panX==panMax/2&&scrollY==scrollMax/2);
+    /* Test shifted wheels and native horizontal events with a real scrollbar. */
+    {
+        int x=panX,y=scrollY;
+        CHECK(x>=80&&panMax-x>=80);
+        SendMessageA(win,WM_MOUSEWHEEL,MAKEWPARAM(MK_SHIFT,-WHEEL_DELTA),0);
+        SendMessageA(win,WM_PAINT,0,0);
+        CHECK(panX==x+80&&scrollY==y&&GetScrollPos(hbar,SB_CTL)==x+80);
+        SendMessageA(win,WM_MOUSEWHEEL,MAKEWPARAM(MK_SHIFT,WHEEL_DELTA),0);
+        CHECK(panX==x&&scrollY==y);
+        for(int i=0;i<WHEEL_DELTA;i++)SendMessageA(win,WM_MOUSEHWHEEL,MAKEWPARAM(0,1),0);
+        CHECK(panX==x+80&&scrollY==y);
+        SendMessageA(win,WM_MOUSEHWHEEL,MAKEWPARAM(MK_SHIFT,-WHEEL_DELTA),0);
+        CHECK(panX==x&&scrollY==y);
+        panX=0;SendMessageA(win,WM_MOUSEHWHEEL,MAKEWPARAM(0,-WHEEL_DELTA),0);CHECK(!panX);
+        panX=panMax;SendMessageA(win,WM_MOUSEWHEEL,MAKEWPARAM(MK_SHIFT,-WHEEL_DELTA),0);CHECK(panX==panMax);
+    }
     panX=px;scrollY=py;SendMessageA(win,WM_PAINT,0,0);
     int oldPan=panX;
     SendMessageA(win,WM_MBUTTONDOWN,0,MAKELPARAM(400,250));
@@ -1893,7 +1926,7 @@ static int test(HWND win){
     cfg=initial;cfg.num=1;cfg.den=8;reset();
     /* A span follows its anchors even after moving both grips and body. */
     {
-        int kinds[]={SLUR,FLAT,TIE,CRESC,DIMIN,GLI,POR,LIN};
+        int kinds[]={SLUR,FLAT,TIE,CRESC,DIMIN,GLI,POR,LIN,WORDS,WORDS};
         int baseX[4],oldBar;
         cfg.bars=2;reset();
         for(int j=0;j<8;j++)key('3',0);
@@ -1901,12 +1934,18 @@ static int test(HWND win){
         oldBar=lines[0][1];
         for(int j=0;j<4;j++)baseX[j]=xpos[0][64*j];
         nmarks=1;
-        for(int i=0;i<8;i++){
+        for(int i=0;i<COUNT_OF(kinds);i++){
             ZeroMemory(&marks[0],sizeof marks[0]);
             marks[0].kind=kinds[i];marks[0].end=320;
             marks[0].delta[0].x=-240;marks[0].delta[1].x=-80;
             marks[0].delta[2].x=marks[0].delta[4].x=480;
+            if(kinds[i]==WORDS){
+                marks[0].t=marks[0].end=128;
+                lstrcpyA(marks[0].text,"molto cantabile");
+                marks[0].delta[0].x=i==8?-400:400;
+            }
             line(win,"RSP");layout(100,360);
+            CHECK(!manual[0][128].left&&!manual[0][128].right);
             CHECK(!manual[0][0].left&&!manual[0][320].right);
             CHECK(lines[0][1]==oldBar);
             for(int j=0;j<4;j++)CHECK(xpos[0][64*j]==baseX[j]);
@@ -2216,7 +2255,9 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
             if(m.wParam==VK_ESCAPE){toggleLog(win);continue;}
             if(m.wParam==VK_RETURN){SendMessageA(win,WM_COMMAND,MAKEWPARAM(0,LBN_DBLCLK),(LPARAM)cmdLog);continue;}
         }
-        if(m.hwnd!=cmdLog&&m.message==WM_MOUSEWHEEL){SendMessageA(win,WM_MOUSEWHEEL,m.wParam,m.lParam);continue;}
+        if(m.hwnd!=cmdLog&&(m.message==WM_MOUSEWHEEL||m.message==WM_MOUSEHWHEEL)){
+            SendMessageA(win,m.message,m.wParam,m.lParam);continue;
+        }
         if(m.hwnd==entry&&m.message==WM_KEYDOWN){
             if((m.wParam=='O'||m.wParam=='S'||m.wParam=='N')&&GetKeyState(VK_CONTROL)<0){
                 SendMessageA(win,WM_KEYDOWN,m.wParam,m.lParam);continue;

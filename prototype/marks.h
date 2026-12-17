@@ -49,10 +49,9 @@ static void captureSpacing(void){
     }
     for(int i=0;i<nmarks;i++){
         Mark *m=marks+i;
-        /* Spans follow their anchors. Moving either end or the entire
-           span must not feed back into the next spacing pass. Arpeggios
-           are vertical and still need local space beside the chord. */
-        if(m->hidden||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
+        /* Text and spans follow their anchors. Their graphical offsets
+           never feed back into spacing. Arpeggios need local clearance. */
+        if(m->hidden||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
            m->kind==POR||m->kind==LIN)continue;
         int t=m->t;
         Event *e=&s.notes[m->a][t];

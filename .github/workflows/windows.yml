@@ -108,7 +108,7 @@ jobs:
       github.repository == 'eisbarmusic/Ursus' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       github.event.before == 'a448773e0f56915ed2c57faa2da6fc3ecce897ed' &&
-      github.event.head_commit.message == 'Prepare Ursus R0 alpha 0.1.23 for release'
+      github.event.head_commit.message == 'Release Ursus R0 alpha 0.1.23 with text spacing and horizontal scrolling fixes'
     runs-on: ubuntu-latest
     permissions:
       contents: write

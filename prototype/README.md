@@ -10,6 +10,8 @@ In Engrave select an unbeamed note or chord and use Ctrl+Up or Ctrl+Down to nudg
 
 Slices containing stem-tip offsets require format 10. Save a copy with Ctrl+Shift+S before sharing with earlier builds.
 
+Text labels follow their anchors. Moving text does not reserve horizontal room or move notes and barlines when you run RSP.
+
 ## Saving projects
 
 Ctrl+S or the S button updates the current project. An untitled draft prompts for a file on first save. Ctrl+Shift+S opens Save As and switches to the new file after a successful save. Check the filename in the title bar. Finish Setup before saving.
@@ -84,7 +86,7 @@ The program opens in Setup. Click a workspace button or use the function keys.
 
 The bottom strip has a command row and a status row. Press / from the canvas or click the field. Enter submits one line. Esc clears a draft or cancels a prompt. Up and Down recall submitted lines and restore unfinished text. F12 or HIS opens the last 100 lines of this session. Double-click a line to edit it before submitting. Setup prompts are combined into a single history entry. ENG opens Engrave and SPC runs Lineup and Justify from the score.
 
-When the score exceeds the viewport, native scroll bars appear along the score edges. Use their arrows for 1 sp steps, click the track for a page, or drag the thumb. Page Up and Page Down and their Shift variants remain available. No mouse wheel is required.
+When the score exceeds the viewport, native scroll bars appear along the score edges. Use their arrows for 1 sp steps, click the track for a page, or drag the thumb. Page Up and Page Down and their Shift variants remain available. Shift+wheel and native horizontal wheel events pan the score when it is wider than the viewport. Zoom in with Ctrl+wheel if the entire width fits.
 
 ## Build 22b | Accidentals and change clefs
 

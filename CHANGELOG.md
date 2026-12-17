@@ -6,6 +6,14 @@ Each Windows archive includes this file and BUILD.txt. The latter identifies the
 
 ## R0 alpha 0.1.23 | Public prerelease
 
+Since [Windows build #12](https://github.com/eisbarmusic/Ursus/actions/runs/50008909819) at 7c2ddd6.
+
+- Moving text left or right no longer changes note or barline positions on RSP.
+- Horizontal scrolling accepts both Shift+wheel and native horizontal wheel messages, including small trackpad increments. A horizontal scrollbar appears when the score exceeds the viewport width.
+- No project format change since build #12.
+
+## R0 alpha 0.1.23 | Windows build #12 | Release candidate
+
 Since [Windows build #11](https://github.com/eisbarmusic/Ursus/actions/runs/50006534561) at 2b72c48.
 
 - F5 opens Assembly. F11 remains available. Shift+F5 handles system and layout edits. The File menu keeps the Mary sample without an F10 shortcut.
