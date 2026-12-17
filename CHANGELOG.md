@@ -4,7 +4,14 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
-## R0 alpha 0.1.23 | Staff symbols
+## R0 alpha 0.1.23 | Nearest onset when switching staves
+
+Since [Windows build #7](https://github.com/eisbarmusic/Ursus/actions/runs/49999598809) at 7d9a7de.
+
+- In Input, Shift+Up and Shift+Down land on the closest note, chord or rest onset in rhythmic time. If two onsets are equally close, the earlier one wins. Empty staves still start at the beginning.
+- Beyond the last onset, the caret lands on the last event. Press Right to append after it.
+
+## R0 alpha 0.1.23 | Windows build #7 | Staff symbols
 
 Previous build [49998461388](https://github.com/eisbarmusic/Ursus/actions/runs/49998461388), revision ef6da88.
 

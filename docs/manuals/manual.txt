@@ -49,6 +49,7 @@ A red gap retains its duration. Two eighth notes can fill a missing quarter. Lon
 Select short notes with Shift+Left or Shift+Right and use Shift+B. For a triplet, type / then TUP 3:2 and Enter. Type C 5 D 5 E 5 on the keyboard. Finish all three equal durations before moving away.|用 Shift 加左右方向键选中一组短音符，按 Shift+B 连杠。输入三连音时，先按 /，输入 TUP 3:2 并回车，再依次按 C 5 D 5 E 5。三个音的时值须相同，完成后再移开光标。
 GRA and GRS enter grace notes before the current onset. Esc ends entry. Grace notes take horizontal space without consuming time. Cue notes are smaller but retain their rhythmic value.|GRA 与 GRS 在当前位置之前插入倚音。按 Esc 结束输入。倚音占用横向空间而不占节拍。提示音符缩小显示，但仍占用完整时值。
 +Two voices on one staff|同一谱表上的两个声部
+In Input, Shift+Up or Shift+Down moves to the nearest note, chord or rest onset on the adjacent staff. A tie goes to the earlier onset. On an empty staff the caret starts at beat 1.|在 Input 中，按 Shift 加上下方向键可移至相邻谱表上时间位置最近的音符、和弦或休止符的起点。若距离相等，则选较早的起点。空谱表从第一小节第一拍开始。
 In Setup, VOI A B pairs adjacent rows. Enter both parts separately, switching with Shift+Up or Shift+Down. F4 merges them with opposite stem directions. F3 separates them for editing. HR followed by a duration enters a hidden rest.|在 Setup 中用 VOI A B 配对相邻谱表。分别输入两个声部，用 Shift 加上下方向键切换。按 F4 合并，两个声部的符干方向相反。按 F3 重新分行编辑。输入 HR 命令后按时值键，可输入隐藏的休止符。
 +Correct the middle chord on page 2|修改第 2 页练习中的第二个和弦
 From the end of staff A, press Left three times and Delete. Enter Tab E 6 G 6 Tab in the gap. The middle chord should now read E–G. Press F4 to check the alignment.|光标位于 A 谱表末端时，按三次左方向键，再按 Delete。在空缺处依次按 Tab E 6 G 6 Tab。第二个和弦应变为 E、G。按 F4 检查对齐效果。

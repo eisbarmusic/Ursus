@@ -1195,8 +1195,8 @@ static int test(HWND win){
     CHECK(a[0].p[0]==30&&a[512].p[0]==29&&a[1024].p[0]==28&&a[1536].p[0]==29);
     CHECK(a[2048].n==2&&a[2560].p[1]==30&&a[3072].p[0]==28&&a[3584].n==0&&a[3584].dur==512);
     CHECK(b[0].p[0]==21&&b[1024].p[0]==18&&b[2048].p[0]==21&&b[3072].dur==1024&&tail(1)==END);
-    key(VK_UP,1);
-    for(int i=0;i<3;i++)key(VK_LEFT,0);
+    key(VK_UP,1);CHECK(s.t==3584);
+    for(int i=0;i<2;i++)key(VK_LEFT,0);
     CHECK(s.t==2560);
     key(VK_DELETE,0);key('7',0);CHECK(!a[2560].dur);
     key('5',0);CHECK(s.t==2816&&capacity(0,2816)==256);
@@ -1924,14 +1924,18 @@ static int test(HWND win){
         CHECK(openProject(path)&&DeleteFileW(path));
         CHECK(staffValue(&staffEdits,meter).hidden&&staffValue(&staffEdits,accidental).y==-10);
     }
-    /* A shared onset wins over the destination tail. A sustained
-       note and an empty staff retain the normal append behavior. */
+    /* Staff navigation uses onset ticks, with ties going left. */
     clearSlices();cfg=piano;reset();
     key('7',0);key('7',0);key(VK_DOWN,1);CHECK(s.staff==1&&!s.t);
     key('7',0);key('R',0);key('7',0);
     s.t=1024;key(VK_UP,1);CHECK(!s.staff&&s.t==1024);
     key(VK_DOWN,1);CHECK(s.staff==1&&s.t==1024&&!b[s.t].n);
-    s.t=512;key(VK_UP,1);CHECK(!s.staff&&s.t==2048);
+    s.t=512;key(VK_UP,1);CHECK(!s.staff&&!s.t);
+    s.t=513;key(VK_DOWN,1);CHECK(s.staff==1&&s.t==1024&&!b[s.t].n);
+    s.t=511;key(VK_UP,1);CHECK(!s.staff&&!s.t);
+    s.t=2048;key(VK_DOWN,1);CHECK(s.staff==1&&s.t==1024);
+    CHECK(nearestOnset(0,END)==1024);
+    a[0].dur=0;CHECK(nearestOnset(0,0)==1024);
     cfg=initial;cfg.bars=2;cfg.num=1;cfg.den=4;reset();
     cfg.change[0][1]=(Signature){2,4,0,11,0};
     s.pitch=34;key('5',0);key('5',0);

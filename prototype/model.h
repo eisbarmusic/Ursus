@@ -211,6 +211,18 @@ static int previous(int a,int t){
     while(t>0)if(s.notes[a][--t].dur)return t;
     return -1;
 }
+/* Compare rhythmic ticks, independent of engraving offsets. A rest
+   has an onset, but the append position after the last event does not. */
+static int nearestOnset(int a,int t){
+    int end=endOf(a);
+    if(t<end&&s.notes[a][t].dur)return t;
+    int left=previous(a,min(t,end));
+    for(int right=t+1;right<end;right++){
+        if(left>=0&&right-t>=t-left)return left;
+        if(s.notes[a][right].dur)return right;
+    }
+    return left<0?0:left;
+}
 static int wholeBar(int a,int t){
     if(t>=endOf(a)||barStart(&cfg,a,barAt(&cfg,a,t))!=t)return 0;
     int end=barStart(&cfg,a,barAt(&cfg,a,t)+1);
@@ -403,10 +415,8 @@ static void key(int k,int shift){
     }else if(shift&&(k==VK_UP||k==VK_DOWN)){
         int dest=a+(k==VK_DOWN?1:-1);
         if(dest<0||dest>=cfg.count)return;
-        /* Preserve the shared tick only at an actual onset, including
-           rests. Never insert inside a sustained note or a shorter row. */
         follow=1;s.staff=dest;
-        s.t=t<endOf(dest)&&s.notes[dest][t].dur?t:tail(dest);
+        s.t=nearestOnset(dest,t);
         s.pitch=center(s.staff);s.chord=s.rest=0;
     }else if(k==VK_DELETE&&e->dur){
         if(shift){

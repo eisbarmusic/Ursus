@@ -115,7 +115,7 @@ Open Voices.urs and press F4 to merge A and B. F3 restores the two input rows. C
 
 Use matching clefs and the same key and meter changes in each pair. The upper row supplies the merged staff head, small clefs, scale, edges and barlines. Use *2 for a signature change on all rows at bar 2. The upper row defaults to stems up, the lower to stems down. Explicit directions and flips override these defaults. Close simultaneous pitches reserve extra horizontal room. Check dense chords, accidentals and crossings manually.
 
-In Input, Shift+Up/Down keeps the same rhythmic position if the other row has an onset there, including rests. Otherwise it moves to the end of entered music on that row. HR followed by a duration enters a hidden rest. Hidden rests appear pale in Input. In Engrave click a rest, then use Up/Down for half-space moves, or Alt+Enter for a numeric Y offset from its default. H or HID toggles a selected rest or mark. Editing a temporary rest commits that rest to Input. To recover a hidden rest, select its onset with the keyboard or return to Input. F7 cycles marks, including hidden ones.
+In Input, Shift+Up/Down moves to the nearest note, chord or rest onset by rhythmic time. An exact match wins. Equal distances favor the earlier onset. An empty staff starts at beat 1. HR followed by a duration enters a hidden rest. Hidden rests appear pale in Input. In Engrave click a rest, then use Up/Down for half-space moves, or Alt+Enter for a numeric Y offset from its default. H or HID toggles a selected rest or mark. Editing a temporary rest commits that rest to Input. To recover a hidden rest, select its onset with the keyboard or return to Input. F7 cycles marks, including hidden ones.
 
 EXT toggles five blue guide lines on either side of each staff. The guides are view settings. They are excluded from project data. F5 in Engrave opens layout editing. Use GAP, EDGE, PAG or TOP and finish with DONE. TOP AUTO restores the default top inset. Use Assembly to assess final vertical spacing after voice merging.
 
@@ -455,7 +455,7 @@ After INP on the two-bar piano setup, press each key separately except combinati
 - A2 uses Tab C 6 E 6 Tab Shift+R Shift+R R 6.
 - To correct the middle chord, press Left three times, Delete, Tab E 6 G 6 Tab.
 - Shift+Down switches to B. Use C 7 G 7 C 7 R 7.
-- Shift+Up returns to the end of A.
+- Shift+Up returns to the quarter rest on A. Press Right to go past it.
 
 Letters choose the nearest pitch. Up and Down move one staff step.
 The two brackets move by octaves. Keys 1 through 8 double the duration from
