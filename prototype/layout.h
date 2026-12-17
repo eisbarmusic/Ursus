@@ -130,6 +130,36 @@ static int clefBar(int a,int t){
 static int clefSlot(Event *e,int atRule){
     return MulDiv(clefAdvance[e->clef-1],style.small,100)+(atRule?SP(1):4);
 }
+static int spacerAt(int a,int t);
+/* EB-Vivace ink bounds in tenths of a space, relative to the stem tip.
+   Compare each sign against the preceding free flag on this staff. */
+static int flagClearance(int a,int prev,int t){
+    Event *e=&s.notes[a][prev],*next=&s.notes[a][t];
+    if(!e->n||!e->dur||written(e)>=WHOLE/4||beamOwner(a,prev)>=0)return 0;
+    int lo=1000,hi=-1000,scale=e->cue?cuePercent:100;
+    for(int i=0;i<e->n;i++){
+        int y=5*(pitchCenter(a,prev)-e->p[i]);
+        lo=min(lo,y);hi=max(hi,y);
+    }
+    int up=stemUp(a,e,lo+hi>0),level=0;
+    for(int d=written(e);d<WHOLE/8&&level<4;d*=2)level++;
+    static const int top[]={-2,-32,-2,-37,-10,-36,-17,-29,-24,-27};
+    static const int bottom[]={31,2,34,1,34,9,32,17,30,25};
+    int f=2*level+!up,len=MulDiv(style.stem,scale,100);
+    int tip=(up?lo-len:hi+len)+MulDiv(e->stemY,1,4);
+    int left=tip+MulDiv(top[f],scale,100),right=tip+MulDiv(bottom[f],scale,100);
+    int reach=MulDiv((up?5:-6)+(level?(up?12:13):(up?11:12)),scale,100);
+    int signScale=next->cue?cuePercent:100;
+    for(int j=0;j<next->n;j++)if(next->accidental[j]){
+        int k=next->accidental[j]-0xe260;
+        static const int above[]={18,14,14,6,18},below[]={7,14,14,5,7};
+        if((unsigned)k>=5)k=2;
+        int y=5*(pitchCenter(a,t)-next->p[j]);
+        if(y+MulDiv(below[k],signScale,100)>=left&&y-MulDiv(above[k],signScale,100)<=right)
+            return max(0,reach-7);
+    }
+    return 0;
+}
 static int evenGroup(int a,int t){
     if(s.preview&&voice(a))return 0;
     Event *e=&s.notes[a][t];
@@ -139,7 +169,7 @@ static int evenGroup(int a,int t){
         if(u>=endOf(a))return 0;
         Event *q=&s.notes[a][u];
         if(!q->dur||q->actual!=e->actual||q->normal!=e->normal||q->index!=j||
-           q->written!=e->written||(j&&(q->clef||q->countGrace)))return 0;
+           q->written!=e->written||(j&&(q->clef||q->countGrace||spacerAt(a,u))))return 0;
         if(j+1==e->actual)return u;
         u+=q->dur;
     }
@@ -163,7 +193,7 @@ static void layout(int left,int right){
     static int stacked[LIMIT+1],lead[LIMIT+1],trail[LIMIT+1];
     static unsigned char gaps[LIMIT+1];
     static int ornamentSpace[LIMIT+1],inlineFlex[LIMIT+1];
-    static int closingInset[LIMIT+1];
+    static int closingInset[LIMIT+1],reserve[LIMIT+1],flagPad[LIMIT+1];
     static int floorWidth[LIMIT+1],durationWeight[LIMIT+1],steps[LIMIT+1];
     static unsigned char boundary[LIMIT+1],signs[LIMIT+1],dots[LIMIT+1];
     for(int a=0;a<cfg.count;){
@@ -171,6 +201,7 @@ static void layout(int left,int right){
         static unsigned char barline[LIMIT+1];static int before[LIMIT+1];
         int limit=0;
         for(int k=a;k<=last;k++)limit=max(limit,endOf(k));
+        ZeroMemory(reserve,(limit+1)*sizeof(int));ZeroMemory(flagPad,(limit+1)*sizeof(int));
         ZeroMemory(closingInset,(limit+1)*sizeof(int));
         ZeroMemory(preRule,(limit+1)*sizeof(int));
         ZeroMemory(reach[0],(limit+1)*sizeof(int));ZeroMemory(reach[1],(limit+1)*sizeof(int));
@@ -225,6 +256,8 @@ static void layout(int left,int right){
                     ornamentSpace[t]=max(ornamentSpace[t],scaled(k,graceWidth(e)));
                 }
                 if(!e->dur)continue;
+                int spacer=spacerAt(k,t);
+                if(spacer)reserve[t]=max(reserve[t],scaled(k,spacer));
                 if(s.preview){
                     Clearance q=manual[k][t];
                     lead[t]=max(lead[t],scaled(k,q.left));
@@ -236,6 +269,11 @@ static void layout(int left,int right){
                 if(merged(k)){
                     if(count)count+=extraSignSpace(k,t)/14;
                     stacked[t]=max(stacked[t],scaled(k,voiceShift(k,t)));
+                }
+                if(count&&t&&!barline[t]){
+                    int p=previous(k,t);
+                    if(p>=0&&p+s.notes[k][p].dur==t)
+                        flagPad[t]=max(flagPad[t],scaled(k,flagClearance(k,p,t)));
                 }
                 if(count)for(int pass=0;pass<2;pass++){
                     int localGap=pass?style.tightGap:style.normalGap;
@@ -268,7 +306,7 @@ static void layout(int left,int right){
                 /* Solve in note-center distances. A barline replaces the
                    next notehead, so give back half a local sp at every
                    closing edge. Fit a change clef inside the interval. */
-                fixed+=ornamentSpace[t]+before[t]+barPad[t]-closingInset[t];
+                fixed+=reserve[t]+ornamentSpace[t]+before[t]+barPad[t]-closingInset[t];
                 if(t){
                     int need=trail[prev]+stacked[prev]+SP(1.3)+gap+dots[prev]*SP(0.6);
                     if(barline[t]||t==limit)need-=SP(0.6);
@@ -276,7 +314,7 @@ static void layout(int left,int right){
                         need+=lead[t];
                         if(signs[t]){
                             /* Fit each sign locally before allowing unequal rhythmic steps. */
-                            need+=max(0,reach[1][t]-SP(1.3)-gap);
+                            need+=max(0,reach[1][t]-SP(1.3)-gap)+flagPad[t];
                         }
                     }
                     floorWidth[prev]=need+closingInset[t]+preRule[t]+inlineFlex[t];
@@ -340,7 +378,7 @@ static void layout(int left,int right){
                     if(barStart(&cfg,k,b)==t)lines[k][b]=x;
                 x+=barPad[t];
             }
-            x+=ornamentSpace[t]+before[t];
+            x+=reserve[t]+ornamentSpace[t]+before[t];
             xpos[a][t]=x;
             if(t==limit)break;
             int next=t+1;
@@ -387,7 +425,7 @@ static void layout(int left,int right){
                 if(!s.notes[k][t].barRest)continue;
                 int l=b?lines[owner][b]+rules[cfg.rule[owner][b]].width+scaled(k,changeWidth(owner,b,cfg.change[owner][b])):start+opening;
                 int r=b+1==cfg.bars?stop:lines[owner][b+1]-preRule[barStart(&cfg,owner,b+1)];
-                xpos[k][t]=(l+r)/2;
+                xpos[k][t]=(l+r+reserve[t])/2;
             }
             if(s.preview)for(int t=0;t<endOf(k);t++)if(s.notes[k][t].xOffset)
                 xpos[k][t]+=MulDiv(s.notes[k][t].xOffset,staffSpace(k),4*style.reference);

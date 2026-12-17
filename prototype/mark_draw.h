@@ -22,8 +22,9 @@ static int dragDelta(int a,int pixels){
     return grid?MulDiv(raw,1,grid)*grid:raw;
 }
 static int blend(int a,int b,int t){return a+MulDiv(b-a,t,1000);}
+static int fineBlend(int a,int b,int t){return a+MulDiv(b-a,t,65536);}
 static int bez(int a,int b,int c,int d,int t){
-    return blend(blend(blend(a,b,t),blend(b,c,t),t),blend(blend(b,c,t),blend(c,d,t),t),t);
+    return fineBlend(fineBlend(fineBlend(a,b,t),fineBlend(b,c,t),t),fineBlend(fineBlend(b,c,t),fineBlend(c,d,t),t),t);
 }
 /* Use the same end curve in reverse at the right. Both controls lie
    on the extended shoulder line, so the join has zero curvature even
@@ -38,16 +39,20 @@ static POINT flatEnd(POINT tip,POINT join,POINT other,int t){
     POINT c={join.x-MulDiv(x,36,100),join.y-MulDiv(y,36,100)};
     return (POINT){bez(tip.x,b.x,c.x,join.x,t),bez(tip.y,b.y,c.y,join.y,t)};
 }
-static POINT curvePoint(POINT *p,int flat,int t){
+static POINT curveAt(POINT *p,int flat,int t){
     POINT a=p[1],b=p[2],c=p[3],d=p[4];
     if(flat){
-        if(t<250)return flatEnd(a,b,c,4*t);
-        if(t>750)return flatEnd(d,c,b,4*(1000-t));
-        return (POINT){blend(b.x,c.x,2*(t-250)),blend(b.y,c.y,2*(t-250))};
+        if(t<16384)return flatEnd(a,b,c,4*t);
+        if(t>49152)return flatEnd(d,c,b,4*(65536-t));
+        return (POINT){fineBlend(b.x,c.x,2*(t-16384)),fineBlend(b.y,c.y,2*(t-16384))};
     }
     return (POINT){bez(a.x,b.x,c.x,d.x,t),bez(a.y,b.y,c.y,d.y,t)};
 }
+static POINT curvePoint(POINT *p,int flat,int t){
+    return curveAt(p,flat,MulDiv(t,65536,1000));
+}
 static int segmentLength(int dx,int dy){
+    if(magnitude(dx)>30000||magnitude(dy)>30000)return 2*segmentLength(dx/2,dy/2);
     int lo=max(magnitude(dx),magnitude(dy)),hi=magnitude(dx)+magnitude(dy);
     unsigned square=(unsigned)dx*dx+(unsigned)dy*dy;
     while(lo<hi){
@@ -62,29 +67,63 @@ static int curveWeight(int distance,int length){
     int u=MulDiv(min(distance,length-distance),2000,length);
     return MulDiv(u*u,3000-2*u,1000000);
 }
-static void ribbon(POINT *p,int flat,int cue){
-    static POINT path[101],band[202];
-    static int arc[101];
-    for(int i=0;i<=100;i++){
-        path[i]=curvePoint(p,flat,i*10);
-        if(i)arc[i]=arc[i-1]+segmentLength(path[i].x-path[i-1].x,path[i].y-path[i-1].y);
-    }
-    for(int i=0;i<=100;i++){
-        int width=penStyle.tip+MulDiv(penStyle.belly-penStyle.tip,curveWeight(arc[i],arc[100]),1000);
-        if(cue)width=max(1,MulDiv(width,cuePercent,100));
-        POINT q=path[i],a=path[max(0,i-1)],b=path[min(100,i+1)];
+/* Adaptive sampling on a 1/20000 sp grid. Start at each quarter so
+   opposite bends cannot cancel and both flat joins are exact samples. */
+#define RIBBON_LIMIT 4096
+static POINT ribbonPath[RIBBON_LIMIT+1];
+static int ribbonCount;
+static void sampleBand(POINT *p,int flat,int t,int u,POINT l,POINT r){
+    int mid=(t+u)/2;
+    POINT q=curveAt(p,flat,mid);
+    if(u-t>16&&(magnitude(r.x-l.x)>6000||magnitude(r.y-l.y)>6000||
+        magnitude(2*q.x-l.x-r.x)>24||magnitude(2*q.y-l.y-r.y)>24)){
+        sampleBand(p,flat,t,mid,l,q);sampleBand(p,flat,mid,u,q,r);
+    }else ribbonPath[ribbonCount++]=r;
+}
+static int sampleRibbon(POINT *p,int flat){
+    POINT ctrl[5]={0};
+    for(int i=1;i<=4;i++)ctrl[i]=(POINT){100*p[i].x,100*p[i].y};
+    ribbonPath[0]=ctrl[1];ribbonCount=1;
+    for(int t=0;t<65536;t+=16384)
+        sampleBand(ctrl,flat,t,t+16384,curveAt(ctrl,flat,t),curveAt(ctrl,flat,t+16384));
+    return ribbonCount;
+}
+static void ribbon(POINT *p,int flat,int cue,int staff){
+    static POINT band[2*(RIBBON_LIMIT+1)];
+    static int arc[RIBBON_LIMIT+1];
+    int n=sampleRibbon(p,flat);
+    POINT *path=ribbonPath;
+    for(int i=1;i<n;i++)
+        arc[i]=arc[i-1]+segmentLength(path[i].x-path[i-1].x,path[i].y-path[i-1].y);
+    for(int i=0;i<n;i++){
+        int radius=100*penStyle.tip+MulDiv(100*(penStyle.belly-penStyle.tip),curveWeight(arc[i],arc[n-1]),1000);
+        if(cue)radius=MulDiv(radius,cuePercent,100);
+        POINT q=path[i],a=path[max(0,i-1)],b=path[min(n-1,i+1)];
         int dx=b.x-a.x,dy=b.y-a.y,len=segmentLength(dx,dy);
         if(!len){dx=len=1;dy=0;}
-        int nx=MulDiv(-dy,2*width,len),ny=MulDiv(dx,2*width,len);
-        q.x-=nx/2;q.y-=ny/2;band[i]=q;
-        q.x+=nx;q.y+=ny;band[201-i]=q;
+        int nx=MulDiv(-dy,radius,len),ny=MulDiv(dx,radius,len);
+        band[i]=(POINT){q.x-nx,q.y-ny};band[2*n-1-i]=(POINT){q.x+nx,q.y+ny};
+    }
+    if(vectorMode){
+        POINT origin={0,0};LPtoDP(dc,&origin,1);
+        for(int i=0;i<2*n;i++){
+            band[i].x=origin.x*100+MulDiv(band[i].x,staffSpace(staff),2*style.reference);
+            band[i].y=origin.y*100+MulDiv(band[i].y,staffSpace(staff),2*style.reference);
+        }
+        fineGeometry(band,NULL,2*n);return;
+    }
+    for(int i=0;i<2*n;i++){
+        band[i].x=MulDiv(band[i].x,1,100);band[i].y=MulDiv(band[i].y,1,100);
+    }
+    for(int i=0;i<n;i++){
+        path[i].x=MulDiv(path[i].x,1,100);path[i].y=MulDiv(path[i].y,1,100);
     }
     int state=SaveDC(dc);
     ScaleWindowExtEx(dc,20,1,20,1,NULL);
     SelectObject(dc,GetStockObject(BLACK_BRUSH));SelectObject(dc,GetStockObject(NULL_PEN));
-    Polygon(dc,band,202);
-    SelectObject(dc,GetStockObject(BLACK_PEN));
-    Polyline(dc,path,101);RestoreDC(dc,state);
+    Polygon(dc,band,2*n);
+    if(!printingScore){SelectObject(dc,GetStockObject(BLACK_PEN));Polyline(dc,path,n);}
+    RestoreDC(dc,state);
 }
 /* Staff-relative anchors in fortieths. Quantize the nominal anchor
    before applying the edit, preserving fine and free edits on repaint. */
@@ -183,7 +222,7 @@ static void renderMarks(int a,int staffLeft){
             bases[i][0]=bases[i][1];
             for(int j=1;j<=4;j++){p[j].x*=5;p[j].y*=5;}
             p[0]=curvePoint(p,flat,500);
-            ribbon(p,flat,m->cue);
+            ribbon(p,flat,m->cue,a);
             for(int k=0;k<=40;k++){
                 POINT q=curvePoint(p,flat,k*25);
                 trace[i][k]=q;
@@ -202,7 +241,11 @@ static void renderMarks(int a,int staffLeft){
             SetViewportOrgEx(dc,p[0].x,p[0].y,NULL);
             if(m->cue)ScaleViewportExtEx(dc,cuePercent,100,cuePercent,100,NULL);
             x=v=0;
-            if(m->kind==WORDS){
+            if(m->kind==SPACER){
+                if(assembly||printingScore||vectorMode){RestoreDC(dc,state);continue;}
+                char caption[32];wsprintfA(caption,"<%d.%d>",m->code/10,m->code%10);
+                int pixels=deviceSpace();label(p[0].x-12,p[0].y-7,ui,TEAL,caption);RestoreDC(dc,pixels);
+            }else if(m->kind==WORDS){
                 if(m->rich.count)drawRich(&m->rich,a,x,v,&bounds[i]);
                 else{
                 HFONT font=CreateFontA(-17,0,0,0,400,0,0,0,DEFAULT_CHARSET,0,0,0,0,"Times New Roman");

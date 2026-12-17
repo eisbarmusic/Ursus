@@ -341,7 +341,7 @@ static void moveMember(int delta){
     }
     notice="Point at a chord member first.";
 }
-static void preview(void){
+static void fillPreview(int space){
     graceMode=cueMode=0;
     if(!assembly)CopyMemory(&draft,&s,sizeof s);
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);){
@@ -366,9 +366,10 @@ static void preview(void){
         }
         t+=e->dur;
     }
-    s.preview=s.aligned=1;captureSpacing();
-    notice="Rests filled   /   Lineup + Justify   /   Esc returns to Input";
+    s.preview=s.aligned=1;if(space)captureSpacing();
+    notice="Rests filled   /   Lineup + Justify   /   F3 returns to Input";
 }
+static void preview(void){fillPreview(1);}
 #include "spans.h"
 static void key(int k,int shift){
     if(k==VK_ESCAPE){graceMode=cueMode=0;}
@@ -380,7 +381,8 @@ static void key(int k,int shift){
     notice="";
     if(s.preview){
         if(k==VK_SPACE){s.aligned=1;captureSpacing();notice="Respaced with current offsets";return;}
-        if(k==VK_ESCAPE||k==VK_F3){dropStaffChoice();CopyMemory(&s,&draft,sizeof s);}
+        if(k==VK_ESCAPE){cancelSpan();notice="Engrave    F3 for Input";return;}
+        if(k==VK_F3){dropStaffChoice();CopyMemory(&s,&draft,sizeof s);}
         return;
     }
     if(k==UNDO_EDIT||k==REDO_EDIT){restore(k==REDO_EDIT);return;}

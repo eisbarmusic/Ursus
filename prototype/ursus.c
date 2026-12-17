@@ -343,6 +343,19 @@ static void staffFrame(int x,int right,int *posY,int systemic){
     }
     geometry(p,types,n,-1);
 }
+static int systemHeadWidth(void){
+    int headWidth=0;
+    for(int i=0;i<cfg.count;i++){
+        if(merged(i))continue;
+        Signature q=cfg.change[i][0];
+        int extra=staffExtra(i,SC_HEAD,0,1);
+        if(cfg.keySig&&reserves(q,2))extra=max(extra,staffExtra(i,SC_KEY,0,1));
+        if(reserves(q,1))extra=max(extra,staffExtra(i,SC_TIME,0,1));
+        int width=scaled(i,62+(reserves(q,2)?keyWidth():0)+(reserves(q,1)?38:0)+extra);
+        headWidth=max(headWidth,width);
+    }
+    return headWidth;
+}
 static void paintSystem(int origin,int topLine,int h){
     staffCount=signCount=hitCount=0;ZeroMemory(markVisible,sizeof markVisible);
     int state=SaveDC(dc);
@@ -356,22 +369,12 @@ static void paintSystem(int origin,int topLine,int h){
         Group g=cfg.layers[i];int inset=0;
         for(int a=g.top;a<=g.bottom;a++)inset=max(inset,depth[a]);
         offset[i]=inset;
-        int thickness=g.kind==1?style.brace+1:20-style.hook;
+        int thickness=g.kind!=2?style.brace+1:20-style.hook;
         for(int a=g.top;a<=g.bottom;a++)depth[a]=inset+thickness;
     }
     int x=origin+cfg.left,right=origin+plateWidth()-cfg.right;
-    int headWidth=0;
-    for(int i=0;i<cfg.count;i++){
-        if(merged(i))continue;
-        Signature q=cfg.change[i][0];
-        int extra=staffExtra(i,SC_HEAD,0,1);
-        if(cfg.keySig&&reserves(q,2))extra=max(extra,staffExtra(i,SC_KEY,0,1));
-        if(reserves(q,1))extra=max(extra,staffExtra(i,SC_TIME,0,1));
-        int width=scaled(i,62+(reserves(q,2)?keyWidth():0)+(reserves(q,1)?38:0)+extra);
-        headWidth=max(headWidth,width);
-    }
     systemX=MulDiv(x,zoom,10);
-    layout(x+headWidth,right);
+    if(!assembly||!restorePositions(origin))layout(x+systemHeadWidth(),right);
     if(topLine==-100000){RestoreDC(dc,state);return;}
     /* Paint all selection backgrounds before connectors, staves and music. */
     if(!setup&&!assembly){
@@ -398,7 +401,7 @@ static void paintSystem(int origin,int topLine,int h){
         int top=posY[g.top]-scaled(g.top,20),bottom=posY[g.bottom]+scaled(g.bottom,20),edge=x-offset[i];
         if(posY[g.top]==posY[g.bottom])continue;
         if(!assembly&&(bottom<0||top>h+100))continue;
-        if(g.kind==1)drawBrace(edge-1,bottom,bottom-top);
+        if(g.kind!=2)drawBrace(edge-1,bottom,bottom-top,g.kind);
         else{
             edge+=style.hook;
             box(edge-18,top-2,5,bottom-top+5,INK);
@@ -1235,7 +1238,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 "Del    Clear event     Shift+Del    Remove chord member\n"
                 "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR / BA / AL / TE / PE / NONE    Clef at caret or courtesy at system end\nCLF NEXT BA    Courtesy bass clef from anywhere\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
                 "Shift+Left/Right or drag notes in either direction    Range menu for bulk edits\nTXT    Mixed fonts    CRE / DIM    Hairpins    DYN mf    Dynamics\n"
-                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nShift+S slur   FSL flat slur   Shift+T tie   Home from previous / End to next\nSYM centers shoulders horizontally    SLR PREV / TIE NEXT    X flips\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save    Ctrl+Shift+S    Save As    Ctrl+O    Open\nEngrave: Ctrl+Up/Down stem tip, Ctrl+Home reset\nLeft/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F5 Assembly    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nShift+F5    Edit system or layout     PgUp/PgDn    Scroll",
+                "SPR 1.5   Spacer before onset    SPR 0   Remove    BRC A B 1-4/AUTO   Brace glyph\nMBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nShift+S slur   FSL flat slur   Shift+T tie   Home from previous / End to next\nSYM centers shoulders horizontally    SLR PREV / TIE NEXT    X flips\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save    Ctrl+Shift+S    Save As    Ctrl+O    Open\nEngrave: Ctrl+Up/Down stem tip, Ctrl+Home reset\nLeft/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F5 Assembly    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nShift+F5    Edit system or layout     PgUp/PgDn    Scroll",
                 "Ursus keyboard commands",MB_OK);return 0;
         }
         key(wp>=VK_NUMPAD1&&wp<=VK_NUMPAD8?wp-VK_NUMPAD0+'0':wp,GetKeyState(VK_SHIFT)<0);
@@ -1304,7 +1307,7 @@ static int test(HWND win){
     layout(200,950);CHECK(barX[0]!=barX[1]);
     key(VK_SPACE,0);layout(200,950);CHECK(barX[0]==barX[1]&&xpos[0][3072]==xpos[1][3072]);
     key(VK_F3,0);CHECK(a[2816].dur==256&&!a[2816].n);
-    key(VK_ESCAPE,0);CHECK(!a[2816].dur);
+    key(VK_ESCAPE,0);CHECK(s.preview);key(VK_F3,0);CHECK(!a[2816].dur);
     key(UNDO_EDIT,0);key(VK_TAB,0);key('E',0);key('6',0);key('G',0);key('6',0);key(VK_TAB,0);
     CHECK(s.t==3072&&a[2560].n==2&&!s.aligned);
     CHECK(a[2560].p[0]==30&&a[2560].p[1]==32);
@@ -1360,7 +1363,7 @@ static int test(HWND win){
     key(VK_F3,0);editSetup(win);
     line(win,"EDGE B 2 4");line(win,"GAP A 11");line(win,"DONE");
     CHECK(s.preview&&cfg.leftInset[1]==20&&cfg.rightInset[1]==40&&cfg.gaps[0]==110);
-    key(VK_ESCAPE,0);CHECK(!s.preview&&tail(2)==0&&tail(1)==4096);
+    key(VK_F3,0);CHECK(!s.preview&&tail(2)==0&&tail(1)==4096);
     editSetup(win);line(win,"BRK NONE");line(win,"BRK A B BRACKET");
     line(win,"BRK A B BRACE");CHECK(cfg.group==2&&cfg.layers[1].kind==1);
     line(win,"EDGE B 0 0");finishSetup(win,0);
@@ -1443,7 +1446,7 @@ static int test(HWND win){
     ReleaseDC(win,dc);dc=NULL;
     CHECK(parseSize("0")==2300&&parseSize("8")==925&&parseSize("1.625MM")==1625);
     CHECK(!parseSize("0MM")&&!parseSize("9"));
-    key(VK_ESCAPE,0);editSetup(win);line(win,"TSC A2 2/4");
+    key(VK_F3,0);editSetup(win);line(win,"TSC A2 2/4");
     CHECK(*feedback&&endOf(0)==3584);finishSetup(win,0);
     cfg=piano;reset();editSetup(win);line(win,"TSC B2 6/8");line(win,"INP");
     CHECK(endOf(0)==4096&&endOf(1)==3584);
@@ -2233,6 +2236,41 @@ static int test(HWND win){
     restorePage(win,0);CHECK(placements[1].shift==-4240);
     restorePage(win,1);CHECK(!placements[1].shift);
     assemblyMode(win,0);clearSlices();
+    cfg=piano;reset();editSetup(win);
+    line(win,"BRC A B 4");CHECK(cfg.group==1&&cfg.layers[0].kind==6);
+    line(win,"BRC A B AUTO");CHECK(cfg.layers[0].kind==1);
+    line(win,"BRC A B 2");line(win,"INP");CHECK(!setup&&cfg.layers[0].kind==4);
+    s.pitch=30;key('4',0);key(VK_OEM_PLUS,0);key('4',0);
+    CHECK(flagClearance(0,0,128)>0);
+    a[128].p[0]=10;CHECK(!flagClearance(0,0,128));a[128].p[0]=30;
+    a[0].beamEnd=128;CHECK(!flagClearance(0,0,128));a[0].beamEnd=0;
+    s.t=0;layout(100,900);int bare=xpos[0][0];
+    line(win,"SPR 1.5");layout(100,900);
+    CHECK(nmarks==1&&spacerAt(0,0)==15&&xpos[0][0]==bare+15&&tail(0)==256);
+    line(win,"SPR 2");CHECK(nmarks==1&&marks[0].code==20);
+    line(win,"SPR 0");CHECK(!nmarks);
+    line(win,"SPR 1.5");selected=-1;preview();
+    SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);CHECK(s.preview);
+    a[0].xOffset=draft.notes[0][0].xOffset=160;
+    layout(systemHeadWidth()+cfg.left,plateWidth()-cfg.right);
+    int engraved=xpos[0][128];
+    assemblyMode(win,1);CHECK(assembly&&slices[0].data->version==11);
+    loadForPage(0);CHECK(restorePositions(50)&&xpos[0][128]==engraved+50);
+    painting=NULL;
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&writeDraft(path));
+    assemblyMode(win,0);CHECK(readDraft(path)&&DeleteFileW(path));
+    CHECK(spacerAt(0,0)==15&&cfg.layers[0].kind==4);
+    POINT curve[5]={{0,0},{0,0},{100,-50},{300,-50},{400,0}};
+    int shortCount=sampleRibbon(curve,0);
+    curve[4].x=18000;curve[3].x=13000;curve[2].x=5000;
+    CHECK(sampleRibbon(curve,0)>shortCount&&ribbonCount<=RIBBON_LIMIT+1);
+    CHECK(sampleRibbon(curve,1)>shortCount);
+    s.t=0;anchor=128;line(win,"SLR");CHECK(nmarks==2);
+    preview();
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,1)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,1)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
+    clearSlices();
     return 0;
 }
 int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){

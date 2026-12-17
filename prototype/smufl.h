@@ -328,13 +328,13 @@ static void event(int a,int t,int x,int y,Event *e){
 static int braceSize(int height){
     return height<80?0:height<160?1:height<240?2:3;
 }
-static void drawBrace(int right,int bottom,int height){
+static void drawBrace(int right,int bottom,int height,int kind){
     /* Normalize the actual outline rather than the em or advance box. */
     HFONT brace=CreateFontA(-1000,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
         OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,face);
     if(!brace){glyphErrors++;return;}
     HFONT normal=music;music=brace;
-    WCHAR code=alternateBraces?0xf400+braceSize(height):0xe000;
+    WCHAR code=alternateBraces?0xf400+(kind>=3?kind-3:braceSize(height)):0xe000;
     static POINT pts[4096];static BYTE types[4096];
     /* Capture the raw outline locally. Only export the fitted brace. */
     int output=vectorMode;vectorMode=0;
@@ -349,14 +349,18 @@ static void drawBrace(int right,int bottom,int height){
         t=min(t,pts[i].y);b=max(b,pts[i].y);
     }
     if(l==r||t==b){glyphErrors++;return;}
+    /* Fit endpoints and handles in the same high-precision transform. */
+    int scale=vectorMode?1000:zoom;
     for(int i=0;i<n;i++){
-        pts[i].x=right-MulDiv(r-pts[i].x,style.brace,r-l);
-        pts[i].y=bottom-MulDiv(b-pts[i].y,height,b-t);
+        pts[i].x=right*scale-MulDiv(r-pts[i].x,style.brace*scale,r-l);
+        pts[i].y=bottom*scale-MulDiv(b-pts[i].y,height*scale,b-t);
+        if(!vectorMode){pts[i].x=MulDiv(pts[i].x,1,10);pts[i].y=MulDiv(pts[i].y,1,10);}
     }
-    if(vectorMode){LPtoDP(dc,pts,n);geometry(pts,types,n,GLYPH_FILL);return;}
+    if(vectorMode){fineGeometry(pts,types,n);return;}
+    int fitState=deviceSpace();
     HGDIOBJ brush=SelectObject(dc,GetStockObject(BLACK_BRUSH));
     BeginPath(dc);PolyDraw(dc,pts,types,n);EndPath(dc);FillPath(dc);
-    SelectObject(dc,brush);
+    SelectObject(dc,brush);RestoreDC(dc,fitState);
 }
 
 

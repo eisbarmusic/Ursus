@@ -1,4 +1,4 @@
-/* .urs v10: little-endian prototype snapshots. Only occupied ticks are stored.
+/* .urs v11: little-endian prototype snapshots. Only occupied ticks are stored.
    Read into staging memory and validate before touching the active draft. */
 #include <commdlg.h>
 typedef struct {
@@ -22,7 +22,7 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     SystemSpec *c=&p->spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>10)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>11)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
        checksum(p,size)!=p->checksum)return 0;
@@ -34,7 +34,7 @@ static int validProject(Project *p,DWORD size){
     if(p->version>=6&&(!validPairs(c)||(unsigned)c->pageHeight>5000||(unsigned)c->pageTop>5001))return 0;
     for(int j=0;j<c->group;j++){
         Group g=c->layers[j];
-        if(g.top<0||g.bottom<=g.top||g.bottom>=c->count||g.kind<1||g.kind>2)return 0;
+        if(g.top<0||g.bottom<=g.top||g.bottom>=c->count||g.kind<1||g.kind>(p->version>=11?6:2))return 0;
     }
     for(int a=0;a<STAVES;a++){
         if((unsigned)c->bass[a]>=(p->version<8?2:C_COUNT))return 0;
@@ -79,12 +79,13 @@ static int validProject(Project *p,DWORD size){
         Mark *m=(Mark *)((o+p->count*onsetSize(p->version))+i*markSize(p->version));
         if(p->version>=8&&m->edge){
             if((m->edge!=1&&m->edge!=-1)||m->end!=m->t||
-               !(m->kind<=TIE||wedge(m->kind)||m->kind>=GLI))return 0;
+               !(m->kind<=TIE||wedge(m->kind)||(m->kind>=GLI&&m->kind<=LIN)))return 0;
         }
         if(p->version>=7&&linear(m->kind)&&!validLine(m->line))return 0;
         if(p->version>=4&&(unsigned)m->cue>1)return 0;
         if(p->version>=5&&(unsigned)m->hidden>1)return 0;
         if(wedge(m->kind)&&(unsigned)m->code>160)return 0;
+        if(m->kind==SPACER&&(m->t!=m->end||m->code<1||m->code>500))return 0;
         if(p->version>=2){
             RichLabel *q=&m->rich;
             if(q->count<0||q->count>RUNS||q->chars[255])return 0;
@@ -95,7 +96,7 @@ static int validProject(Project *p,DWORD size){
             }
         }
         if(m->a<0||m->a>=c->count||m->t<0||m->end<m->t||
-           m->end>=barStart(c,m->a,c->bars)||m->kind<SLUR||m->kind>(p->version==1?ORNAMENT:p->version<7?DIMIN:LIN)||
+           m->end>=barStart(c,m->a,c->bars)||m->kind<SLUR||m->kind>(p->version==1?ORNAMENT:p->version<7?DIMIN:p->version<11?LIN:SPACER)||
            (m->side!=1&&m->side!=-1)||m->text[sizeof m->text-1])return 0;
         for(int j=0;j<=4;j++)if(m->delta[j].x < -50000||m->delta[j].x>50000||
             m->delta[j].y < -50000||m->delta[j].y>50000)return 0;
@@ -117,6 +118,8 @@ static Project *packSlice(DWORD *bytes){
     }
     if(staffEdits.count)version=9;
     if(stemOffsets)version=10;
+    for(int i=0;i<nmarks;i++)if(marks[i].kind==SPACER)version=11;
+    for(int i=0;i<cfg.group;i++)if(cfg.layers[i].kind>2)version=11;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;CopyMemory(&p->spec,&cfg,headerSize(version)-FIELD_OFFSET(Project,spec));
@@ -164,18 +167,73 @@ static void unpackSlice(Project *p){
 /* One live editor, packed records for the other slices. */
 
 #define FILE_LIMIT (128u*1024*1024)
-typedef struct {Project *data;DWORD bytes;} Slot;
+/* Transient Engrave snapshot. Keep only printable onsets and staff
+   boundaries. Slot replacement invalidates it, and it never goes on disk. */
+typedef struct {int x;unsigned short tick;BYTE staff,gap;} PlacedOnset;
+typedef struct {
+    int width,reference,extra,count,bar[STAVES][7],last[STAVES],gap[STAVES];
+    PlacedOnset onset[];
+} Positions;
+static Positions *painting;
+static int systemHeadWidth(void);
+static Positions *freezePositions(void){
+    int count=0;
+    for(int a=0;a<cfg.count;a++)for(int t=0;t<=endOf(a);t++){
+        Event *e=&s.notes[a][t];
+        if(e->dur||e->clef||e->countGrace||t==endOf(a))count++;
+    }
+    Positions *p=GlobalAlloc(GPTR,sizeof *p+count*sizeof(PlacedOnset));
+    if(!p)return NULL;
+    /* Resolve the same frozen constraints as the editor at origin zero.
+       Never call captureSpacing here. Uncommitted offsets stay graphical. */
+    p->width=plateWidth();p->reference=style.reference;
+    layout(cfg.left+systemHeadWidth(),p->width-cfg.right);
+    p->extra=overflow;
+    for(int a=0;a<cfg.count;a++){
+        CopyMemory(p->bar[a],lines[a],sizeof lines[a]);
+        p->last[a]=barX[a];p->gap[a]=signGap[a];
+        for(int t=0;t<=endOf(a);t++){
+            Event *e=&s.notes[a][t];
+            if(e->dur||e->clef||e->countGrace||t==endOf(a))
+                p->onset[p->count++]=(PlacedOnset){xpos[a][t],t,a,onsetGap[a][t]};
+        }
+    }
+    return p;
+}
+static int restorePositions(int origin){
+    Positions *p=painting;
+    if(!p)return 0;
+    overflow=p->extra;
+    for(int a=0;a<cfg.count;a++){
+        for(int b=0;b<=cfg.bars;b++)lines[a][b]=origin+p->bar[a][b];
+        barX[a]=origin+p->last[a];signGap[a]=p->gap[a];
+        outgoingX[a]=local(a,lines[a-merged(a)][cfg.bars]*4)-MulDiv(outgoingGap,40,100);
+    }
+    for(int i=0;i<p->count;i++){
+        PlacedOnset q=p->onset[i];
+        xpos[q.staff][q.tick]=origin+q.x;onsetGap[q.staff][q.tick]=q.gap;
+    }
+    return 1;
+}
+typedef struct {Project *data;DWORD bytes;Positions *positions;} Slot;
 static Slot slices[MAX_SLICES];
 static WCHAR projectPath[MAX_PATH];
 static int pathChanged;
 static void clearSlices(void){
     projectPath[0]=0;pathChanged=1;
-    for(int i=0;i<sliceCount;i++)if(slices[i].data)GlobalFree(slices[i].data);
+    for(int i=0;i<sliceCount;i++){
+        if(slices[i].data)GlobalFree(slices[i].data);
+        if(slices[i].positions)GlobalFree(slices[i].positions);
+    }
     ZeroMemory(slices,sizeof slices);ZeroMemory(placements,sizeof placements);listDirty=1;sliceIndex=0;sliceCount=1;
 }
 static int storeSlice(void){
     Slot *at=&slices[sliceIndex];DWORD bytes;
     Project *p=packSlice(&bytes);if(!p)return 0;
+    Positions *positions=s.preview?freezePositions():NULL;
+    if(s.preview&&!positions){GlobalFree(p);return 0;}
+    if(at->positions)GlobalFree(at->positions);
+    at->positions=positions;
     if(at->data)GlobalFree(at->data);
     at->data=p;at->bytes=bytes;return 1;
 }

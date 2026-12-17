@@ -4,6 +4,12 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
+## R0 alpha 0.1.25 | Incremental test build
+
+- Check flag clearance against following accidentals and retain the engraved horizontal positions when moving to Assembly. Esc stays in Engrave.
+- Add SPR for nonprinting spacers and BRC for per-brace glyph selection. Only slices using these features require format 11.
+- Sample slurs and ties adaptively and keep fractional path coordinates for curves and braces in PDF, SVG and EPS. Check the visual result on printed proofs.
+
 ## R0 alpha 0.1.24 | Assembly hotfix candidate
 
 - Appending a slice keeps manually moved systems at the same page height. Unmoved systems still distribute automatically.

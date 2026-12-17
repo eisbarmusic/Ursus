@@ -9,10 +9,10 @@ static int outputMusic(HDC dest,int single,int printing,int dx,int dy){
     if(!assembly&&!wasPreview)preview();
     signStaff=editA=-1;assembly=1;noteFocus=0;
     if(single){
-        if(wasAssembly){unpackSlice(slices[sliceIndex].data);preview();}
+        if(wasAssembly)loadForPage(sliceIndex);
         int height=systemRows(&cfg,1,NULL);
         if(!printing)startVector(vectorMode,MulDiv(plateWidth()+200,style.reference,100),MulDiv(height+240,style.reference,100));
-        paintSystem(printing?dx:100,printing?dy:120,0);
+        paintSystem(printing?dx:100,printing?dy:120,0);painting=NULL;
     }else{
         if(!printing)startVector(vectorMode,paper.width,paper.height);
         for(int i=0;i<sliceCount;i++)if(pageOf[i]==assemblyPage)renderPacked(i,dx,dy+selectedY(i));

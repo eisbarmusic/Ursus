@@ -5,8 +5,8 @@ static HWND entry;
 static int whichBar,whichStaff;
 static SystemSpec saved,pending;
 static char prompt[100],feedback[140];
-static int stage,indexStaff;
-static const char *commands[]={"SYS","SBL","CLF","KSG","TSG","BRK","BAR","INP","GAP","EDGE","DONE","BLC","PLT","RAS","KSC","TSC","BLN","VIS","VOI","PAG","TOP","CLC"};
+static int stage,indexStaff,changeBrace;
+static const char *commands[]={"SYS","SBL","CLF","KSG","TSG","BRK","BAR","INP","GAP","EDGE","DONE","BLC","PLT","RAS","KSC","TSC","BLN","VIS","VOI","PAG","TOP","CLC","BRC"};
 enum { COMMAND,COUNT,LEFT_SP,RIGHT_SP,CLEF,KEYSIG,METER,TOP,BOTTOM,TYPE,BARS,GAP,GAP_VALUE,EDGE,EDGE_LEFT,EDGE_RIGHT,JOIN_TOP,JOIN_BOTTOM,PLATE,RSTAFF,RSIZE,KLOC,TLOC,RULE_AT,RULE_KIND,VIS_AT,VIS_ITEM,VIS_MODE,VOICE_A,VOICE_B,PAGE_W,PAGE_H,PAGE_TOP,CLOC,COURTESY_CLEF };
 static HWND cmdLog;
 static int recall=-1,logOpen;
@@ -179,7 +179,7 @@ static const char *answer(HWND win,char *v){
         if(!lstrcmpA(v,"SET")){ready();return NULL;}
         if(!lstrcmpA(v,"INP")){
             finishSetup(win,1);
-            if(!setup&&s.preview)key(VK_ESCAPE,0);
+            if(!setup&&s.preview)key(VK_F3,0);
             return NULL;
         }
         pending=cfg;whichBar=0;
@@ -208,9 +208,10 @@ static const char *answer(HWND win,char *v){
         else if(!lstrcmpA(v,"GAP")){ask(GAP,"Staff or gap sp");return NULL;}
         else if(!lstrcmpA(v,"EDGE")){ask(EDGE,"Staff or ALL");return NULL;}
         else if(!lstrcmpA(v,"BAR")){ask(BARS,"Bars 1-6");return NULL;}
-        else if(!lstrcmpA(v,"BRK")){
+        else if(!lstrcmpA(v,"BRK")||!lstrcmpA(v,"BRC")){
+            changeBrace=v[2]=='C';
             if(cfg.count<2)return "Define at least two staves with SYS first.";
-            ask(TOP,"Top / POP / NONE");return NULL;
+            ask(TOP,changeBrace?"Brace top staff":"Top / POP / NONE");return NULL;
         }else if(!lstrcmpA(v,"IN")||!*v){finishSetup(win,1);return NULL;}
         else return "Choose SYS, SBL, CLF, KSG, TSG, BRK, BAR, GAP, BLC or INP.";
     }else if(stage==VOICE_A){
@@ -354,19 +355,33 @@ static const char *answer(HWND win,char *v){
             pending.num=cfg.num;pending.den=cfg.den;pending.common=cfg.common;
         }
     }else if(stage==TOP){
+        if(changeBrace&&(staff<0||staff>=cfg.count-1))return "Choose the brace top staff.";
         if(!lstrcmpA(v,"NONE"))pending.group=0;
         else if(!lstrcmpA(v,"POP")){if(pending.group)pending.group--;}
         else{
-            if(pending.group>=GROUPS)return "Remove a group with BRK POP first.";
+            if(!changeBrace&&pending.group>=GROUPS)return "Remove a group with BRK POP first.";
             if(staff<0||staff>=cfg.count-1)return "Choose a staff above the bottom staff.";
             topIndex=staff;ask(BOTTOM,"Bottom staff");return NULL;
         }
     }else if(stage==BOTTOM){
         if(staff<=topIndex||staff>=cfg.count)return "Choose a lower staff.";
-        pending.layers[pending.group].top=topIndex;pending.layers[pending.group].bottom=staff;ask(TYPE,"BRACE / BRACKET");return NULL;
+        target=staff;
+        ask(TYPE,changeBrace?"AUTO / 1 small / 2 regular / 3 large / 4 largest":"BRACE / BRACE1-4 / BRACKET");return NULL;
     }else if(stage==TYPE){
-        if(lstrcmpA(v,"BRACE")&&lstrcmpA(v,"BRACKET"))return "Enter BRACE or BRACKET.";
-        pending.layers[pending.group++].kind=!lstrcmpA(v,"BRACE")?1:2;
+        if(changeBrace){
+            int kind=!lstrcmpA(v,"AUTO")?1:n>=1&&n<=4?n+2:0;
+            if(!kind)return "Enter AUTO or 1 to 4.";
+            int i=pending.group;
+            while(i>0){Group *g=pending.layers+ --i;
+                if(g->top==topIndex&&g->bottom==target&&g->kind!=2){g->kind=kind;kind=0;break;}
+            }
+            if(kind)return "No brace on this span. Create one with BRK.";
+        }else{
+            const char *names[]={"BRACE","BRACKET","BRACE1","BRACE2","BRACE3","BRACE4"};
+            int j=0;while(j<6&&lstrcmpA(v,names[j]))j++;
+            if(j==6)return "Enter BRACE, BRACE1 to BRACE4, or BRACKET.";
+            pending.layers[pending.group++]=(Group){topIndex,target,j+1};
+        }
     }else if(stage==EDGE){
         if(!lstrcmpA(v,"ALL"))target=-1;
         else if(staff>=0&&staff<cfg.count)target=staff;
@@ -440,7 +455,7 @@ static void executeLine(HWND win){
             SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
         }
         if(!lstrcmpA(value,"INP")||!lstrcmpA(value,"IN")||!*value){
-            if(s.preview&&*value)key(VK_ESCAPE,0);
+            if(s.preview&&*value)key(VK_F3,0);
             SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
         }
         int known=!lstrcmpA(value,"SET");
@@ -453,7 +468,7 @@ static void executeLine(HWND win){
             notice="Unknown command here. Press F1 for help.";SetFocus(entry);SendMessageA(entry,EM_SETSEL,0,-1);
             InvalidateRect(win,NULL,FALSE);return;
         }
-        if(!lstrcmpA(value,"SET")&&s.preview)key(VK_ESCAPE,0);
+        if(!lstrcmpA(value,"SET")&&s.preview)key(VK_F3,0);
         editSetup(win);
         if(!lstrcmpA(value,"SET"))return;
     }

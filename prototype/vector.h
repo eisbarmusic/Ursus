@@ -89,6 +89,29 @@ static void geometry(POINT *p,BYTE *types,int count,int width){
 /* Use winding fill for font contours. Even-odd fill punches holes
    where strokes of a single glyph overlap (e.g. Vivace's sharp). */
 enum { GLYPH_FILL=-1 };
+/* Hundredths of a vector unit (1/10000 reference sp). Keep the
+   fractional part through the shared SVG, EPS and PDF path writer. */
+static void fineNumber(int value){
+    char b[40];int v=magnitude(value);
+    wsprintfA(b,"%s%d.%02d ",value<0?"-":"",v/100,v%100);emit(b);
+}
+static void fineGeometry(POINT *p,BYTE *types,int count){
+    int svg=vectorMode==OUT_SVG;
+    beginGeometry(GLYPH_FILL);
+    for(int i=0;i<count;i++){
+        int op=types?types[i]&~PT_CLOSEFIGURE:i?PT_LINETO:PT_MOVETO;
+        int last=op==PT_BEZIERTO?i+2:i;
+        if(last>=count){vectorError=1;break;}
+        if(svg)emit(op==PT_BEZIERTO?"C":op==PT_MOVETO?"M":"L");
+        for(int j=i;j<=last;j++){fineNumber(p[j].x);fineNumber(p[j].y);}
+        if(!svg)emit(op==PT_BEZIERTO?"c ":op==PT_MOVETO?"m ":"l ");
+        i=last;
+        if(types&&(types[i]&PT_CLOSEFIGURE))emit(svg?"Z ":"h ");
+        if(!(i%12))emit("\n");
+    }
+    if(!types)emit(svg?"Z ":"h ");
+    endGeometry(GLYPH_FILL);
+}
 static BOOL endOutline(HDC d,BOOL ok,int fillMode){
     static BYTE types[65536];static POINT pts[65536];
     if(!EndPath(d)||!ok){vectorError=1;AbortPath(d);return FALSE;}

@@ -1,5 +1,5 @@
 #define MAXMARK 512
-enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN,ARP,GLI,POR,LIN};
+enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN,ARP,GLI,POR,LIN,SPACER};
 enum {SOLID,DASHED,DOTTED,WAVY};
 typedef struct {int pattern,dash,gap,startHook,endHook;} LineStyle;
 static int linear(int kind){return kind>=ARP&&kind<=LIN;}
@@ -30,6 +30,14 @@ static int arpInset(Event *e){
     for(int i=0;i<e->n;i++)if(cols[i])d=max(d,16+cols[i]*(10+style.normalGap)-e->signX[i]/4);
     return d;
 }
+static int spacerAt(int a,int t){
+    int width=0;
+    for(int i=0;i<nmarks;i++){
+        Mark *m=marks+i;
+        if(m->kind==SPACER&&m->a==a&&m->t==t)width=max(width,m->code);
+    }
+    return width;
+}
 static void captureSpacing(void){
     staffFrozen=staffEdits;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
@@ -51,7 +59,7 @@ static void captureSpacing(void){
         Mark *m=marks+i;
         /* Text and spans follow their anchors. Their graphical offsets
            never feed back into spacing. Arpeggios need local clearance. */
-        if(m->hidden||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
+        if(m->hidden||m->kind==SPACER||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
            m->kind==POR||m->kind==LIN)continue;
         int t=m->t;
         Event *e=&s.notes[m->a][t];
@@ -249,7 +257,7 @@ static int validDynamic(const char *v){
 }
 static int boundaryMark(const char *v){
     static const char *names[]={"SLR","FSL","TIE","CRE","DIM","GLI","POR","LIN"};
-    static const int kinds[]={SLUR,FLAT,TIE,CRESC,DIMIN,GLI,POR,LIN};
+    static const int kinds[]={SLUR,FLAT,TIE,CRESC,DIMIN,GLI,POR,LIN,SPACER};
     if(lstrlenA(v)<5||v[3]!=' ')return 0;
     char name[4]={v[0],v[1],v[2],0};
     int i=0;while(i<8&&lstrcmpA(name,names[i]))i++;
@@ -277,7 +285,28 @@ static int boundaryMark(const char *v){
     if(nmarks>old){marks[old].edge=edge;selectMark(old);}
     return 1;
 }
+static int readSp(const char *p);
 static int markCommand(const char *v,const char *original){
+    if(v[0]=='S'&&v[1]=='P'&&v[2]=='R'&&(!v[3]||v[3]==' ')){
+        int width=v[3]?readSp(v+4):10;
+        if(width<0||width>500){notice="SPR 0 to 50 sp, in tenths";return 1;}
+        int a=s.staff,t=rangeStart(a,s.t);
+        if(selected>=0&&marks[selected].kind==SPACER){a=marks[selected].a;t=marks[selected].t;}
+        if(t>=endOf(a)||!s.notes[a][t].dur||(s.preview&&!draft.notes[a][t].dur)){
+            notice="Choose a written note or rest first.";return 1;
+        }
+        int i=0;
+        while(i<nmarks&&(marks[i].kind!=SPACER||marks[i].a!=a||marks[i].t!=t))i++;
+        if(!width){
+            if(i==nmarks){notice="No spacer here.";return 1;}
+            selectMark(i);removeMark();return 1;
+        }
+        if(i==nmarks&&i>=MAXMARK){notice="Mark limit reached.";return 1;}
+        if(!saveBatch(a))return 1;
+        if(i==nmarks)addMark(SPACER,a,t,t,width,NULL);
+        marks[i].code=width;selectMark(i);
+        notice="Spacer before onset    SPR width to resize    SPR 0 to remove";return 1;
+    }
     if(boundaryMark(v))return 1;
     static const char *verbs[]={"ARP","GLI","POR","LIN"};
     for(int j=0;j<4;j++)if(lstrlenA(v)>=3&&(!v[3]||v[3]==' ')&&v[0]==verbs[j][0]&&v[1]==verbs[j][1]&&v[2]==verbs[j][2]){

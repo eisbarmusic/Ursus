@@ -354,7 +354,7 @@ static void switchWorkspace(HWND win,int k){
     if(s.preview&&editA>=0)editBeamKey(VK_RETURN,0);
     if(k==VK_F11){assemblyMode(win,1);return;}
     cancelSpan();selected=editA=-1;noteFocus=1;
-    if(k!=VK_F4&&s.preview)key(VK_ESCAPE,0);
+    if(k!=VK_F4&&s.preview)key(VK_F3,0);
     if(k==VK_F2)editSetup(win);
     else{
         if(k==VK_F4&&!s.preview)preview();

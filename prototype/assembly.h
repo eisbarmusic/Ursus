@@ -113,9 +113,15 @@ static void restorePage(HWND win,int redo){
     else{pagePast--;pageFuture++;}
     pageMessage=redo?"Redo":"Undo";listDirty=1;preparePages();InvalidateRect(win,NULL,FALSE);
 }
+static void loadForPage(int i){
+    unpackSlice(slices[i].data);
+    painting=slices[i].positions;
+    if(painting&&(painting->width!=plateWidth()||painting->reference!=style.reference))painting=NULL;
+    fillPreview(!painting);
+}
 static void renderPacked(int i,int x,int top){
-    unpackSlice(slices[i].data);preview();
-    paintSystem(x,top,0);
+    loadForPage(i);
+    paintSystem(x,top,0);painting=NULL;
 }
 /* Screen-only dimensions. Map the exact staff-line coordinates to
    device space before drawing the fixed-size lettering and arrows. */

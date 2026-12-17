@@ -1,6 +1,13 @@
-# Ursus R0 alpha 0.1.23 | Windows prerelease
+# Ursus R0 alpha 0.1.25 | Windows test build
 
 Report the number in Help > About. See BUILD.txt and CHANGELOG.md in the Windows ZIP.
+
+## R0 incremental update
+
+- In Input or Engrave, choose a written note or rest and type `SPR 1.5` to reserve 1.5 local sp immediately before it. `SPR` defaults to 1 sp. Repeat with a new width to resize, or use `SPR 0` to remove. The range is 0 to 50 in tenths of an sp. Simultaneous requests use the widest space in an aligned group. The blue width label is for editing only. No beats are added.
+- In Setup or Engrave layout, use `BRK A B BRACE` for automatic sizing or `BRK A B BRACE2` for a regular brace. Change an existing brace with `BRC A B 1` (small), `2` (regular), `3` (large), `4` (largest) or `AUTO`. This changes the last brace on the specified span. Fonts without alternate braces use their standard glyph.
+- Esc cancels or deselects in Engrave. F3 returns to Input. RSP explicitly incorporates manual offsets. Assembly reuses the engraved positions during the session. Reopening a project or changing page width can require a fresh layout.
+- Save a copy before using a spacer or a manual brace glyph. These features require slice format 11 and earlier builds cannot read those slices.
 
 ## R0 shortcuts
 
