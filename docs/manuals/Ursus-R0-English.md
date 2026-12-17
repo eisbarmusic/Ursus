@@ -1,12 +1,12 @@
 # Ursus R0 reference manual
 
-Alpha 0.1.23  /  Windows build 14
+R0 Update 1  /  Alpha 0.1.25  /  Windows build 19
 
 ## Task index
 
 - [2 Projects and workspaces](#2-projects-and-workspaces) — Open, save or switch slices. Use the command strip and history.
 
-- [3 Page and staff layout](#3-page-and-staff-layout) — Set dimensions, staff sizes, gaps, margins, braces and barlines.
+- [3 Page and staff layout](#3-page-and-staff-layout) — Set page and staff sizes, choose a brace glyph and connect barlines.
 
 - [4 Clefs, keys and meters](#4-clefs-keys-and-meters) — Change a signature, hide it or add a courtesy change.
 
@@ -16,13 +16,13 @@ Alpha 0.1.23  /  Windows build 14
 
 - [7 Selections, beams and stems](#7-selections-beams-and-stems) — Select or repeat a passage, remove a beam, flip or adjust a stem.
 
-- [8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets) — Respace music, move accidentals, edit signatures and use the grid.
+- [8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets) — Add a spacer, respace music, move accidentals or signatures and set the grid.
 
 - [9 Slurs, ties and system edges](#9-slurs-ties-and-system-edges) — Create a curve, continue it on another slice or center its shoulders.
 
 - [10 Marks, dynamics and text](#10-marks-dynamics-and-text) — Apply articulations, draw hairpins and lines, format or align labels.
 
-- [11 Assembly and page breaks](#11-assembly-and-page-breaks) — Measure clear gaps, distribute systems or start a new page.
+- [11 Assembly and page breaks](#11-assembly-and-page-breaks) — Measure gaps, distribute systems, recover off-page slices and set page breaks.
 
 - [12 House style, output and troubleshooting](#12-house-style-output-and-troubleshooting) — Manage fonts and styles, print a slice, export a page or diagnose a problem.
 
@@ -37,6 +37,8 @@ A slice is one system of music. Setup defines the staves and bars, Input records
 - `F2 · SET` — Setup defines the system, signatures and page.
 
 - `F3 · INP` — Input edits the rhythmic draft, with paired voices on separate rows.
+
+- `Esc` — In Engrave, cancel the current drag or selection and stay in Engrave. Press `F3` or enter `INP` to return to Input.
 
 - `F4 · ENG` — Engrave aligns the music, merges paired rows and enables graphical adjustments.
 
@@ -99,6 +101,10 @@ Rastral sizes 0 through 8 correspond to 2.300, 1.975, 1.850, 1.750, 1.625, 1.500
 ### Group staves and join barlines
 
 - `BRK A B BRACE` — Brace A through B. Use BRACKET for a square bracket. Repeat to layer groups. BRK POP removes the last group. BRK NONE clears them.
+
+- `BRK A B BRACE2` — Create a brace using the regular glyph. Choose `BRACE1` for small, `BRACE2` for regular, `BRACE3` for large or `BRACE4` for largest. Plain `BRACE` chooses by span.
+
+- `BRC A B 3` — Change the most recently added brace spanning A through B to the large glyph. In Setup or Engrave layout (Shift+F5), use 1–4 or `BRC A B AUTO` to restore automatic sizing. Confirm layout edits with `DONE`. Fonts without the four alternatives use their standard brace.
 
 - `SBL` / `BLC A B` — SBL toggles the initial system barline. BLC connects ordinary barlines across A and B. BLC ALL joins all rows. BLC NONE separates them.
 
@@ -240,6 +246,17 @@ Either endpoint may come first. Keep both on the same staff. Esc cancels a pendi
 
 - `RSP` — In Engrave, run after moving an onset, accidental or signature. The spacing pass accounts for the offsets. Text, slurs, ties, hairpins and horizontal lines do not push notes apart. Arpeggios reserve local space.
 
+Spacing checks whether an accidental overlaps the flag of the preceding unbeamed note on the same staff. If they overlap vertically, Ursus allows extra horizontal room. Run `RSP` after a manual adjustment to recalculate clearances.
+
+### Reserve space without adding time
+
+- `SPR 1.5` — In Input or Engrave, choose an entered note, chord or rest. Reserve 1.5 staff spaces before that onset. Enter a rest explicitly if Engrave supplied it automatically.
+- `SPR` — Use the default width of 1 sp. Widths range from 0.1 to 50 sp in 0.1 sp steps. When aligned staves request space at the same onset, the widest request wins.
+- `SPR 2` — Select the spacer or return to its onset and specify a new width. This replaces the previous width.
+- `SPR 0` — Remove the spacer. You can also select its blue label and press Delete.
+
+The label is an editing guide. It disappears in Assembly, print and export. The spacer still reserves room when you use Space or RSP. It consumes no beats.
+
 - `Shift+F5` / `DONE` — Edit the current system or layout. In Engrave adjust GAP, EDGE or TOP. Apply with DONE or cancel with Esc. Use F2 for structural changes.
 
 ### Choose a target in Engrave
@@ -326,6 +343,12 @@ Use Alt+Enter to edit the line pattern, dash length, gap and hooks. For a contin
 
 Open Assembly with F5, F11 or ASM. The slice list shows page assignments. Each page starts with equal clear gaps between systems. The page layout accounts for paired voices and differing staff sizes.
 
+### Keep spacing and recover missing slices
+
+Go directly from Engrave to Assembly to preserve the current horizontal placement. If you want manual offsets to affect surrounding music, run `RSP` first. A slice without a saved layout for this session, a changed page width or reference staff size, or a reopened project can require fresh spacing.
+
+Appending a slice keeps manually positioned systems at their page heights. Other systems redistribute automatically. On entering Assembly, Ursus resets fully off-page systems to their nominal positions. Press `Ctrl+Z` immediately to undo that recovery. For a partially visible or overlapping system, select it in the list and press `Home` or enter `RST`.
+
 ### Navigate the page
 
 - `Left` / `Right` / `Enter` — Select adjacent slice or open the current slice in Engrave.
@@ -355,6 +378,8 @@ Blue brackets identify the selected endpoints. Selected gaps are highlighted. Ch
 [Task index](#task-index)
 
 ## 12 House style, output and troubleshooting
+
+Use `Ctrl+Shift+S` to save a copy before adding spacers or choosing a specific brace glyph. Slices using either feature require file format 11. Earlier builds cannot open projects containing these slices. Automatic braces alone do not require format 11.
 
 ### Prepare a Windows installation
 
@@ -399,6 +424,8 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 - [BLC — 3 Page and staff layout](#3-page-and-staff-layout)
 
 - [BLN — 3 Page and staff layout](#3-page-and-staff-layout)
+
+- [BRC — 3 Page and staff layout](#3-page-and-staff-layout)
 
 - [BRK — 3 Page and staff layout](#3-page-and-staff-layout)
 
@@ -513,6 +540,8 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 - [SO — 7 Selections, beams and stems](#7-selections-beams-and-stems)
 
 - [SPC — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
+
+- [SPR — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
 
 - [STA — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
 

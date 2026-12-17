@@ -1,6 +1,8 @@
 # Ursus Music Engraving System
 
-[R0 alpha 0.1.23](https://github.com/eisbarmusic/Ursus/releases/tag/R0) is a public prerelease of the native 32-bit Windows application.
+[Ursus R0](https://github.com/eisbarmusic/Ursus/releases/tag/R0) is a public prerelease of the native 32-bit Windows application. [Update 1](https://github.com/eisbarmusic/Ursus/releases) is alpha 0.1.25, Windows build 19. Its [source tag](https://github.com/eisbarmusic/Ursus/tree/R0-update-1) preserves the exact build revision.
+
+Use Save As before adding spacers or selecting custom brace glyphs. These features require slice format 11, which earlier builds cannot open.
 
 ## Trying R0
 
@@ -8,7 +10,7 @@ Extract the entire Windows ZIP. Keep Fonts beside Ursus.exe. Open examples/Assem
 
 F2 opens Setup, F3 Input, F4 Engrave and F5 Assembly. Shift+F5 edits the system or layout. Ctrl+S updates the active project. Use Ctrl+Shift+S for a separate copy. Keep originals when testing, especially if you use older versions.
 
-See the [user guide in English and Chinese](docs/manuals/manual.txt), [Windows notes](prototype/README.md), [build history](CHANGELOG.md) and [backlog](docs/TODO.md). Include the build number from Help > About in bug reports.
+See the [English reference](docs/manuals/Ursus-R0-English.md), [中文操作手册](docs/manuals/Ursus-R0-Chinese.md), [Windows notes](prototype/README.md), [build history](CHANGELOG.md) and [backlog](docs/TODO.md). Include the build number from Help > About in bug reports.
 
 ## Building
 

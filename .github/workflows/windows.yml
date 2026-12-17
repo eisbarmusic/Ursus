@@ -67,7 +67,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -Type Directory -Path test-build
-          Copy-Item CHANGELOG.md,BUILD.txt,docs/manuals/manual.txt test-build
+          Copy-Item CHANGELOG.md,BUILD.txt,docs/manuals/manual.txt,docs/manuals/Ursus-R0-*.md test-build
           Copy-Item prototype/Ursus-22c.exe test-build/Ursus.exe
           Copy-Item prototype/Fonts,examples test-build -Recurse
           Copy-Item prototype/HouseStyle.ini,prototype/README.md test-build
@@ -102,39 +102,87 @@ jobs:
             Ursus-R0-Windows.zip
             Ursus-R0-Windows.zip.sha256
           retention-days: 7
-  publish-r0:
+  publish-r0-update-1:
     needs: windows
     if: >-
       github.repository == 'eisbarmusic/Ursus' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.before == 'a448773e0f56915ed2c57faa2da6fc3ecce897ed' &&
-      github.event.head_commit.message == 'Release Ursus R0 alpha 0.1.23 with text spacing and horizontal scrolling fixes'
+      github.event.before == '1a70e46990f3c4a54450676d76648defbc2d03f1' &&
+      github.event.head_commit.message == 'Publish Ursus R0 Update 1 (alpha 0.1.25, build 19) and revise both reference manuals'
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: read
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: docs/manuals
       - uses: actions/download-artifact@v4
         with:
-          name: R0-package-${{ github.run_number }}
-      - name: Publish the tested Windows archive as the R0 prerelease
+          name: R0-package-19
+          run-id: 50057998249
+          github-token: ${{ github.token }}
+          path: package
+      - name: Verify and publish the original tested build and updated manuals
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE: 863071d685477c139747cbb7222ecfab37ab3838
+          EXPECTED: ce7d033e9138e8f6dd45cd659b179822a9eb73b3aa5765d30f26ecd841ef2f87
         run: |
           set -euo pipefail
-          sha256sum -c Ursus-R0-Windows.zip.sha256
+          repo="$GITHUB_REPOSITORY"
+          tag=R0-update-1
+          zip=Ursus-R0-Update-1-Windows-0.1.25-19.zip
+          api="repos/$repo"
+          test "$(gh api "$api/actions/runs/50057998249" --jq .head_sha)" = "$SOURCE"
+          test "$(gh api "$api/git/ref/tags/R0" --jq .object.sha)" = "4d0a4f0a0e7881a42064b09d2f8eaa3bc82ff151"
+          gh api "$api/releases/tags/R0" > previous.json
+          jq -e '.draft == false and .prerelease == true and any(.assets[]; .name == "Ursus-R0-Windows.zip")' previous.json
+          mkdir assets
+          mv package/Ursus-R0-Windows.zip "assets/$zip"
+          (cd assets && echo "$EXPECTED  $zip" > "$zip.sha256" && sha256sum -c "$zip.sha256")
+          for lang in English Chinese; do
+            cp "docs/manuals/Ursus-R0-$lang.md" "assets/Ursus-R0-Update-1-$lang.md"
+          done
+          if ! gh api "$api/git/ref/tags/$tag" > tag.json 2>/dev/null; then
+            gh api --method POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE" > tag.json
+          fi
+          test "$(jq -r .object.sha tag.json)" = "$SOURCE"
           cat > notes.md <<'NOTES'
-          Ursus R0 alpha 0.1.23 is a 32-bit Windows prerelease for music engraving.
+          ## R0 Update 1 · Alpha 0.1.25 · Windows build 19
 
-          Download **Ursus-R0-Windows.zip** and extract the entire folder. Run Ursus.exe. Keep Fonts beside the program. Use File > Mary Had a Little Lamb or open examples/Assembly.urs to try it.
+          Download **Ursus-R0-Update-1-Windows-0.1.25-19.zip** and extract the whole folder. Keep Fonts beside Ursus.exe. The updated reference manuals supersede the guide bundled with build 19.
 
-          - F2 Setup, F3 Input, F4 Engrave, F5 Assembly. Shift+F5 edits the layout.
-          - Ctrl+S updates the current project. Use Ctrl+Shift+S to preserve an original.
-          - The archive includes examples, a bilingual guide, build history and the EB-Vivace font notice.
+          [English manual](https://github.com/eisbarmusic/Ursus/blob/main/docs/manuals/Ursus-R0-English.md) · [中文操作手册](https://github.com/eisbarmusic/Ursus/blob/main/docs/manuals/Ursus-R0-Chinese.md) · [Build 19 source](https://github.com/eisbarmusic/Ursus/tree/R0-update-1)
 
-          Older builds cannot read slices containing the new staff-symbol or stem-tip edits. Keep backups. NT 4.0 compatibility remains unverified. Please include your Help > About build number with bug reports.
+          - Assembly preserves engraved positions during the session and recovers systems that are entirely off the page. Ctrl+Z undoes recovery.
+          - Esc stays in Engrave. F3 returns to Input.
+          - SPR 1.5 reserves 1.5 sp before a note or rest. SPR 0 removes it. BRC A B 1 through 4 selects a brace glyph. BRC A B AUTO restores automatic choice.
+          - Improved flag clearance, adaptive slur and tie outlines, and finer brace geometry in vector exports.
+
+          Save a copy before adding spacers or manually choosing a brace glyph. These features require slice format 11. Earlier builds cannot open projects containing those slices.
+
           NOTES
-          gh release create R0 Ursus-R0-Windows.zip Ursus-R0-Windows.zip.sha256 \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Ursus R0 alpha 0.1.23" --notes-file notes.md
-          gh release view R0 --repo "$GITHUB_REPOSITORY" --json url,isDraft,isPrerelease,assets
+          if jq -e '.immutable == true' previous.json >/dev/null; then
+            release="$tag"
+            gh release create "$tag" assets/* --verify-tag --prerelease --repo "$repo" --title "Ursus R0 Update 1 · Alpha 0.1.25" --notes-file notes.md
+          else
+            release=R0
+            echo '## Original R0 · Alpha 0.1.23 · Windows build 14' >> notes.md
+            echo >> notes.md
+            jq -r '.body // ""' previous.json >> notes.md
+            for file in assets/*; do
+              name=$(basename "$file")
+              if jq -e --arg name "$name" 'any(.assets[]; .name == $name)' previous.json >/dev/null; then
+                gh release download R0 --repo "$repo" --pattern "$name" --dir existing
+                cmp "$file" "existing/$name"
+              else
+                gh release upload R0 "$file" --repo "$repo"
+              fi
+            done
+            gh release edit R0 --repo "$repo" --title "Ursus R0 · Windows alpha" --notes-file notes.md
+          fi
+          gh release download "$release" --repo "$repo" --pattern 'Ursus-R0-Update-1-*' --dir check
+          for file in assets/*; do cmp "$file" "check/$(basename "$file")"; done
+          gh release view "$release" --repo "$repo" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
