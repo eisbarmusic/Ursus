@@ -75,16 +75,18 @@ static void selectMark(int i){
     if(i>=0){notice=s.preview?"Mark selected    Del removes    Tab handles    Arrows move    X flips    Esc deselects":"Mark selected    Del removes    F4 to adjust in Engrave";}
 }
 
-static int stemPointsUp(int a,int t){
-    int owner=beamOwner(a,t);
-    if(owner>=0)t=owner;
+/* Use staff positions throughout a beam, even when a clef changes. */
+static int groupStemsUp(int a,int t){
     Event *e=&s.notes[a][t];
     int last=e->beamEnd?e->beamEnd:t,hi=-100,lo=100;
     for(int i=t;i<=last;i++)for(int j=0;j<s.notes[a][i].n;j++){
-        int p=s.notes[a][i].p[j];hi=max(hi,p);lo=min(lo,p);
+        int p=s.notes[a][i].p[j]-pitchCenter(a,i);hi=max(hi,p);lo=min(lo,p);
     }
-    int up=stemUp(a,e,hi+lo<2*pitchCenter(a,t));
-    return up;
+    return stemUp(a,e,hi+lo<0);
+}
+static int stemPointsUp(int a,int t){
+    int owner=beamOwner(a,t);
+    return groupStemsUp(a,owner>=0?owner:t);
 }
 #include "batch.h"
 static void flipObject(void){

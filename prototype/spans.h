@@ -17,7 +17,7 @@ static int beamable(int a,int first,int last){
     if(first<0||first>=last||last>=endOf(a))return 0;
     for(int t=first;t<=last;){
         Event *e=&s.notes[a][t];
-        if(!e->n||!e->dur||written(e)>=WHOLE/4||(t!=first&&e->clef))return 0;
+        if(!e->n||!e->dur||written(e)>=WHOLE/4)return 0;
         if(t==last)return 1;
         t+=e->dur;
     }
@@ -29,8 +29,8 @@ static int beamOwner(int a,int t){
 }
 static void commitBeam(void){
     int a=s.staff,l=min(anchor,s.t),r=max(anchor,s.t);
-    if(!beamable(a,l,r)||barAt(&cfg,a,l)!=barAt(&cfg,a,r)){
-        notice="Choose adjacent short notes in one bar without rests or clef changes.";return;
+    if(!beamable(a,l,r)){
+        notice="Choose consecutive pitched notes shorter than a quarter on one staff.";return;
     }
     for(int i=l;i<=r;i+=s.notes[a][i].dur){
         int owner=beamOwner(a,i);
@@ -67,9 +67,18 @@ static int inputCommand(const char *v){
         }else stemMode=direction;
         notice=direction>0?"Stems up":direction<0?"Stems down":"Default stems";
     }else if(v[0]=='C'&&v[1]=='L'&&v[2]=='F'&&v[3]==' '){
-        if(t>=endOf(a)){notice="Choose an onset in the system.";return 1;}
-        int id=clefNumber(v+4);
+        const char *arg=v+4;
+        int next=arg[0]=='N'&&arg[1]=='E'&&arg[2]=='X'&&arg[3]=='T'&&arg[4]==' ';
+        int id=clefNumber(arg+(next?5:0));
         if(id<0){notice="CLF TR / BA / AL / TE / PE / NONE";return 1;}
+        if(next||t==endOf(a)){
+            if(cfg.next[a].clef!=id){
+                save();history[(head+63)%64].sigIndex=-2;
+                cfg.next[a].clef=id;
+            }
+            notice=id?"Courtesy clef before final barline":"Courtesy clef removed";
+            return 1;
+        }
         save();e->clef=id;s.aligned=0;
         s.pitch=center(a);notice="Clef updated";
     }else return 0;

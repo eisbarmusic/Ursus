@@ -14,31 +14,78 @@ static int snapPenalty(int y,int direction){
     if(offset&&magnitude(offset)!=style.beam)return 1000000;
     return direction*offset>0?80:0;
 }
-static void positionBeam(int a,int t,int y,int mid){
+/* Clearance toward the beam in twentieths of a local space. A
+   positive baseline is below the middle line. */
+static int inkReach(int code,int baseline,int percent,int fallback){
+    int j=code-0xe000,ink=beamUp?inkAbove[j]:inkBelow[j];
+    return (beamUp?-baseline:baseline)+MulDiv(ink?ink:fallback,percent,100);
+}
+static int crossedInk(int a,int left,int right){
+    int owner=merged(a)?a-1:a,reach=0;
+    /* A merged upper voice can change clef between lower onsets. */
+    for(int j=left+1;j<=right;j++){
+        int id=s.notes[owner][j].clef;
+        if(id)reach=max(reach,inkReach(clefs[id-1].glyph,2*clefs[id-1].offset,style.small,90));
+    }
+    int b=barAt(&cfg,owner,right);
+    if(b&&barStart(&cfg,owner,b)>left){
+        Signature q=cfg.change[owner][b];
+        reach=max(reach,42); /* barline, including repeats */
+        if(q.num&&!(q.hidden&1))reach=max(reach,44);
+        if(q.key&&!(q.hidden&2)){
+            KeyPlan k=keyPlan(owner,b,q);
+            int clef=clefAt(owner,barStart(&cfg,owner,b));
+            for(int j=0;j<k.naturals;j++){
+                int h=-10*keyStep(clef,k.oldKey,k.first+j);
+                reach=max(reach,inkReach(0xe261,h,100,32));
+            }
+            for(int j=0;j<k.signs;j++){
+                int h=-10*keyStep(clef,k.value,j);
+                reach=max(reach,inkReach(k.value>0?0xe262:0xe260,h,100,32));
+            }
+        }
+    }
+    return reach;
+}
+static void positionBeam(int a,int t,int y){
+    static int height[LIMIT+1],clearance[LIMIT+1];
     Event *notes=s.notes[a];
     beamPercent=notes[t].cue?cuePercent:100;
     int shift=beamUp?advance(0xe0a4)-1-advance(0xe0a4)/2:-advance(0xe0a4)/2;
     bx=staffX(a,t)+shift;run=max(1,staffX(a,beamLast)+shift-bx);midY=y;
-    int first=nearPitch(notes+t,beamUp),last=nearPitch(notes+beamLast,beamUp);
+    int first=nearPitch(notes+t,beamUp)-pitchCenter(a,t);
+    int last=nearPitch(notes+beamLast,beamUp)-pitchCenter(a,beamLast);
     int dir=(first>last)-(first<last),target=min(20,min(run/2,5*magnitude(first-last)));
     int sign=beamUp?-1:1;
+    int prev=t,prevLevel=0;
     for(int i=t;i<=beamLast;i+=notes[i].dur){
-        int p=nearPitch(notes+i,beamUp);
+        int p=nearPitch(notes+i,beamUp)-pitchCenter(a,i);
+        height[i]=-10*p;
+        int level=0;
+        for(int d=written(notes+i);d<WHOLE/4;d*=2)level++;
+        int ink=i==t?0:crossedInk(a,prev,i);
+        /* Clear the innermost continuous beam by at least 0.3 sp. */
+        int stack=style.beam+2*(min(prevLevel,level)-1)*(style.beam+penStyle.gap);
+        clearance[i]=ink?ink+7+MulDiv(stack,beamPercent,100):0;
+        prev=i;prevLevel=level;
         if(beamUp?p>max(first,last):p<min(first,last))dir=0;
 
     }
     if(!dir)target=0;
     int best=2147483647;
     for(int r=0;r<=(dir?min(20,run/2):0);r+=5){
-        int required=-1000;
+        int required=-1000,priorSlope=0;
         for(int i=t;i<=beamLast;i+=notes[i].dur){
-            int p=nearPitch(notes+i,beamUp),level=0;
+            int level=0;
             for(int d=written(notes+i);d<WHOLE/4;d*=2)level++;
-            int h=(mid-p)*10;
+            int h=height[i];
             int minimum=MulDiv(max(2*style.stem-style.beam-10,30+style.beam+(level-1)*2*(style.beam+penStyle.gap)),beamPercent,100);
             int need=sign*h+minimum;
             if(sign*h<=-60)need=max(need,-style.beam);
-            required=max(required,need-sign*MulDiv(staffX(a,i)+shift-bx,r*dir,run));
+            int slope=sign*MulDiv(staffX(a,i)+shift-bx,r*dir,run);
+            required=max(required,need-slope);
+            if(clearance[i])required=max(required,clearance[i]-min(priorSlope,slope));
+            priorSlope=slope;
         }
         for(int n=required;n<=required+40;n++){
             if(n%5)continue; /* quarter-space centers, both ends */

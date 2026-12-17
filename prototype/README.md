@@ -4,7 +4,7 @@
 
 Use `CLF` with one code per staff in Setup or at the caret in Input.
 Codes are `TR` treble, `BA` bass, `AL` alto, `TE` tenor and `PE` percussion.
-Percussion uses the middle line as the C4 entry reference. `CLF NONE` removes a change.
+Percussion uses the middle line as the C4 entry reference. `CLF NONE` removes a change. At the end of a full system, `CLF BA` sets a courtesy bass clef before the final barline. From anywhere in Input, use `CLF NEXT BA` or `CLF NEXT NONE`. `NXT` inherits the new clef.
 
 | Command | Result |
 | --- | --- |
@@ -107,7 +107,7 @@ Open Voices.urs and press F4 to merge A and B. F3 restores the two input rows. C
 
 Use matching clefs and the same key and meter changes in each pair. The upper row supplies the merged staff head, small clefs, scale, edges and barlines. Use *2 for a signature change on all rows at bar 2. The upper row defaults to stems up, the lower to stems down. Explicit directions and flips override these defaults. Close simultaneous pitches reserve extra horizontal room. Check dense chords, accidentals and crossings manually.
 
-In Input, Shift+Up/Down switches rows. HR followed by a duration enters a hidden rest. Hidden rests appear pale in Input. In Engrave click a rest, then use Up/Down for half-space moves, or Alt+Enter for a numeric Y offset from its default. H or HID toggles a selected rest or mark. Editing a temporary rest commits that rest to Input. To recover a hidden rest, select its onset with the keyboard or return to Input. F7 cycles marks, including hidden ones.
+In Input, Shift+Up/Down keeps the same rhythmic position if the other row has an onset there, including rests. Otherwise it moves to the end of entered music on that row. HR followed by a duration enters a hidden rest. Hidden rests appear pale in Input. In Engrave click a rest, then use Up/Down for half-space moves, or Alt+Enter for a numeric Y offset from its default. H or HID toggles a selected rest or mark. Editing a temporary rest commits that rest to Input. To recover a hidden rest, select its onset with the keyboard or return to Input. F7 cycles marks, including hidden ones.
 
 EXT toggles five blue guide lines on either side of each staff. The guides are view settings. They are excluded from project data. F5 in Engrave opens layout editing. Use GAP, EDGE, PAG or TOP and finish with DONE. TOP AUTO restores the default top inset. Use Assembly to assess final vertical spacing after voice merging.
 
@@ -136,7 +136,7 @@ Alt+Enter, PRP or right-click > Properties opens the same panel. Positive Y goes
 
 ### Repeated music and labels
 
-Select a continuous passage in Input with Shift+arrows or a drag. RPT 2 copies it twice into empty space immediately following it. Copies include rhythmic events, pitches, grace notes and beams. Separate marks are excluded. GRP 3 groups a selected run of short notes in threes. Groups must be complete within each bar. ALN in Engrave aligns the text labels in the range to the first label. Use Properties on that range to move them together. The status row shows how many events, marks and labels the range contains.
+Select a continuous passage in Input with Shift+arrows or a drag. RPT 2 copies it twice into empty space immediately following it. Copies include rhythmic events, pitches, grace notes and beams. Separate marks are excluded. GRP 3 groups a selected run of short notes in threes. Groups must be complete but can cross barlines and changes of clef, key or meter. ALN in Engrave aligns the text labels in the range to the first label. Use Properties on that range to move them together. The status row shows how many events, marks and labels the range contains.
 
 NXT inherits the staff layout, ending clefs and top staff's closing key and meter. It clears the system indent and hides the repeated meter.
 
@@ -282,7 +282,8 @@ first letter does not change pitch. The Input menu provides mouse actions.
    or double-click the other note. Esc cancels.
 3. Alternatively Shift-click or Shift-arrow to select the range first,
    then run BEM. Either endpoint may come first.
-4. UNB removes a beam from a member note. UNB then BEM changes a range.
+4. A beam can cross barlines, clefs, key signatures and meters on the same staff. Each note must still fit in its own bar. Rests and empty positions break the group.
+5. UNB removes a beam from a member note. UNB then BEM changes a range.
 
 Use SU, SD or SO for stems up, down or default. At a note this changes
 the note or its beam group. At an empty caret it sets the policy for

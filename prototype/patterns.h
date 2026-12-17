@@ -31,9 +31,8 @@ static int patternCommand(const char *v){
     for(int t=l;t<end;t+=row[t].dur){
         if(!row[t].dur||row[t].beamEnd>r){notice="Select a continuous passage with complete beams.";return 1;}
         if(group){
-            if(!(n%count))first=t;
-            if(!row[t].n||written(row+t)>=WHOLE/4||(t!=first&&row[t].clef)||barAt(&cfg,a,t)!=barAt(&cfg,a,first)){
-                notice="Each group needs short pitched notes within one bar.";return 1;
+            if(!row[t].n||written(row+t)>=WHOLE/4){
+                notice="Each group needs consecutive short pitched notes.";return 1;
             }
         }
         n++;
@@ -56,7 +55,7 @@ static int patternCommand(const char *v){
     }
     for(int i=1;i<=count;i++)for(int t=l;t<end;t+=row[t].dur){
         int at=t+i*len,bar=barAt(&cfg,a,at),stop=barStart(&cfg,a,bar+1);
-        if((row[t].barRest&&(at!=barStart(&cfg,a,bar)||at+row[t].dur!=stop))||at+row[t].dur>stop||(row[t].beamEnd&&row[t].beamEnd+i*len>=stop)||
+        if((row[t].barRest&&(at!=barStart(&cfg,a,bar)||at+row[t].dur!=stop))||at+row[t].dur>stop||
            (row[t].actual&&!row[t].index&&at+row[t].normal*row[t].written>stop)){
             notice="A repeat would split an event, tuplet or beam.";return 1;
         }

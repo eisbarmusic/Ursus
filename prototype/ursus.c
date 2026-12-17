@@ -71,13 +71,6 @@ static void digits(int x,int y,int n){
     x-=(first+width)/2;
     timeDigit(x,y,1);timeDigit(x+first,y,n%10);
 }
-static int keyStep(int clef,int key,int i){
-    static const int sharp[]={4,1,5,2,-1,3,0},flat[]={0,3,-1,2,-2,1,-3};
-    static const int tenor[]={-2,2,-1,3,0,4,1};
-    if(clef==C_TE&&key>0)return tenor[i];
-    int shift=clef==C_BA?-2:clef==C_AL?-1:clef==C_TE?1:0;
-    return (key>0?sharp[i]:flat[i])+shift;
-}
 static int keyOffset(int n){return cfg.keySig<0?(102*n+5)/10:12*n;}
 static int keyWidth(void){return keyOffset(max(cfg.keySig,-cfg.keySig));}
 static int hitY[STAVES];
@@ -1131,7 +1124,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 "0 natural    - flat    = sharp    Esc clears pending sign\nTab    Begin or finish a chord\nR    Rest     Shift+R    Repeat\n"
                 "Left/Right    Navigate     Shift+Up/Down    Switch staff\n"
                 "Del    Clear event     Shift+Del    Remove chord member\n"
-                "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR / BA / AL / TE / PE / NONE    Clef at caret\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
+                "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR / BA / AL / TE / PE / NONE    Clef at caret or courtesy at system end\nCLF NEXT BA    Courtesy bass clef from anywhere\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
                 "Shift+Left/Right or drag notes in either direction    Range menu for bulk edits\nTXT    Mixed fonts    CRE / DIM    Hairpins    DYN mf    Dynamics\n"
                 "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nSLR / FSL / TIE    TIE joins all common pitches\nSLR 0   From previous system    TIE NEXT   To next system    X flips    SU / SD / SO    Stems\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
                 "Ursus keyboard commands",MB_OK);return 0;
@@ -1876,6 +1869,36 @@ static int test(HWND win){
         int edge=b==3?850-rules[BL_FINAL].width:lines[0][b];
         CHECK(magnitude(edge-xpos[0][b*WHOLE-512]+5-stride)<=1);
     }
+    /* A shared onset wins over the destination tail. A sustained
+       note and an empty staff retain the normal append behavior. */
+    clearSlices();cfg=piano;reset();
+    key('7',0);key('7',0);key(VK_DOWN,1);CHECK(s.staff==1&&!s.t);
+    key('7',0);key('R',0);key('7',0);
+    s.t=1024;key(VK_UP,1);CHECK(!s.staff&&s.t==1024);
+    key(VK_DOWN,1);CHECK(s.staff==1&&s.t==1024&&!b[s.t].n);
+    s.t=512;key(VK_UP,1);CHECK(!s.staff&&s.t==2048);
+    cfg=initial;cfg.bars=2;cfg.num=1;cfg.den=4;reset();
+    cfg.change[0][1]=(Signature){2,4,0,11,0};
+    s.pitch=34;key('5',0);key('5',0);
+    line(win,"CLF BA");s.pitch=22;key('5',0);key('5',0);
+    s.t=768;anchor=0;line(win,"BEM");CHECK(a->beamEnd==768&&beamable(0,0,768));
+    CHECK(!stemPointsUp(0,768));
+    line(win,"CLF NEXT TE");CHECK(cfg.next[0].clef==C_TE+1&&!a[768].clef);
+    key(UNDO_EDIT,0);CHECK(!cfg.next[0].clef);key(REDO_EDIT,0);CHECK(cfg.next[0].clef==C_TE+1);
+    s.t=END;line(win,"CLF TR");CHECK(cfg.next[0].clef==1&&!a[END].clef);
+    line(win,"CLF NEXT NONE");CHECK(!cfg.next[0].clef);
+    preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(hitCount&&rise==0&&!beamUp&&base>40);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    CHECK(openProject(path)&&DeleteFileW(path)&&a->beamEnd==768&&a[512].clef==2);
+    s.t=512;line(win,"UNB");CHECK(!a->beamEnd);
+    s.t=0;anchor=768;line(win,"GRP 4");CHECK(a->beamEnd==768);
+    cancelSpan();s.t=256;line(win,"CLF AL");CHECK(beamable(0,0,768));
+    a[256].n=0;CHECK(!beamable(0,0,768));
+    cfg=initial;cfg.bars=4;cfg.num=1;cfg.den=4;reset();
+    for(int j=0;j<4;j++)key('5',0);
+    s.t=0;anchor=768;line(win,"GRP 4");line(win,"RPT 1");
+    CHECK(a[1024].beamEnd==1792&&beamable(0,1024,1792));
     /* A zero-time boundary after six real bars. */
     clearSlices();cfg=initial;reset();editSetup(win);
     line(win,"TSG 2/4");line(win,"BAR 6");line(win,"CLF AL");line(win,"KSG 5");

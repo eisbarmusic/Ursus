@@ -1,8 +1,11 @@
-# Beam placement in Ursus 06
+# Beam placement in Ursus
 
 The user determines membership. BEM works on consecutive pitched events
-shorter than a quarter in one bar on a single staff. Rests, holes and
-intervening clef changes break eligibility. Geometry is recomputed from
+shorter than a quarter on a single staff. Rests and holes break eligibility.
+Barlines and clef, key or meter changes can occur inside a group.
+Stem direction and slope compare staff positions under each local clef.
+At a crossing, both adjacent stems must leave room for the intervening
+symbols and the innermost continuous beam. Manual adjustments apply last. Geometry is recomputed from
 the current staff and horizontal spacing. A forced stem direction on
 the first member governs the group.
 

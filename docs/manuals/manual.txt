@@ -105,6 +105,8 @@ Press / and submit one command at a time with Enter. Each row gives a working ex
 !Selection, engraving and assembly|选区、精排与拼版
 +On the score   /   Input and Engrave|谱面操作   /   输入与精排
 :Shift+Left    Shift+Right|Extend a range. Drag across notes or Shift-click an endpoint.|扩展选区。也可拖选或按住 Shift 单击另一端。
+:BEM|Beams can cross barlines and clef, key or meter changes.|连杠可跨越小节线、谱号、调号及拍号变更。
+:CLF NEXT BA    CLF NEXT NONE|In Input, set or clear a courtesy bass clef. CLF BA also works at system end.|在输入模式中设置或取消行末提示低音谱号。光标到达全行末尾时也可用 CLF BA。
 :BEM    UNB    GRP 3|Beam, remove beams or beam complete groups of three.|连杠、拆杠或按每组三个音连杠。
 :SU    SD    SO|Force stems up, down or restore automatic direction.|符干朝上、朝下或恢复自动方向。
 :FLP    FST    FLM|Flip all, stems and beams only, or marks only. X also flips.|全部翻转、只翻符干和符杠、只翻记号。X 也可翻转。

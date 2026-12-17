@@ -111,6 +111,7 @@ static void finishSetup(HWND win,int apply){
     }else if(!apply){paper=savedPaper;cfg=saved;scrollY=savedScroll;}
     else{
         for(int a=0;a<cfg.count;a++)for(int b=1;b<=cfg.bars;b++)if(barStart(&saved,a,b)!=barStart(&cfg,a,b))past=future=0;
+        for(int a=0;a<cfg.count;a++)if(saved.next[a].clef!=cfg.next[a].clef)past=future=0;
         if(saved.keySig!=cfg.keySig||saved.common!=cfg.common||!sameChanges())past=future=0;
         if(saved.count!=cfg.count||saved.bars!=cfg.bars||saved.num!=cfg.num||saved.den!=cfg.den)
             past=future=0;

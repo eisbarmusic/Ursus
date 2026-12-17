@@ -135,7 +135,7 @@ static int clefAt(int a,int t){
     return cfg.bass[a];
 }
 static int pitchCenter(int a,int t){return clefs[clefAt(a,t)].center;}
-typedef struct {Event event;Signature sig;int sigIndex,atStaff,atTime,staff,t,pitch,chord,rest,aligned;} Change;
+typedef struct {Event event;Signature sig;int courtesyClef,sigIndex,atStaff,atTime,staff,t,pitch,chord,rest,aligned;} Change;
 static Change history[64];
 static void *batchHistory[64];
 static void swapBatch(int slot);
@@ -169,7 +169,7 @@ static void reset(void){
     notice="Ready   /   Enter a pitch, then a duration";
 }
 static void capture(Change *u,int a,int t){
-    u->sigIndex=-1;u->atStaff=a;u->atTime=t;
+    u->courtesyClef=cfg.next[a].clef;u->sigIndex=-1;u->atStaff=a;u->atTime=t;
     u->staff=s.staff;u->t=s.t;u->pitch=s.pitch;u->chord=s.chord;
     u->rest=s.rest;u->aligned=s.aligned;u->event=s.notes[a][t];
 }
@@ -185,7 +185,10 @@ static void restore(int redo){
     Change u=history[head];
     capture(&history[head],u.atStaff,u.atTime);
     if(batchHistory[head])swapBatch(head);
-    else if(u.sigIndex>=0){
+    else if(u.sigIndex==-2){
+        history[head].sigIndex=-2;
+        cfg.next[u.atStaff].clef=u.courtesyClef;
+    }else if(u.sigIndex>=0){
         Change *other=&history[head];
         other->sigIndex=u.sigIndex;other->sig=cfg.change[u.atStaff][u.sigIndex];
         cfg.change[u.atStaff][u.sigIndex]=u.sig;
@@ -398,7 +401,10 @@ static void key(int k,int shift){
     }else if(shift&&(k==VK_UP||k==VK_DOWN)){
         int dest=a+(k==VK_DOWN?1:-1);
         if(dest<0||dest>=cfg.count)return;
-        follow=1;s.staff=dest;s.t=tail(s.staff);
+        /* Preserve the shared tick only at an actual onset, including
+           rests. Never insert inside a sustained note or a shorter row. */
+        follow=1;s.staff=dest;
+        s.t=t<endOf(dest)&&s.notes[dest][t].dur?t:tail(dest);
         s.pitch=center(s.staff);s.chord=s.rest=0;
     }else if(k==VK_DELETE&&e->dur){
         if(shift){

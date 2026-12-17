@@ -5,6 +5,8 @@ static int glyphErrors;
 typedef DWORD (WINAPI *GlyphIndices)(HDC,LPCWSTR,int,LPWORD,DWORD);
 
 static int alternateBraces;
+/* Distances above and below the glyph origin in 1/20 sp. */
+static int inkAbove[0x263],inkBelow[0x263];
 static int digitBottom[10],headRight[0x263],measureHead,headInk;
 /* Measure descents in thousandths of an em. A screen-size measurement
    would round away the fractions that matter in vector output. */
@@ -22,10 +24,13 @@ static void measureDigits(HDC screen){
         }
     }
     for(int j=0;j<0x263;j++){
-        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||j==0x260||j==0x262))continue;
+        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||(j>=0x260&&j<=0x262)))continue;
         GLYPHMETRICS gm;
-        if(GetGlyphOutlineW(screen,0xe000+j,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR)
+        if(GetGlyphOutlineW(screen,0xe000+j,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR){
             headRight[j]=MulDiv(gm.gmptGlyphOrigin.x+(int)gm.gmBlackBoxX,160,1000);
+            inkAbove[j]=MulDiv(gm.gmptGlyphOrigin.y,80,1000);
+            inkBelow[j]=MulDiv((int)gm.gmBlackBoxY-gm.gmptGlyphOrigin.y,80,1000);
+        }
     }
     SelectObject(screen,old);DeleteObject(f);
 }
@@ -131,14 +136,8 @@ static int staffX(int a,int t){return local(a,xpos[a][t]);}
 static void startBeam(int a,int t,int y){
     Event *e=&s.notes[a][t];
     beamStart=t;beamLast=e->beamEnd;joinCount=0;
-    int high=-100,low=100;
-    for(int i=t;i<=beamLast;i+=s.notes[a][i].dur){
-        Event *q=&s.notes[a][i];
-        for(int n=0;n<q->n;n++){high=max(high,q->p[n]);low=min(low,q->p[n]);}
-    }
-    int mid=pitchCenter(a,t);
-    beamUp=stemUp(a,e,high+low<2*mid);
-    positionBeam(a,t,y,mid);
+    beamUp=groupStemsUp(a,t);
+    positionBeam(a,t,y);
     int left=e->adjustL,right=e->adjustR;
     if(s.preview&&editA==a&&editT==t){left=editL;right=editR;}
     rememberBeam(a,t,base,base+rise);

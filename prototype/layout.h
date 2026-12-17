@@ -66,6 +66,13 @@ static KeyPlan keyPlan(int a,int b,Signature q){
     int first=old*value>0?n:0;
     return (KeyPlan){old,first,q.key?max(0,max(old,-old)-first):0,value,n};
 }
+static int keyStep(int clef,int key,int i){
+    static const int sharp[]={4,1,5,2,-1,3,0},flat[]={0,3,-1,2,-2,1,-3};
+    static const int tenor[]={-2,2,-1,3,0,4,1};
+    if(clef==C_TE&&key>0)return tenor[i];
+    int shift=clef==C_BA?-2:clef==C_AL?-1:clef==C_TE?1:0;
+    return (key>0?sharp[i]:flat[i])+shift;
+}
 static int changeWidth(int a,int b,Signature q){
     KeyPlan k=keyPlan(a,b,q);
     int count=k.naturals+k.signs;
