@@ -9,6 +9,17 @@ spacing, continuation marks, courtesy signatures and project round trips.
 Before publishing, check the engraved result at normal size and at high zoom.
 Save test scores separately from originals. See [commands](../prototype/README.md).
 
+## 5 — Generalized copy and paste
+
+- [ ] Support copying and pasting musical passages, individual marks, groups of marks, text and mixed selections. Preserve relative timing, mark attachments and text formatting. Define what happens when a spanning mark has only one endpoint in the selection.
+- [ ] Use Shift+click to add or remove individual marks independently of the staff range. Consider a dedicated object marquee tool. Keep the existing staff-span drag gesture unambiguous.
+
+## 5 — Text editing and House Style
+
+- [ ] Let House Style specify the default text font and sizes. Explore reusable templates for tempo indications and expressive or dynamic text such as *cresc.*, *dim.* and *poco*.
+- [ ] Resize a mixed selection in one operation while preserving each run’s font, weight, italics and music symbols. Test a tempo marking that combines bold and regular text with a metronome symbol. Decide how resizing should treat differences in the original point sizes.
+- [ ] Put font family, style and size dropdowns directly in the text entry dialog. Consider reusing those controls in a floating editor when text boxes are introduced.
+
 ## 5 — Horizontal spacing
 
 - [x] Exclude hairpins and slurs from horizontal spacing calculations. Audit other spanning marks for the same issue. Verify that adding or moving these marks and running RSP leaves note and barline positions unchanged.
@@ -20,6 +31,13 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 - [x] Fix incorrect rendering of sharp signs in PDF. Check other glyphs with overlapping strokes and compare PDF, SVG and EPS output against the on-screen rendering.
 
   Glyph outlines now use nonzero winding. For visual verification, export a sharp, natural, flat and time-signature zero in all three formats. Check all four sharp intersections stay black and enclosed white areas stay open at high zoom.
+
+## 4 — Pitch range, staff count and margins
+
+- [ ] Remove or substantially raise the pitch and ledger-line limits so conventional repertoire can be entered in full. Check keyboard entry, preview, engraving, saving, reopening and export at both extremes.
+- [ ] Support more than 26 staves. Continue staff labels after Z with AA, AB, AC and so on. Test multi-letter addresses such as AA2 in commands, selections and saved projects.
+- [ ] Remove the fixed 0–12 sp limits on left and right margins in Setup. Validate the resulting horizontal span and reject negative spans. Check both SYS and EDGE.
+- [ ] Explore extending the existing per-staff EDGE insets with independent left and right edge objects. Consider placing them like key and time signature changes. If adopted, exclude staves with these overrides from the systemic barline (SBL).
 
 ## 4 — Spacing and workspace transitions
 
@@ -40,6 +58,10 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 
   Check both ends of a system break using HST > Spacing. Defaults are 0.50 sp after visible staff-head ink and 0.75 sp before the closing barline or courtesy clef.
 
+## 3 — Lyric input
+
+- [ ] Plan lyric entry as a larger update with dedicated testing and iteration. Prototype syllable placement, hyphens, melismas and multiple verses. Test editing and reflow across system breaks with real vocal scores.
+
 ## 3 — Explicit space object
 
 - [x] Add a dedicated space object for reserving horizontal room at a musical position without adding rhythmic time. Give it a width in sp and honor it during Space and RSP. Text remains independent of horizontal spacing.
@@ -47,6 +69,10 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 ## 3 — Clefs
 
 - [x] Add the percussion, alto and tenor clefs. Cover initial clefs in Setup and clef changes in Input. Check placement in Engrave and vector output.
+
+## 2 — MIDI keyboard input
+
+- [ ] Explore pitch entry from a MIDI keyboard. Enter a single held key as one pitch and two or more keys pressed together as a chord. Retain the existing duration controls. Test slightly staggered key presses and releases. Playback, sequencing and broader MIDI support are outside this proposal.
 
 ## 2 — Time signatures
 
