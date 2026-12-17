@@ -11,11 +11,15 @@ static int showPalette=1;
 static int workspace(void){return assembly?8:setup&&setup!=ENGRAVE_LAYOUT?1:s.preview?4:2;}
 static HFONT paletteFont;
 static int hot=-1;
-static const char *spaces[]={"Setup","Input","Engrave","Assembly"};
+enum {DISTRIBUTE=891};
+static int rangeSlice=-1,pagePast,pageFuture;
+static int canDistribute(void){
+    return assembly&&rangeSlice>=0&&rangeSlice<sliceCount&&pageOf[rangeSlice]==pageOf[sliceIndex]&&magnitude(rangeSlice-sliceIndex)>1;
+}
 typedef struct {int id;const char *name,*caption,*shortcut;HWND control;int visible;} ToolButton;
 static ToolButton buttons[]={
     {510,"open","Open project","Ctrl+O"},
-    {511,"save","Save project as","Ctrl+S"},
+    {511,"save","Save project","Ctrl+S"},
     {800,"undo","Undo","Ctrl+Z"},
     {801,"redo","Redo","Ctrl+Shift+Z"},
     {600,"system","System and margins","SYS"},
@@ -78,6 +82,7 @@ static ToolButton buttons[]={
     {514,"append","Append","NXT"},
     {515,"previous","Previous","PRE"},
     {516,"next","Next","NXS"},
+    {DISTRIBUTE,"distribute","Distribute","DST"},
     {860,"slices","Slice list","SLC"},
     {620,"top","Top inset","TOP"},
     {619,"page","Page size","PAG"},
@@ -219,8 +224,16 @@ static void syncControls(HWND win,int w){
     int mode=workspace(),tab=mode==1?0:mode==2?1:mode==4?2:3;
     RECT r;GetClientRect(win,&r);
     int height=r.bottom-TOPBAR-STRIP-6,page=max(1,height/ROW);
+    if(pathChanged||mode!=shownMode){
+        const WCHAR *leaf=projectPath;
+        for(const WCHAR *p=projectPath;*p;p++)if(*p=='\\'||*p=='/')leaf=p+1;
+        static const WCHAR *titles[]={L"Setup",L"Input",L"Engrave",L"Assembly"};
+        WCHAR title[MAX_PATH+40];
+        wsprintfW(title,L"Ursus - %s - %s",titles[tab],*leaf?leaf:L"Untitled");
+        SetWindowTextW(win,title);pathChanged=0;
+    }
     if(mode!=shownMode||shownWidth!=w||shownPalette!=showPalette||shownHeight!=height||shownRow!=firstRow[mode]){
-        if(assembly)SetWindowPos(sliceList,NULL,w-DOCK+6,TOPBAR+27,DOCK-11,max(50,height-92),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        if(assembly)SetWindowPos(sliceList,NULL,w-DOCK+6,TOPBAR+27,DOCK-11,max(50,height-117),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
         else ShowWindow(sliceList,SW_HIDE);
         int rows=0;
         for(int i=1;i<COUNT_OF(groups);i++)if(groups[i].modes&mode){
@@ -238,6 +251,7 @@ static void syncControls(HWND win,int w){
         hot=-1;
         for(int i=0;i<COUNT_OF(buttons);i++)buttons[i].visible=0;
         for(int i=0;i<4;i++)placeTool(groups[0].ids[i],4+i*PITCH_X+(i>=2?6:0),3);
+        if(assembly)placeTool(DISTRIBUTE,w-DOCK+5,r.bottom-STRIP-89);
         int row=-shownRow;
         for(int i=1;showPalette&&i<COUNT_OF(groups);i++){
             const ToolGroup *g=groups+i;
@@ -249,9 +263,6 @@ static void syncControls(HWND win,int w){
         }
         for(int i=0;i<COUNT_OF(buttons);i++)
             if(!buttons[i].visible)ShowWindow(buttons[i].control,SW_HIDE);
-        if(mode!=shownMode){
-            char text[80];wsprintfA(text,"Ursus - %s",spaces[tab]);SetWindowTextA(win,text);
-        }
         shownWidth=w;shownMode=mode;
     }
     for(int i=0;i<4;i++)setChecked(modes[i],tab==i);
@@ -260,8 +271,9 @@ static void syncControls(HWND win,int w){
     setChecked(findButton(700)->control,selecting==1);
     setChecked(findButton(766)->control,extensions);
     setChecked(findButton(765)->control,!!guides);
-    EnableWindow(findButton(801)->control,!assembly&&!setup&&future>0);
-    EnableWindow(findButton(800)->control,setup?!!SendMessageA(entry,EM_CANUNDO,0,0):!assembly&&past>0);
+    if(assembly)EnableWindow(findButton(DISTRIBUTE)->control,canDistribute());
+    EnableWindow(findButton(801)->control,assembly?pageFuture>0:!setup&&future>0);
+    EnableWindow(findButton(800)->control,setup?!!SendMessageA(entry,EM_CANUNDO,0,0):assembly?pagePast>0:past>0);
 }
 static void scrollPalette(HWND win,WPARAM wp){
     if(!scrollWidth)return;
@@ -314,9 +326,9 @@ static void chrome(int w,int h){
     DrawEdge(dc,&palette,EDGE_RAISED,BF_LEFT);
     if(assembly){
         label(x+8,TOPBAR+6,ui,text,"Slices");
-        label(x+8,h-STRIP-60,ui,text,"Up / Down    Nudge");
-        label(x+8,h-STRIP-42,ui,text,"Home    Reset offset");
-        label(x+8,h-STRIP-24,ui,text,"Enter    Engrave slice");
+        label(x+8,h-STRIP-60,ui,text,"Shift+click   Select range");
+        label(x+8,h-STRIP-42,ui,text,"D   Distribute gaps");
+        label(x+8,h-STRIP-24,ui,text,"Up / Down   Nudge");
         return;
     }
     for(int i=1;showPalette&&i<COUNT_OF(groups);i++){

@@ -433,8 +433,8 @@ static void scoreView(int w,int h){
     int contentW=pw+32+extra,contentH=max(ph,top+inset+height+65)+32;
     if(assembly){
         preparePages();
-        int fit=min((w-DOCK-32)*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph);
-        zoom=max(1,fit+assemblyZoom);contentW=pw+32;contentH=ph+32;
+        int fit=min((w-DOCK-32-DIMENSION_GUTTER)*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph);
+        zoom=max(1,fit+assemblyZoom);contentW=pw+32+MulDiv(DIMENSION_GUTTER,10,zoom);contentH=ph+32;
     }
     for(int pass=0;pass<3;pass++){
         panMax=max(0,contentW-MulDiv(w-DOCK-barW,10,zoom));
@@ -451,6 +451,10 @@ static void scoreView(int w,int h){
     }
     follow=0;scrollY=max(0,min(scrollY,scrollMax));panX=max(0,min(panX,panMax));
     int ox=max(16,(wide-pw)/2)-panX,oy=MulDiv(TOPBAR,10,zoom)+max(16,(room-ph)/2)-scrollY;
+    if(assembly){
+        int gutter=MulDiv(DIMENSION_GUTTER,10,zoom);
+        ox=gutter+max(16,(wide-gutter-pw)/2)-panX;
+    }
     int left=ox+physical(paper.left),start=oy+top;
     int state=SaveDC(dc);
     IntersectClipRect(dc,0,TOPBAR,w-DOCK-barW,h-STRIP-barH-logHeight);
@@ -574,7 +578,8 @@ static int projectCommand(HWND win,const char *v){
 static HMENU menus(void){
     HMENU menu=CreateMenu(),file=CreatePopupMenu();edit=CreatePopupMenu();
     AppendMenuA(file,MF_STRING,510,"&Open project...\tCtrl+O");
-    AppendMenuA(file,MF_STRING,511,"&Save project as...\tCtrl+S");
+    AppendMenuA(file,MF_STRING,511,"&Save\tCtrl+S");
+    AppendMenuA(file,MF_STRING,SAVE_AS,"Save &As...\tCtrl+Shift+S");
     AppendMenuA(file,MF_SEPARATOR,0,NULL);
     AppendMenuA(file,MF_STRING,870,"Export current page...");
     AppendMenuA(file,MF_STRING,871,"Export selected slice...");
@@ -914,9 +919,13 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_COMMAND:
         if(lp&&(HWND)lp==sliceList){
-            if(assembly&&HIWORD(wp)==LBN_SELCHANGE)selectSlice(win,SendMessageA(sliceList,LB_GETCURSEL,0,0));
+            if(assembly&&HIWORD(wp)==LBN_SELCHANGE)pickSystem(win,SendMessageA(sliceList,LB_GETCURSEL,0,0),GetKeyState(VK_SHIFT)<0);
             if(assembly&&HIWORD(wp)==LBN_DBLCLK)switchWorkspace(win,VK_F4);
             return 0;
+        }
+        if(!lp&&assembly&&(wp==DISTRIBUTE||wp==UNDO_EDIT||wp==REDO_EDIT)){
+            if(wp==DISTRIBUTE)distributeSystems();else restorePage(win,wp==REDO_EDIT);
+            InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(!lp&&wp>=870&&wp<=873){
             if(!setup&&(assembly||(wp&1))){
@@ -927,7 +936,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(!lp&&(wp==514||wp==515||wp==516||wp==860)){navigateSlice(win,wp);return 0;}
         if(!lp&&wp==619){pageDialog(win);return 0;}
         if(!lp&&assembly&&(wp==512||wp==VK_F10||wp==513))assemblyMode(win,0);
-        if(!lp&&assembly&&wp!=510&&wp!=511&&wp!=500&&wp!=ABOUT_URSUS&&wp!=VK_F1&&wp!=VK_F12&&
+        if(!lp&&assembly&&wp!=510&&wp!=511&&wp!=SAVE_AS&&wp!=500&&wp!=ABOUT_URSUS&&wp!=VK_F1&&wp!=VK_F12&&
             wp!=VK_F11&&(wp<VK_F2||wp>VK_F4))return 0;
         if(!lp&&wp==ABOUT_URSUS){showSplash(win,0);return 0;}
         if(!lp&&wp==VK_F12){toggleLog(win);return 0;}
@@ -1006,7 +1015,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(wp==513){houseDialog(win);return 0;}
-        if(wp==510||wp==511){projectDialog(win,wp==511);return 0;}
+        if(wp==510||wp==511||wp==SAVE_AS){projectDialog(win,wp==SAVE_AS?2:wp==511);return 0;}
         if(wp>=CONTINUE_FIRST&&wp<=CENTER_CURVE){
             if(!setup&&!assembly){
                 if(wp==CENTER_CURVE)centerShoulders();
@@ -1075,7 +1084,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if((wp=='S'||wp=='O')&&GetKeyState(VK_CONTROL)<0){
-            if(!(lp&(1L<<30)))projectDialog(win,wp=='S');
+            if(!(lp&(1L<<30)))projectDialog(win,wp=='S'?(GetKeyState(VK_SHIFT)<0?2:1):0);
             return 0;
         }
         if(!setup){
@@ -1198,7 +1207,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 "Del    Clear event     Shift+Del    Remove chord member\n"
                 "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR / BA / AL / TE / PE / NONE    Clef at caret or courtesy at system end\nCLF NEXT BA    Courtesy bass clef from anywhere\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
                 "Shift+Left/Right or drag notes in either direction    Range menu for bulk edits\nTXT    Mixed fonts    CRE / DIM    Hairpins    DYN mf    Dynamics\n"
-                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nShift+S slur   FSL flat slur   Shift+T tie   Home from previous / End to next\nSYM centers shoulders horizontally    SLR PREV / TIE NEXT    X flips\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save as    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
+                "MBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 3:2   Triplet    Ctrl+Up/Down   Edit pitch\nShift+S slur   FSL flat slur   Shift+T tie   Home from previous / End to next\nSYM centers shoulders horizontally    SLR PREV / TIE NEXT    X flips\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save    Ctrl+Shift+S    Save As    Ctrl+O    Open\nEngrave: Left/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F10 Mary    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nF5    Edit system or preview layout     PgUp/PgDn    Scroll",
                 "Ursus keyboard commands",MB_OK);return 0;
         }
         if(wp==VK_F10){
@@ -2090,13 +2099,39 @@ static int test(HWND win){
     int difference=nominalY[2]-nominalY[1]-systemHeight[1]-(nominalY[1]-systemHeight[0]);
     CHECK(difference>=-1&&difference<=1);
     SendMessageA(win,WM_KEYDOWN,VK_UP,0);CHECK(placements[2].shift<0);
-    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
-    SendMessageA(win,WM_KEYDOWN,VK_F3,0);
-    CHECK(openProject(path)&&DeleteFileW(path)&&placements[2].shift<0&&placements[3].breakBefore&&paper.left==1800);
+    {
+        int lastOffset=placements[2].shift;
+        selectSlice(win,1);shiftSlice(win,120);
+        selectSlice(win,2);pickSystem(win,0,1);
+        CHECK(canDistribute()&&rangeSlice==2&&sliceIndex==0);
+        line(win,"DST");
+        CHECK(magnitude(gapAbove(1)-gapAbove(2))<=1);
+        CHECK(!placements[0].shift&&placements[2].shift==lastOffset&&!placements[3].shift);
+        int middle=placements[1].shift;
+        SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(placements[1].shift==120);
+        SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(placements[1].shift==middle);
+        pickSystem(win,3,1);CHECK(sliceIndex==0&&rangeSlice==2);
+        selectSlice(win,0);pickSystem(win,2,1);
+        shiftSlice(win,-4*nominalY[2]);CHECK(!distributeSystems()&&placements[1].shift==middle);
+        shiftSlice(win,lastOffset);
+        InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+        CHECK(GetTempFileNameW(folder,L"urs",0,path)&&writeDraft(path));
+        CHECK(!lstrcmpW(projectPath,path));
+        shiftSlice(win,lastOffset-40);
+        SendMessageA(win,WM_COMMAND,511,0);
+        SendMessageA(win,WM_KEYDOWN,VK_F3,0);
+        CHECK(readDraft(path)&&placements[2].shift==lastOffset-40&&placements[1].shift==middle);
+        CHECK(placements[3].breakBefore&&paper.left==1800);
+        WCHAR copyPath[MAX_PATH];
+        CHECK(GetTempFileNameW(folder,L"urs",0,copyPath)&&writeDraft(copyPath));
+        CHECK(!lstrcmpW(projectPath,copyPath)&&!writeDraft(folder)&&!lstrcmpW(projectPath,copyPath));
+        CHECK(DeleteFileW(copyPath)&&DeleteFileW(path));
+    }
     SendMessageA(win,WM_KEYDOWN,VK_F11,0);CHECK(assembly&&pageCount==2);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,0)&&DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,0)&&DeleteFileW(path));
+    assemblyMode(win,0);clearSlices();CHECK(!*projectPath);
     return 0;
 }
 int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){

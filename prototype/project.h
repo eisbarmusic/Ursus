@@ -161,7 +161,10 @@ static void unpackSlice(Project *p){
 #define FILE_LIMIT (128u*1024*1024)
 typedef struct {Project *data;DWORD bytes;} Slot;
 static Slot slices[MAX_SLICES];
+static WCHAR projectPath[MAX_PATH];
+static int pathChanged;
 static void clearSlices(void){
+    projectPath[0]=0;pathChanged=1;
     for(int i=0;i<sliceCount;i++)if(slices[i].data)GlobalFree(slices[i].data);
     ZeroMemory(slices,sizeof slices);ZeroMemory(placements,sizeof placements);listDirty=1;sliceIndex=0;sliceCount=1;
 }
@@ -298,12 +301,28 @@ static int openProject(const WCHAR *path){
     }
     GlobalFree(data);return ok;
 }
+enum {SAVE_AS=890};
+static int writeDraft(const WCHAR *path){
+    if(!saveProject(path))return 0;
+    if(path!=projectPath)lstrcpynW(projectPath,path,MAX_PATH);
+    pathChanged=1;notice="Project saved";return 1;
+}
+static int readDraft(const WCHAR *path){
+    WCHAR target[MAX_PATH];lstrcpynW(target,path,MAX_PATH);
+    if(!openProject(target))return 0;
+    lstrcpynW(projectPath,target,MAX_PATH);pathChanged=1;return 1;
+}
 static void projectDialog(HWND win,int saving){
     if(saving&&setup){MessageBoxA(win,"Finish setup with INP or DONE before saving.","Ursus",MB_OK);return;}
+    if(saving==1&&*projectPath){
+        if(!writeDraft(projectPath))MessageBoxA(win,"Could not update the project. Use Save As to choose another location.","Ursus",MB_ICONERROR);
+        InvalidateRect(win,NULL,FALSE);return;
+    }
     HMODULE lib=LoadLibraryW(L"comdlg32.dll");
     typedef BOOL (WINAPI *Picker)(LPOPENFILENAMEW);
     Picker pick=lib?(Picker)GetProcAddress(lib,saving?"GetSaveFileNameW":"GetOpenFileNameW"):NULL;
     WCHAR path[MAX_PATH]={0};
+    if(saving)lstrcpynW(path,projectPath,MAX_PATH);
     OPENFILENAMEW dlg={0};dlg.lStructSize=OPENFILENAME_SIZE_VERSION_400W;
     dlg.hwndOwner=win;dlg.lpstrFile=path;dlg.nMaxFile=MAX_PATH;
     dlg.lpstrFilter=L"Ursus project (*.urs)\0*.urs\0";dlg.lpstrDefExt=L"urs";
@@ -311,10 +330,9 @@ static void projectDialog(HWND win,int saving){
     if(!pick)MessageBoxA(win,"File dialog unavailable.","Ursus",MB_OK);
     else if(pick(&dlg)){
         if(saving){
-            if(saveProject(path))notice="Project saved";
-            else MessageBoxA(win,"Could not save. Try a different file name or folder.","Ursus",MB_ICONERROR);
+            if(!writeDraft(path))MessageBoxA(win,"Could not save. Try a different file name or folder.","Ursus",MB_ICONERROR);
         }else if(MessageBoxA(win,"Replace the current draft with the selected project?","Ursus",MB_YESNO|MB_DEFBUTTON2)==IDYES){
-            if(openProject(path)){ready();SetWindowTextA(entry,"");SetFocus(win);}
+            if(readDraft(path)){ready();SetWindowTextA(entry,"");SetFocus(win);}
             else MessageBoxA(win,"Unreadable or incompatible Ursus project. Current draft retained.","Ursus",MB_ICONERROR);
         }
         InvalidateRect(win,NULL,FALSE);

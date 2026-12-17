@@ -12,7 +12,7 @@ Press Ctrl+O, open Assembly.urs and press F11. The five slices occupy two pages.
 :5–6    Reference|5–6    命令速查|Print the last two pages for use at the keyboard.|最后两页可单独打印，供操作时查阅。
 +Using the command strip|使用命令栏
 Press / from the score. Type a command in the upper row and press Enter. Read the status below it. Use Up or Down to recall previous commands. Esc cancels a prompt or returns focus to the score.|在谱面上按 /，在上行输入命令并按回车。下行显示当前状态。按上下方向键可调出历史命令。按 Esc 取消提示或将焦点移回谱面。
-*Save a copy with Ctrl+S. This alpha has no autosave. Earlier builds may be unable to open files saved by this version.|请按 Ctrl+S 另存副本。本测试版没有自动保存功能。旧版本可能无法打开本版保存的文件。
+*Save a copy with Ctrl+Shift+S. This alpha has no autosave. Earlier builds may be unable to open files saved by this version.|请按 Ctrl+Shift+S 另存副本。本测试版没有自动保存功能。旧版本可能无法打开本版保存的文件。
 #Your first piano score|第一份钢琴谱
 !A two-bar keyboard exercise|键盘练习：两小节钢琴谱
 A slice is one system of music. Setup defines the staves and bars, Input records the music, Engrave adjusts its appearance, and Assembly places slices on pages. One staff space (sp) is the distance between adjacent staff lines.|一个片段（slice）对应一行乐谱。先在 Setup 中设置谱表与小节，再到 Input 输入音符，在 Engrave 中精调版面，最后到 Assembly 拼版。一个谱间（sp）是相邻两条谱线的间距。
@@ -76,7 +76,8 @@ Press / and submit one command at a time with Enter. Each row gives a working ex
 +Project and navigation|项目与导航
 :F2 SET    F3 INP|Setup and Input.|设置与输入。
 :F4 ENG    F11 ASM|Engrave and Assembly.|精排与拼版。
-:Ctrl+N   Ctrl+O   Ctrl+S|New, open, save as. Complete Setup before saving.|新建、打开、另存。保存前先结束设置。
+:Ctrl+N   Ctrl+O   Ctrl+S|New, open, save. Finish Setup before saving.|新建、打开、保存。保存前先结束设置。
+:Ctrl+Shift+S|Save As. Further saves update the new file.|另存为。此后保存时将更新新文件。
 :F1   F8   F10   F12|Help, palette, sample score, command history.|帮助、工具栏、示例乐谱、命令历史。
 :HIS    HST|Command history or House Style dialog.|命令历史或排版样式窗口。
 :NXT    SLC    SLC 2|Append a slice, list slices or go to slice 2.|追加片段、列出片段或跳至第 2 个片段。
@@ -142,3 +143,5 @@ Click a clef, key or time signature. Ctrl+F7 cycles at the onset. Tab selects in
 +System continuations and curve edits|跨系统连线与曲线编辑
 Select a note, then Shift-click the staff edge or use Shift+Home or Shift+End. Apply Shift+S for a slur, Shift+T for ties or FSL for a flat slur. Create the other half on its own slice.|选中音符后，按住 Shift 单击谱表左端或右端，也可按 Shift+Home 或 Shift+End。再按 Shift+S 添加圆滑线，按 Shift+T 添加延音线，或输入 FSL 添加平顶圆滑线。请在相邻切片上另行添加另一半连线。
 In Engrave, select the curve and run SYM to center its shoulders horizontally without changing their heights. The shoulders retain their horizontal proportions when either endpoint moves.|在 Engrave 中选中曲线并输入 SYM，使两肩控制点在水平方向上居中，高度保持不变。横向移动任一端点时，两肩控制点的水平位置随跨度按比例调整。
++Assembly dimensions|组版间距标注
+The dimensions on the left measure gaps between outer staff lines in sp. They do not print. Select a system and Shift-click another on the same page, or extend with Shift+Left or Shift+Right. D or DST distributes the intervening systems evenly, keeping both ends fixed. Ctrl+Z undoes the change.|左侧尺寸线以 sp 为单位，标注相邻系统最外侧谱线之间的距离，不参与打印。选中一个系统，按住 Shift 单击同一页的另一个系统，或按 Shift 加左右方向键扩展选区。按 D 或输入 DST，保持首尾系统不动，将中间系统等距排列。按 Ctrl+Z 撤销。

@@ -3,6 +3,40 @@
 static int editorZoom,assemblyZoom,pageX,pageY,dragSlice=-1,dragY,dragOffset;
 static RECT sliceBox[MAX_SLICES];
 static int selectedY(int i){return nominalY[i]+MulDiv(placements[i].shift,1,4);}
+static const char *pageMessage;
+static int gapAbove(int i){return selectedY(i)-selectedY(i-1)-systemHeight[i-1];}
+static int inPageRange(int i){
+    return rangeSlice>=0&&i>=min(sliceIndex,rangeSlice)&&i<=max(sliceIndex,rangeSlice);
+}
+/* Assembly owns separate history. Painting unpacks slices into the
+   notation editor and must never participate in these transactions. */
+static Placement pageHistory[32][MAX_SLICES];
+static int pageHead;
+static void rememberPage(void){
+    CopyMemory(pageHistory[pageHead],placements,sizeof placements);
+    pageHead=(pageHead+1)%32;pagePast=min(pagePast+1,32);pageFuture=0;
+}
+static int distributeSystems(void){
+    if(!canDistribute()){pageMessage="Select two systems with at least one between them on this page.";return 0;}
+    int lo=min(rangeSlice,sliceIndex),hi=max(rangeSlice,sliceIndex);
+    int freeSpace=selectedY(hi)-selectedY(lo);
+    for(int i=lo;i<hi;i++)freeSpace-=systemHeight[i];
+    if(freeSpace<0){pageMessage="Too little room between the selected systems.";return 0;}
+    int shifts[MAX_SLICES],y=selectedY(lo),changed=0;
+    for(int i=lo+1;i<hi;i++){
+        y+=systemHeight[i-1];
+        /* Round cumulative gaps so the last system never drifts. */
+        int pos=y+MulDiv(freeSpace,i-lo,hi-lo);
+        shifts[i]=4*(pos-nominalY[i]);
+        if(magnitude(shifts[i])>60000){pageMessage="Distribution exceeds the offset limit.";return 0;}
+        if(pos!=selectedY(i))changed=1;
+    }
+    if(changed){
+        rememberPage();
+        for(int i=lo+1;i<hi;i++)placements[i].shift=shifts[i];
+    }
+    pageMessage=changed?"Gaps distributed":"Gaps already even";return 1;
+}
 static void formatSlice(char *s1,int i){
     const SystemSpec *p=assembly?&slices[i].data->spec:i==sliceIndex?&cfg:&slices[i].data->spec;
     if(assembly)wsprintfA(s1,"%d.   Page %d     %d bar%s",i+1,pageOf[i]+1,p->bars,p->bars==1?"":"s");
@@ -37,11 +71,47 @@ static void preparePages(void){
         pageCount++;start=end;
     }
     assemblyPage=pageOf[sliceIndex];
+    if(rangeSlice>=sliceCount||(rangeSlice>=0&&pageOf[rangeSlice]!=assemblyPage))rangeSlice=-1;
     if(listDirty&&sliceList){fillSlices(sliceList);listDirty=0;}
+}
+static void restorePage(HWND win,int redo){
+    if(redo?!pageFuture:!pagePast)return;
+    if(!redo)pageHead=(pageHead+31)%32;
+    for(int i=0;i<sliceCount;i++){
+        Placement old=placements[i];placements[i]=pageHistory[pageHead][i];pageHistory[pageHead][i]=old;
+    }
+    if(redo){pageHead=(pageHead+1)%32;pagePast++;pageFuture--;}
+    else{pagePast--;pageFuture++;}
+    pageMessage=redo?"Redo":"Undo";listDirty=1;preparePages();InvalidateRect(win,NULL,FALSE);
 }
 static void renderPacked(int i,int x,int top){
     unpackSlice(slices[i].data);preview();
     paintSystem(x,top,0);
+}
+/* Screen-only dimensions. Map the exact staff-line coordinates to
+   device space before drawing the fixed-size lettering and arrows. */
+#define DIMENSION_GUTTER 88
+static void gapDimension(int i,int x,int y){
+    int gap=gapAbove(i);
+    POINT tips[2]={{x,y+selectedY(i-1)+systemHeight[i-1]},{x,y+selectedY(i)}};
+    LPtoDP(dc,tips,2);
+    int state=deviceSpace();
+    int a=tips[0].y,b=tips[1].y,mid=(a+b)/2;
+    int axis=max(DIMENSION_GUTTER-8,tips[0].x-max(16,zoom*3));
+    COLORREF ink=gap<0?RED:inPageRange(i)&&inPageRange(i-1)?TEAL:RGB(53,65,78);
+    int outside=b-a<16;
+    for(int j=0;j<2;j++){
+        int py=tips[j].y,dir=(j?-1:1)*(outside?-1:1);
+        box(axis-4,py,max(10,tips[0].x-axis+1),1,ink);
+        for(int k=0;k<6;k++)box(axis-k/2,py+dir*k,1+2*(k/2),1,ink);
+    }
+    int extra=outside?9:0;
+    box(axis,min(a,b)-extra,1,magnitude(b-a)+1+2*extra,ink);
+    char text[32];formatSP(text,gap*4);lstrcatA(text," sp");
+    SelectObject(dc,ui);SetTextColor(dc,ink);
+    RECT rect={axis-DIMENSION_GUTTER+8,mid-11,axis-8,mid+11};
+    DrawTextA(dc,text,-1,&rect,DT_RIGHT|DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
+    RestoreDC(dc,state);
 }
 static int pageWarning;
 static void drawAssembly(int x,int y){
@@ -54,7 +124,7 @@ static void drawAssembly(int x,int y){
         prev=bottom;pageWarning|=warn;
         RECT *r=sliceBox+i;SetRect(r,x,top-18,x+usableWidth(),bottom+18);
         LPtoDP(dc,(POINT *)r,2);
-        if(i==sliceIndex||warn){
+        if(i==sliceIndex||i==rangeSlice||warn){
             COLORREF color=warn?RED:TEAL;
             int w=max(2,14/zoom);
             box(x-22,top,w,systemHeight[i]+1,color);
@@ -62,20 +132,25 @@ static void drawAssembly(int x,int y){
         }
         renderPacked(i,x,top);pageWarning|=!!overflow;
     }
+    for(int i=1;i<sliceCount;i++)if(pageOf[i]==assemblyPage&&pageOf[i-1]==assemblyPage)
+        gapDimension(i,x,y);
 }
 static void assemblyStatus(char *b){
     char gap[24],off[24],w[24],h[24];mmString(w,paper.width);mmString(h,paper.height);
     int i=sliceIndex;formatSP(off,placements[i].shift);
     wsprintfA(b,"ASSEMBLY   %s x %s mm    Slice %d    Y offset %s sp",w,h,i+1,off);
     if(i&&pageOf[i]==pageOf[i-1]){
-        formatSP(gap,4*(selectedY(i)-selectedY(i-1)-systemHeight[i-1]));
+        formatSP(gap,4*gapAbove(i));
         wsprintfA(b+lstrlenA(b),"    Gap above %s sp",gap);
     }
+    if(rangeSlice>=0)wsprintfA(b+lstrlenA(b),"   Systems %d-%d",min(i,rangeSlice)+1,max(i,rangeSlice)+1);
+    if(pageMessage){lstrcatA(b,"   ");lstrcatA(b,pageMessage);}
+    else lstrcatA(b,rangeSlice>=0?"   D distribute":"    B page break");
     if(pageWarning)lstrcatA(b,"   Check fit / overlap");
-    else lstrcatA(b,"    B page break");
 }
 static void assemblyMode(HWND win,int enter){
     if(enter==assembly)return;
+    rangeSlice=-1;pageMessage=NULL;pageHead=pagePast=pageFuture=0;
     if(enter){
         if(!storeSlice()){notice="Unable to prepare Assembly.";return;}
         editorZoom=zoom;assemblyZoom=0;assembly=1;listDirty=1;
@@ -90,6 +165,7 @@ static void assemblyMode(HWND win,int enter){
 }
 static void selectSlice(HWND win,int i){
     if(assembly){
+        rangeSlice=-1;pageMessage=NULL;
         if(i>=0&&i<sliceCount){
             if(pageOf[sliceIndex]!=pageOf[i])panX=scrollY=0;
             sliceIndex=i;assemblyPage=pageOf[i];SendMessageA(sliceList,LB_SETCURSEL,i,0);
@@ -109,6 +185,15 @@ static void selectSlice(HWND win,int i){
     }
     InvalidateRect(win,NULL,FALSE);
 }
+static void pickSystem(HWND win,int i,int extend){
+    if(i<0||i>=sliceCount)return;
+    int start=extend?(rangeSlice>=0?rangeSlice:sliceIndex):-1;
+    if(start>=0&&pageOf[start]!=pageOf[i]){
+        pageMessage="Select systems on one page.";SendMessageA(sliceList,LB_SETCURSEL,sliceIndex,0);
+        SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
+    }
+    selectSlice(win,i);if(start!=i)rangeSlice=start;
+}
 static void navigateSlice(HWND win,int op){
     if(stage!=COMMAND){lstrcpyA(feedback,"Finish the current prompt first.");return;}
     if(op==514){
@@ -119,11 +204,13 @@ static void navigateSlice(HWND win,int op){
     else selectSlice(win,(appending?sliceCount:sliceIndex)+(op==515?-1:1));
 }
 static void shiftSlice(HWND win,int value){
-    placements[sliceIndex].shift=min(60000,max(-60000,value));
+    value=min(60000,max(-60000,value));
+    if(dragSlice<0&&value!=placements[sliceIndex].shift)rememberPage();
+    pageMessage=NULL;placements[sliceIndex].shift=value;
     InvalidateRect(win,NULL,FALSE);
 }
 static void toggleBreak(HWND win){
-    if(sliceIndex){placements[sliceIndex].breakBefore^=1;listDirty=1;preparePages();InvalidateRect(win,NULL,FALSE);}
+    if(sliceIndex){rememberPage();rangeSlice=-1;pageMessage=NULL;placements[sliceIndex].breakBefore^=1;listDirty=1;preparePages();InvalidateRect(win,NULL,FALSE);}
 }
 static void launchPanel(HWND win,DLGPROC proc){
     struct {DLGTEMPLATE d;WORD menu,cls,title;} f={0};
@@ -154,7 +241,7 @@ static void setMM(HWND w,int id,int value){char buf[24];mmString(buf,value);SetD
 static int getMM(HWND w,int id){char buf[24];GetDlgItemTextA(w,id,buf,24);return mmValue(buf);}
 static void applyPaper(Paper p){
     paper=p;listDirty=1;panX=scrollY=0;follow=1;
-    if(assembly)preparePages();
+    if(assembly){rangeSlice=-1;pagePast=pageFuture=0;pageMessage=NULL;preparePages();}
 }
 static INT_PTR CALLBACK pageProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
@@ -237,6 +324,7 @@ static int pageAction(HWND win,const char *v){
         else if(!lstrcmpA(v,"INP"))switchWorkspace(win,VK_F3);
         else if(!lstrcmpA(v,"ENG"))switchWorkspace(win,VK_F4);
         else if(!lstrcmpA(v,"PBK"))toggleBreak(win);
+        else if(!lstrcmpA(v,"DST"))distributeSystems();
         else if(!lstrcmpA(v,"RST"))shiftSlice(win,0);
         else if(*v){MessageBeep(MB_ICONEXCLAMATION);SendMessageA(entry,EM_SETSEL,0,-1);return 1;}
     }else return 0;
@@ -247,7 +335,8 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK){
         POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};SetFocus(win);
         for(int i=0;i<sliceCount;i++)if(PtInRect(sliceBox+i,pt)){
-            selectSlice(win,i);
+            pickSystem(win,i,wp&MK_SHIFT);
+            if(wp&MK_SHIFT)break;
             if(msg==WM_LBUTTONDBLCLK)switchWorkspace(win,VK_F4);
             else{dragSlice=i;dragOffset=placements[i].shift;dragY=pt.y;SetCapture(win);}
             break;
@@ -260,7 +349,13 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if((msg==WM_MOUSEMOVE||msg==WM_LBUTTONUP)&&dragSlice>=0){
         int d=MulDiv((short)HIWORD(lp)-dragY,40,zoom);
         shiftSlice(win,dragOffset+snapUnit(d,grid));
-        if(msg==WM_LBUTTONUP){dragSlice=-1;ReleaseCapture();}
+        if(msg==WM_LBUTTONUP){
+            int value=placements[dragSlice].shift;
+            if(value!=dragOffset){
+                placements[dragSlice].shift=dragOffset;rememberPage();placements[dragSlice].shift=value;
+            }
+            dragSlice=-1;ReleaseCapture();
+        }
         return 1;
     }
     if(msg==WM_MOUSEWHEEL&&(LOWORD(wp)&MK_CONTROL)){
@@ -271,19 +366,22 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(msg!=WM_KEYDOWN)return 0;
     if(dragSlice>=0){if(wp==VK_ESCAPE)ReleaseCapture();return 1;}
     int ctrl=GetKeyState(VK_CONTROL)<0;
-    if(wp==VK_UP||wp==VK_DOWN){
+    if(ctrl&&wp=='Z')restorePage(win,GetKeyState(VK_SHIFT)<0);
+    else if(wp=='D'&&!ctrl){distributeSystems();InvalidateRect(win,NULL,FALSE);}
+    else if(wp==VK_ESCAPE&&rangeSlice>=0){rangeSlice=-1;pageMessage=NULL;InvalidateRect(win,NULL,FALSE);}
+    else if(wp==VK_UP||wp==VK_DOWN){
         int d=GetKeyState(VK_SHIFT)<0?40:grid?grid:4;
         shiftSlice(win,placements[sliceIndex].shift+(wp==VK_DOWN?d:-d));
     }else if(wp==VK_HOME)shiftSlice(win,0);
     else if(wp=='B'&&!(lp&(1L<<30)))toggleBreak(win);
     else if(wp==VK_RETURN||wp==VK_ESCAPE)switchWorkspace(win,VK_F4);
-    else if(wp==VK_LEFT||wp==VK_RIGHT)selectSlice(win,sliceIndex+(wp==VK_RIGHT?1:-1));
+    else if(wp==VK_LEFT||wp==VK_RIGHT)pickSystem(win,sliceIndex+(wp==VK_RIGHT?1:-1),GetKeyState(VK_SHIFT)<0);
     else if(wp==VK_PRIOR||wp==VK_NEXT){
         if(ctrl)navigateSlice(win,wp==VK_PRIOR?515:516);
         else for(int i=0;i<sliceCount;i++)if(pageOf[i]==assemblyPage+(wp==VK_NEXT?1:-1)){selectSlice(win,i);break;}
     }else if(ctrl&&wp=='0'){assemblyZoom=0;panX=scrollY=0;InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_OEM_2||wp==VK_DIVIDE)SetFocus(entry);
-    else if(wp==VK_F1)MessageBoxA(win,"Left / Right   Select slice\nUp / Down   Nudge   Shift for 1 sp\nHome   Reset\nB   Toggle page break before slice\nPgUp / PgDn   Change page\nCtrl+wheel   Zoom   Ctrl+0   Fit\nEnter   Engrave selected slice","Assembly",MB_OK);
+    else if(wp==VK_F1)MessageBoxA(win,"Left / Right   Select slice\nShift+click or Shift+Left/Right   Extend on this page\nD or DST   Distribute gaps between fixed systems\nCtrl+Z / Ctrl+Shift+Z   Undo / redo placement\nUp / Down   Nudge   Shift for 1 sp\nHome   Reset\nB   Toggle page break before slice\nPgUp / PgDn   Change page\nCtrl+wheel   Zoom   Ctrl+0   Fit\nEnter   Engrave selected slice","Assembly",MB_OK);
     else if((wp>=VK_F2&&wp<=VK_F4)||wp==VK_F11||wp==VK_F12||(ctrl&&(wp=='S'||wp=='O'||wp=='N')))return 0;
     return 1;
 }

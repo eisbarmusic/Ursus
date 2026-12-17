@@ -2,6 +2,16 @@
 
 Report the number in Help > About. See BUILD.txt and CHANGELOG.md in the Windows ZIP.
 
+## Saving projects
+
+Ctrl+S or the S button updates the current project. An untitled draft prompts for a file on first save. Ctrl+Shift+S opens Save As and switches to the new file after a successful save. Check the filename in the title bar. Finish Setup before saving.
+
+## Assembly | System gaps
+
+The left dimension lines show the gap in reference sp from the last staff line of each system to the first staff line below. A negative value indicates overlap. Dimensions stay off printed pages and exported files.
+
+Click one system and Shift-click another on the same page, in either order. You can also extend the selection with Shift+Left or Shift+Right. Press D, click Distribute, or enter DST. The end systems stay fixed and intervening systems move to equalize the gaps to within 0.1 sp. Esc clears the range. Ctrl+Z and Ctrl+Shift+Z undo and redo placement changes during this Assembly session. Leaving Assembly or changing the paper settings clears that history.
+
 ## Engrave | Clefs and signatures
 
 Click a symbol or press Ctrl+F7 at its onset. Add Shift to cycle backwards. Use the last onset for a courtesy symbol. Double-click a key accidental or a time signature row to select it individually. Tab and Shift+Tab cycle through the group and its parts.
@@ -220,7 +230,7 @@ Use the Marks menu for articulations, ornaments, dynamics and hairpins. CRE and 
 
 Select an onset, type TXT and press Enter. Select part of the line and choose Font and size. Use the symbol buttons to insert music glyphs or paste Unicode text. Double-click the label to edit it. The single-line editor uses Windows Rich Edit and supports 255 UTF-16 units and 24 formatting runs. Font names, point sizes, bold and italic are saved. Font files must be installed locally. TXT followed by a string remains a quick plain-text shortcut.
 
-Project format v2 reads v1 files. Keep a separate copy if you need to reopen a project in 08d. Ctrl+S always prompts for the destination.
+Project format v2 reads v1 files. Keep a separate copy if you need to reopen a project in 08d. Use Ctrl+Shift+S to choose another destination.
 
 ## Spacing
 
@@ -244,7 +254,7 @@ Press / to focus the command strip. In Input, use the caret or click a note. In 
 | Force stems up, down or restore automatic direction | SU, SD, SO |
 | Flip the selected mark, note or beam group | X or FLP |
 | Select next or previous mark | F7 or Shift+F7 |
-| Save as / Open | Ctrl+S / Ctrl+O |
+| Save / Save As / Open | Ctrl+S / Ctrl+Shift+S / Ctrl+O |
 
 For a curve, select the first note, invoke the command, then double-click the other endpoint or navigate there and press Enter. Either direction works on one staff. Alternatively, extend the selection with Shift+click or Shift+Left/Right before issuing the command. A tie requires the same staff pitch at both ends. Check accidentals manually. To try a tie, load F10, click the lower C of the first chord in bar two, issue TIE and double-click the next C.
 
@@ -252,7 +262,7 @@ Click a curve or use F7. Tab cycles through paired shoulders (center), start, in
 
 The Input menu has stem commands and the Marks menu has curves and flip. A stem command on any beamed note applies to its group. X on a selected articulation flips its placement. Try ACC, STA or TEN for accent, staccato or tenuto.
 
-Finish Setup before saving. Ctrl+S asks for a file each time and saves all slices, input events, explicit rests, marks, committed beam edits and the style reference. Opening returns to Input on the last active slice. Temporary rests, selections, undo history and fonts are excluded.
+Finish Setup before saving. Ctrl+S updates the current project and saves all slices, input events, explicit rests, marks, committed beam edits and the style reference. Opening returns to Input on the last active slice. Temporary rests, selections, undo history and fonts are excluded.
 
 ## Setup reference
 

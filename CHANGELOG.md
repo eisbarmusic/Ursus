@@ -4,7 +4,16 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
-## R0 alpha 0.1.23 | System-edge selections and curve editing
+## R0 alpha 0.1.23 | Assembly dimensions and project saving
+
+Since [Windows build #10](https://github.com/eisbarmusic/Ursus/actions/runs/50005205760) at dfb75e9.
+
+- Assembly displays live dimension lines in sp between systems. They are screen guides only.
+- Shift-click or Shift+Left/Right selects a range on one page. D, DST or Distribute spaces the systems inside the range evenly while keeping the endpoints fixed. Placement changes have their own undo history during Assembly.
+- Ctrl+S updates the current project. Ctrl+Shift+S opens Save As. The title bar identifies the active file. New drafts prompt on first save.
+- No project format change.
+
+## R0 alpha 0.1.23 | Windows build #10 | System-edge selections and curve editing
 
 Since [Windows build #9](https://github.com/eisbarmusic/Ursus/actions/runs/50002070961) at f42bd31.
 
