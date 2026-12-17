@@ -1,0 +1,39 @@
+name: Windows prototype
+on:
+  push:
+    branches: [main, fix/spacing-and-glyphs]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Zig 0.17.1
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'zig.zip'
+          Invoke-WebRequest https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e') { throw 'Invalid Zig archive' }
+          tar -xf $zip
+          if ($LASTEXITCODE) { throw 'Could not extract Zig' }
+      - name: Build and run Windows tests
+        shell: powershell
+        run: ./prototype/build.ps1 -Test
+      - name: Stage test build
+        shell: pwsh
+        run: |
+          New-Item -Type Directory -Path test-build
+          Copy-Item prototype/Ursus-22c.exe test-build/Ursus.exe
+          Copy-Item prototype/Fonts,examples test-build -Recurse
+          Copy-Item prototype/HouseStyle.ini,prototype/README.md test-build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ursus-Windows-test
+          path: test-build/
+          retention-days: 7
