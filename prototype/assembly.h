@@ -62,7 +62,7 @@ static int distributeSystems(void){
 static void formatSlice(char *s1,int i){
     static SystemSpec spec;const SystemSpec *p=&cfg;
     if(assembly||i!=sliceIndex){readSpec(slices[i].data,&spec);p=&spec;}
-    if(assembly)wsprintfA(s1,"%d.   Page %d     %d bar%s",i+1,pageOf[i]+1,p->bars,p->bars==1?"":"s");
+    if(assembly)wsprintfA(s1,"%d.  p.%d   %d bar%s",i+1,pageOf[i]+1,p->bars,p->bars==1?"":"s");
     else wsprintfA(s1,"Slice %d       %d staff rows       %d bar%s",i+1,p->count,p->bars,p->bars==1?"":"s");
 }
 static void fillSlices(HWND boxList){
@@ -183,7 +183,7 @@ static void gapDimension(int i,int x,int y){
     LPtoDP(dc,tips,2);
     int state=deviceSpace();
     int a=tips[0].y,b=tips[1].y,mid=(a+b)/2;
-    int axis=max(DIMENSION_GUTTER-8,tips[0].x-max(16,zoom*3));
+    int axis=max(LEFT_PANEL+DIMENSION_GUTTER-8,tips[0].x-max(16,zoom*3));
     COLORREF ink=gap<0?RED:inPageRange(i)&&inPageRange(i-1)?TEAL:GUIDE_INK;
     int outside=b-a<16;
     for(int j=0;j<2;j++){
@@ -489,6 +489,7 @@ static int pageAction(HWND win,const char *v){
 }
 static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK){
+        if((short)LOWORD(lp)<LEFT_PANEL)return 1;
         POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};SetFocus(win);
         if(!(wp&MK_SHIFT))for(int i=pageTexts.count-1;i>=0;i--)if(pageTexts.item[i].page==assemblyPage&&PtInRect(textBox+i,pt)){
             pageTextIndex=i;rangeSlice=-1;pageMessage=NULL;
@@ -534,7 +535,7 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         return 1;
     }
     if(msg==WM_MOUSEWHEEL&&(LOWORD(wp)&MK_CONTROL)){
-        assemblyZoom=max(-20,min(40,assemblyZoom+GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA));
+        assemblyZoom=max(1,min(48,zoom+GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA))-zoomFit;
         InvalidateRect(win,NULL,FALSE);return 1;
     }
     if(msg==WM_RBUTTONUP)return 1;
@@ -571,7 +572,7 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     }else if(ctrl&&wp=='0'){assemblyZoom=0;panX=scrollY=0;InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_OEM_2||wp==VK_DIVIDE)SetFocus(entry);
     else if(wp==VK_F1)MessageBoxA(win,"Left / Right   Select slice\nShift+click or Shift+Left/Right   Extend on this page\nD or DST   Distribute gaps between fixed systems\nCtrl+Z / Ctrl+Shift+Z   Undo / redo placement\nUp / Down   Nudge   Shift for 1 sp\nHome   Reset\nB   Toggle page break before slice\nPgUp / PgDn   Change page\nCtrl+wheel   Zoom   Ctrl+0   Fit\nEnter   Engrave selected slice","Assembly",MB_OK);
-    else if((wp>=VK_F2&&wp<=VK_F5)||wp==VK_F11||wp==VK_F12||(ctrl&&(wp=='S'||wp=='O'||wp=='N')))return 0;
+    else if(wp==VK_F8||(wp>=VK_F2&&wp<=VK_F5)||wp==VK_F11||wp==VK_F12||(ctrl&&(wp=='S'||wp=='O'||wp=='N')))return 0;
     return 1;
 }
 

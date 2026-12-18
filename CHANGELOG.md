@@ -6,6 +6,13 @@ Each Windows archive includes this file and BUILD.txt. The latter identifies the
 
 ## R0 alpha 0.1.26 | Development candidate
 
+### Toolbar and palettes since build 29
+
+- Add universal zoom buttons, percentage presets and Fit Page. Assembly has a left slice list and a right command palette. Expose clipboard, labels, spacers and style controls in the editing palettes.
+- Add 13 accent buttons for precomposed Latin characters in all rich text editors. Retain the House Style default of Times New Roman. No format change.
+
+### Build 29
+
 - Add Ctrl+C / Ctrl+V (CPY / PST) for written passages and selected marks, including attached text. Shift-click toggles independent mark selections. Validate paste before changing the draft and undo as a transaction. Omit incomplete spanning marks when copying a passage.
 - Add House Style text defaults, direct font/style/size and relative-scale controls, tempo/expression templates and LBL staff or group labels.
 - Add undoable SLD, SLU, SLN and SLM slice operations in Assembly. Page breaks and offsets follow slices.

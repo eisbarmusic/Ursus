@@ -157,7 +157,37 @@ static HWND textControl(HWND w,const WCHAR *cls,const WCHAR *name,int id,DWORD f
     HWND h=CreateWindowW(cls,name,WS_VISIBLE|WS_CHILD|flags,x,y,width,height,w,(HMENU)(UINT_PTR)id,GetModuleHandleW(NULL),NULL);
     SendMessageW(h,WM_SETFONT,(WPARAM)ui,TRUE);return h;
 }
+static const struct {const WCHAR *label,*base,*result;} accents[]={
+    {L"á",L"acegiklmnoprsuwyzACEGIKLMNOPRSUWYZ",L"áćéǵíḱĺḿńóṕŕśúẃýźÁĆÉǴÍḰĹḾŃÓṔŔŚÚẂÝŹ"},
+    {L"à",L"aeinouwyAEINOUWY",L"àèìǹòùẁỳÀÈÌǸÒÙẀỲ"},
+    {L"â",L"aceghijosuwyzACEGHIJOSUWYZ",L"âĉêĝĥîĵôŝûŵŷẑÂĈÊĜĤÎĴÔŜÛŴŶẐ"},
+    {L"ä",L"aehiotuwxyAEHIOUWXY",L"äëḧïöẗüẅẍÿÄËḦÏÖÜẄẌŸ"},
+    {L"ã",L"aeinouvyAEINOUVY",L"ãẽĩñõũṽỹÃẼĨÑÕŨṼỸ"},
+    {L"å",L"auwyAU",L"åůẘẙÅŮ"},
+    {L"č",L"acdeghijklnorstuzACDEGHIKLNORSTUZ",L"ǎčďěǧȟǐǰǩľňǒřšťǔžǍČĎĚǦȞǏǨĽŇǑŘŠŤǓŽ"},
+    {L"ā",L"aegiouyAEGIOUY",L"āēḡīōūȳĀĒḠĪŌŪȲ"},
+    {L"ă",L"aegiouAEGIOU",L"ăĕğĭŏŭĂĔĞĬŎŬ"},
+    {L"ė",L"abcdefghmnoprstwxyzABCDEFGHIMNOPRSTWXYZ",L"ȧḃċḋėḟġḣṁṅȯṗṙṡṫẇẋẏżȦḂĊḊĖḞĠḢİṀṄȮṖṘṠṪẆẊẎŻ"},
+    {L"ő",L"ouOU",L"őűŐŰ"},
+    {L"ç",L"cdeghklnrstCDEGHKLNRST",L"çḑȩģḩķļņŗşţÇḐȨĢḨĶĻŅŖŞŢ"},
+    {L"ą",L"aeiouAEIOU",L"ąęįǫųĄĘĮǪŲ"}
+};
+static int accentLetter(int id){
+    DWORD a=0,b=0;SendMessageW(editor,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+    if(a==b&&a)a--;
+    WCHAR buf[256];int n=GetWindowTextW(editor,buf,256);
+    if(b!=a+1||b>(DWORD)n)return 0;
+    for(int i=0;accents[id].base[i];i++)if(accents[id].base[i]==buf[a]){
+        TextRun fmt={0};selectText(a,b);readFormat(&fmt);
+        WCHAR letter[]={accents[id].result[i],0};
+        SendMessageW(editor,EM_REPLACESEL,TRUE,(LPARAM)letter);
+        selectText(a,b);formatText(&fmt);selectText(b,b);return 1;
+    }
+    return 0;
+}
 static void textControls(HWND win){
+    textControl(win,L"STATIC",L"Accents",0,0,12,268,62,22);
+    for(int j=0;j<13;j++)textControl(win,L"BUTTON",accents[j].label,60+j,WS_TABSTOP,77+j*41,262,39,28);
     textControl(win,L"STATIC",L"Font",0,0,12,12,190,18);
     textControl(win,L"STATIC",L"Style",0,0,212,12,110,18);
     textControl(win,L"STATIC",L"Size (pt)",0,0,330,12,70,18);
@@ -198,6 +228,10 @@ static LRESULT CALLBACK textProc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_NOTIFY&&((NMHDR *)lp)->hwndFrom==editor&&((NMHDR *)lp)->code==EN_SELCHANGE)updateTextControls(win);
     if(msg==WM_COMMAND){
         int id=LOWORD(wp);
+        if(id>=60&&id<73){
+            if(!accentLetter(id-60))MessageBeep(MB_ICONEXCLAMATION);
+            SetFocus(editor);return 0;
+        }
         if(id>=40&&id<=42){applyTextAttribute(win,RT_FACE+id-40);return 0;}
         if(id==RT_SCALE_APPLY){
             int scale=readTextNumber(win,RT_SCALE,1000);
@@ -245,7 +279,7 @@ static int editRichDialog(HWND owner,Mark *initial){
     wc.hCursor=LoadCursorA(NULL,IDC_ARROW);RegisterClassW(&wc);
     RECT rc;GetWindowRect(owner,&rc);
     HWND win=CreateWindowExW(WS_EX_DLGMODALFRAME,wc.lpszClassName,L"Ursus - Select text to format",
-        WS_CAPTION|WS_SYSMENU|WS_POPUP,rc.left+40,rc.top+80,634,318,owner,NULL,wc.hInstance,NULL);
+        WS_CAPTION|WS_SYSMENU|WS_POPUP,rc.left+40,rc.top+80,634,352,owner,NULL,wc.hInstance,NULL);
     if(!win||!makeEditor(win,initial)){
         if(win)DestroyWindow(win);
         MessageBoxA(owner,"Windows Rich Edit is unavailable.","Ursus",MB_ICONERROR);return 0;

@@ -34,6 +34,8 @@ A slice is one system of music. Setup defines the staves and bars, Input records
 
 ### Switch workspaces
 
+Use the right end of the toolbar in any workspace to zoom with − or +. Click the percentage to choose a preset or Fit Page. In Assembly the slice list is on the left. The right palette groups sequence, placement, page text and output commands. F8 toggles the palette.
+
 - `F2 · SET` — Setup defines the system, signatures and page.
 
 - `F3 · INP` — Input edits the rhythmic draft, with paired voices on separate rows.
@@ -341,6 +343,8 @@ Select a note or a range on one staff. Enter the command with /. Use F7 to selec
 Use Alt+Enter to edit the line pattern, dash length, gap and hooks. For a continuation across a system edge, add PREV or NEXT to CRE, DIM, GLI, POR or LIN. Add the matching half on the adjacent slice.
 
 ### Edit and align text
+
+House Style > Text defaults to Times New Roman. Select one Latin letter or place the caret just after it, then click an accent button. For example, the ä button changes U to Ü. Unsupported combinations leave the text unchanged. This also works in staff labels and page text.
 
 - Select text, choose a font, style or point size and click the corresponding Set button. Scale (%) multiplies each selected run’s size while preserving relative sizes, fonts, bold/italic state and music symbols. Choose a Tempo, cresc., dim. or poco template, then edit it. House Style > Text sets the default font and sizes.
 

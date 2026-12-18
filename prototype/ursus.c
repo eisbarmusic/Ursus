@@ -492,19 +492,19 @@ static void scoreView(int w,int h){
         low=max(0,top+inset+rows[a]+dy+40-(top+inset+height+65));
     }
     int contentW=pw+32+extra,contentH=max(ph,top+inset+height+65+low)+32+high;
+    zoomFit=max(1,min(48,min((w-LEFT_PANEL-DOCK-32-(assembly?DIMENSION_GUTTER:0))*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph)));
     if(assembly){
         preparePages();
-        int fit=min((w-DOCK-32-DIMENSION_GUTTER)*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph);
-        zoom=max(1,fit+assemblyZoom);contentW=pw+32+MulDiv(DIMENSION_GUTTER,10,zoom);contentH=ph+32;
+        zoom=max(1,min(48,zoomFit+assemblyZoom));contentW=pw+32+MulDiv(DIMENSION_GUTTER,10,zoom);contentH=ph+32;
     }
     for(int pass=0;pass<3;pass++){
-        panMax=max(0,contentW-MulDiv(w-DOCK-barW,10,zoom));
+        panMax=max(0,contentW-MulDiv(w-LEFT_PANEL-DOCK-barW,10,zoom));
         scrollMax=max(0,contentH-MulDiv(h-STRIP-logHeight-barH-TOPBAR,10,zoom));
         if(scrollMax)barW=GetSystemMetrics(SM_CXVSCROLL);
         if(panMax)barH=GetSystemMetrics(SM_CYHSCROLL);
     }
     int room=MulDiv(h-STRIP-logHeight-barH-TOPBAR,10,zoom);
-    int wide=MulDiv(w-DOCK-barW,10,zoom);
+    int wide=MulDiv(w-LEFT_PANEL-DOCK-barW,10,zoom);
     if(follow&&!setup&&!assembly){
         int at=16+high+top+inset+rows[s.staff]+(!s.preview?scaled(s.staff,5*(pitchCenter(s.staff,s.t)-s.pitch)):0);
         if(at-78<scrollY)scrollY=at-78;
@@ -514,11 +514,11 @@ static void scoreView(int w,int h){
     int ox=max(16,(wide-pw)/2)-panX,oy=MulDiv(TOPBAR,10,zoom)+max(16,(room-ph)/2)-scrollY+high;
     if(assembly){
         int gutter=MulDiv(DIMENSION_GUTTER,10,zoom);
-        ox=gutter+max(16,(wide-gutter-pw)/2)-panX;
+        ox=MulDiv(LEFT_PANEL,10,zoom)+gutter+max(16,(wide-gutter-pw)/2)-panX;
     }
     int left=ox+physical(paper.left),start=oy+top;
     int state=SaveDC(dc);
-    IntersectClipRect(dc,0,TOPBAR,w-DOCK-barW,h-STRIP-barH-logHeight);
+    IntersectClipRect(dc,LEFT_PANEL,TOPBAR,w-DOCK-barW,h-STRIP-barH-logHeight);
     box(0,TOPBAR,w,h,RGB(182,184,186));
     SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
     box(ox+4,oy+4,pw,ph,RGB(110,110,110));box(ox,oy,pw,ph,PAPER);
@@ -532,8 +532,8 @@ static void scoreView(int w,int h){
     if(!assembly){drawGuides(w,h-STRIP-logHeight-barH);handles();markHandles();signHandles(w-DOCK,h-STRIP-logHeight-barH);staffHandles(w-DOCK,h-STRIP-logHeight-barH);}
     RECT corner={w-DOCK-barW,h-STRIP-logHeight-barH,w-DOCK,h-STRIP-logHeight};
     FillRect(dc,&corner,GetSysColorBrush(COLOR_BTNFACE));
-    int cw=max(1,corner.left),ch=max(1,corner.top-TOPBAR);
-    placeScroll(hbar,0,corner.top,cw,barH,max(1,MulDiv(cw,10,zoom)),panMax,panX);
+    int cw=max(1,corner.left-LEFT_PANEL),ch=max(1,corner.top-TOPBAR);
+    placeScroll(hbar,LEFT_PANEL,corner.top,cw,barH,max(1,MulDiv(cw,10,zoom)),panMax,panX);
     placeScroll(vbar,corner.left,TOPBAR,barW,ch,max(1,MulDiv(ch,10,zoom)),scrollMax,scrollY);
     drawConsole(w,h);
 }
@@ -766,7 +766,33 @@ static HMENU menus(void){
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)help,"&Help");
     return menu;
 }
+static void toolbarZoom(HWND win,int id){
+    RECT r;GetClientRect(win,&r);
+    int target=zoom+(id==2100?-1:1)*max(1,zoom/6);
+    if(id==2101){
+        HMENU pop=CreatePopupMenu();RECT b;GetWindowRect(zoomTools[1],&b);
+        AppendMenuA(pop,MF_STRING,100,"Fit page");
+        int z[]={3,5,7,8,10,12,15,20,25,30,40,48};
+        for(int i=0;i<COUNT_OF(z);i++){
+            char txt[16];wsprintfA(txt,"%d%%",10*z[i]);
+            AppendMenuA(pop,MF_STRING|(z[i]==zoom?MF_CHECKED:0),z[i],txt);
+        }
+        target=TrackPopupMenu(pop,TPM_RIGHTALIGN|TPM_RETURNCMD,b.right,b.bottom,0,win,NULL);
+        DestroyMenu(pop);if(!target)return;
+    }
+    if(target==100){target=zoomFit;panX=scrollY=follow=0;}
+    else zoomAt(win,target,(r.right-LEFT_PANEL-DOCK)/2,(r.bottom-STRIP-logHeight+TOPBAR)/2);
+    zoom=max(1,min(48,target));if(assembly)assemblyZoom=zoom-zoomFit;
+    InvalidateRect(win,NULL,FALSE);
+}
 static void invokeTool(HWND win,int id){
+    if(id>=918&&id<=925){
+        const char *cmd[]={"PTD","SLM ","PBK","RST","PTX CENTER 6","SPR ","BRC ","KBD"};
+        SetWindowTextA(entry,cmd[id-918]);
+        if(id==919||id==923||id==924){SetFocus(entry);SendMessageA(entry,EM_SETSEL,-1,-1);}
+        else submit(win);
+        return;
+    }
     if(id<0)return;
     if(setup&&id>=800&&id<=801){SetFocus(entry);if(id==800)SendMessageA(entry,EM_UNDO,0,0);return;}
     if(setup==ENGRAVE_LAYOUT&&(id<500||id>=700)){
@@ -806,6 +832,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(assembly&&assemblyEvent(win,msg,wp,lp))return 0;
     switch(msg){
     case WM_INITMENU:
+        for(int i=912;i<=917;i++)if(i!=915)EnableMenuItem(GetSubMenu((HMENU)wp,0),i,assembly?MF_ENABLED:MF_GRAYED);
         for(int i=870;i<=873;i++)EnableMenuItem(GetSubMenu((HMENU)wp,0),i,setup||(!(i&1)&&!assembly)?MF_GRAYED:MF_ENABLED);
         EnableMenuItem((HMENU)wp,2,MF_BYPOSITION|(assembly?MF_GRAYED:MF_ENABLED));
         EnableMenuItem((HMENU)wp,3,MF_BYPOSITION|(setup||assembly?MF_GRAYED:MF_ENABLED));
@@ -990,6 +1017,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if((HWND)lp==hbar||(HWND)lp==vbar)scrollScore(win,(HWND)lp,wp);
         return 0;
     case WM_COMMAND:
+        if(lp&&LOWORD(wp)>=2100&&LOWORD(wp)<=2102&&HIWORD(wp)==BN_CLICKED){
+            toolbarZoom(win,LOWORD(wp));SetFocus(setup?entry:win);return 0;
+        }
         if(lp&&(HWND)lp==sliceList){
             if(assembly&&HIWORD(wp)==LBN_SELCHANGE)pickSystem(win,SendMessageA(sliceList,LB_GETCURSEL,0,0),GetKeyState(VK_SHIFT)<0);
             if(assembly&&HIWORD(wp)==LBN_DBLCLK)switchWorkspace(win,VK_F4);
@@ -1735,6 +1765,8 @@ static int test(HWND win){
     reset();
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(findButton('6')->visible&&!findButton(600)->visible);
+    int priorZoom=zoom;SendMessageA(zoomTools[2],BM_CLICK,0,0);CHECK(zoom>priorZoom);
+    zoom=priorZoom;panX=scrollY=0;
     char caption18[64];
     for(int i=0;i<4;i++){
         GetWindowTextA(buttons[i].control,caption18,64);
@@ -2374,6 +2406,9 @@ static int test(HWND win){
     CHECK(scaleText(150)&&collectLabel()&&working.count==3&&working.run[0].twips==300&&working.run[1].twips==450&&working.run[2].twips==600);
     CHECK(working.run[0].flags==1&&working.run[1].flags==2&&!lstrcmpW(working.run[1].family,L"Arial")&&working.chars[2]==0xe1d5);
     CHECK(!lstrcmpW(working.run[2].family,rt.family));
+    SetWindowTextW(editor,L"Uber");selectText(1,1);CHECK(accentLetter(3));
+    WCHAR accentCheck[16];GetWindowTextW(editor,accentCheck,16);CHECK(accentCheck[0]==0xdc);
+    selectText(0,2);CHECK(!accentLetter(0));
     DestroyWindow(edHost);
     /* Delete/reorder/undo/redo and packed order through Save As. */
     clearSlices();cfg=initial;reset();s.pitch=28;key('6',0);
@@ -2389,6 +2424,12 @@ static int test(HWND win){
     assemblyMode(win,0);CHECK(openProject(path)&&DeleteFileW(path)&&sliceCount==2);
     CHECK(goSlice(0)&&a[0].p[0]==30);CHECK(goSlice(1)&&a[0].p[0]==28);
     assemblyMode(win,1);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(findButton(913)->visible&&findButton(916)->visible);
+    RECT listRect;GetWindowRect(sliceList,&listRect);MapWindowPoints(NULL,win,(POINT *)&listRect,2);
+    CHECK(listRect.left<10&&listRect.right<=LEFT_PANEL);
+    int beforeZoom=zoom;SendMessageA(zoomTools[2],BM_CLICK,0,0);UpdateWindow(win);CHECK(zoom>beforeZoom);
+    assemblyZoom=0;
     PageText *tx=pageTexts.item;pageTexts.count=1;ZeroMemory(tx,sizeof *tx);
     tx->page=assemblyPage;tx->center=1;tx->x=paper.width/2;tx->y=1000;
     tx->rich=working;pageTextIndex=0;CHECK(validPageTexts(&pageTexts));
@@ -2471,7 +2512,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
             if(m.wParam==VK_ESCAPE){toggleLog(win);continue;}
             if(m.wParam==VK_RETURN){SendMessageA(win,WM_COMMAND,MAKEWPARAM(0,LBN_DBLCLK),(LPARAM)cmdLog);continue;}
         }
-        if(m.hwnd!=cmdLog&&(m.message==WM_MOUSEWHEEL||m.message==WM_MOUSEHWHEEL)){
+        if(m.hwnd!=cmdLog&&m.hwnd!=sliceList&&(m.message==WM_MOUSEWHEEL||m.message==WM_MOUSEHWHEEL)){
             SendMessageA(win,m.message,m.wParam,m.lParam);continue;
         }
         if(m.hwnd==entry&&m.message==WM_KEYDOWN){

@@ -2,7 +2,10 @@
 #define STRIP 40
 #define TOPBAR 30
 static int showPalette=1;
-#define DOCK (assembly?184:showPalette?160:0)
+#define DOCK (showPalette?160:0)
+#define LEFT_PANEL (assembly?154:0)
+static HWND zoomTools[3];
+static int zoomFit;
 #define BLUE RGB(35,87,137)
 #define ACCENT RGB(173,62,37)
 #define PANEL GetSysColor(COLOR_BTNFACE)
@@ -101,6 +104,15 @@ static ToolButton buttons[]={
     {853,"gliss","Glissando","GLI"},
     {854,"port","Portamento","POR"},
     {855,"linear","Line","LIN"},
+    {910,"copy","Copy","CPY"},{911,"paste","Paste","PST"},
+    {912,"remove-slice","Remove","SLD"},{913,"earlier","Earlier","SLU"},
+    {914,"later","Later","SLN"},{915,"staff-label","Staff label","LBL"},
+    {916,"page-text","Page text","PTX"},{917,"center-text","Center text","PXC"},
+    {918,"delete-text","Delete text","PTD"},{919,"move-slice","Move to...","SLM"},
+    {920,"page-break","Page break","PBK"},{921,"reset-slice","Reset Y","RST"},
+    {922,"new-title","New title","PTX"},{923,"spacer","Spacer","SPR"},
+    {924,"brace-size","Brace size","BRC"},{925,"key-monitor","Key monitor","KBD"},
+    {513,"style","House Style","HST"},{870,"page-export","Export page",""},{872,"page-print","Print page",""},
     {765,"guides","Toggle crosshairs","Grid"},
 };
 typedef struct {const char *title;int modes;int ids[9];} ToolGroup;
@@ -108,16 +120,21 @@ static const ToolGroup groups[]={
     {"Common",0,{510,511,800,801}},
     {"System",1,{600,606,618,613,612,619,620}},
     {"Slices",1,{860,514,515,516}},
-    {"Staff heads",1,{602,603,604,605}},
+    {"Staff heads",1,{602,603,604,605,924,513}},
     {"Staff layout",1,{601,611,608,609}},
     {"Changes",1,{614,615,616,617}},
     {"Duration",2,{56,55,54,53,52,51,50,49}},
     {"Pitch & rhythm",2,{189,48,187,190,82,9,501,810}},
     {"Clef & spacing",2,{705,706,707,32,832,517,518,850}},
+    {"Edit",6,{910,911,724,915,923,513,925}},
     {"Beams & stems",6,{700,701,833,702,703,704,723,830}},
-    {"Lines & curves",4,{720,721,722,724,730,731,811,725}},
+    {"Lines & curves",4,{720,721,722,730,731,811,725}},
     {"Linear marks",4,{852,853,854,855}},
     {"Articulations",4,{732,733,734,735,736,737,738,812}},
+    {"Sequence",8,{913,914,919,912}},
+    {"Placement",8,{DISTRIBUTE,920,921,619}},
+    {"Page text",8,{922,916,917,918}},
+    {"Output",8,{870,872}},
     {"Layout",4,{608,609,851,765,766,831,518,620}},
 };
 static ToolButton *findButton(int id){
@@ -210,6 +227,12 @@ static int createControls(HWND win,HINSTANCE inst){
         if(!b->control)return 0;
         SendMessageA(b->control,WM_SETFONT,(WPARAM)(i<4?ui:paletteFont),FALSE);
     }
+    for(int i=0;i<3;i++){
+        zoomTools[i]=CreateWindowA("BUTTON",i==0?"-":i==1?"100%":"+",
+            WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,0,0,1,1,win,(HMENU)(UINT_PTR)(2100+i),inst,NULL);
+        if(!zoomTools[i])return 0;
+        SendMessageA(zoomTools[i],WM_SETFONT,(WPARAM)ui,FALSE);
+    }
     return 1;
 }
 static void placeTool(int id,int x,int y){
@@ -233,7 +256,14 @@ static void syncControls(HWND win,int w){
         SetWindowTextW(win,title);pathChanged=0;
     }
     if(mode!=shownMode||shownWidth!=w||shownPalette!=showPalette||shownHeight!=height||shownRow!=firstRow[mode]){
-        if(assembly)SetWindowPos(sliceList,NULL,w-DOCK+6,TOPBAR+27,DOCK-11,max(50,height-117),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        int trail=w-110,tabWidth=max(32,min(89,(trail-121)/4));
+        for(int i=0;i<4;i++){
+            static const char *compact[]={"F2","F3","F4","F5"},*full[]={"Setup   F2","Input   F3","Engrave   F4","Assembly F5"};
+            SetWindowTextA(modes[i],tabWidth<82?compact[i]:full[i]);
+            MoveWindow(modes[i],121+i*tabWidth,3,tabWidth-1,24,TRUE);
+        }
+        for(int i=0;i<3;i++)MoveWindow(zoomTools[i],trail+(i==2?81:i*25),3,i==1?55:24,24,TRUE);
+        if(assembly)SetWindowPos(sliceList,NULL,4,TOPBAR+25,LEFT_PANEL-8,max(30,height-26),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
         else ShowWindow(sliceList,SW_HIDE);
         int rows=0;
         for(int i=1;i<COUNT_OF(groups);i++)if(groups[i].modes&mode){
@@ -251,7 +281,7 @@ static void syncControls(HWND win,int w){
         hot=-1;
         for(int i=0;i<COUNT_OF(buttons);i++)buttons[i].visible=0;
         for(int i=0;i<4;i++)placeTool(groups[0].ids[i],4+i*PITCH_X+(i>=2?6:0),3);
-        if(assembly)placeTool(DISTRIBUTE,w-DOCK+5,r.bottom-STRIP-89);
+
         int row=-shownRow;
         for(int i=1;showPalette&&i<COUNT_OF(groups);i++){
             const ToolGroup *g=groups+i;
@@ -321,15 +351,16 @@ static void chrome(int w,int h){
     wsprintfA(summary,"Slice %d/%d    %d %s, %d %s",appending?sliceCount+1:sliceIndex+1,sliceCount+appending,rows,rows==1?"staff":"staves",cfg.bars,cfg.bars==1?"bar":"bars");
     if(assembly)wsprintfA(summary,"Page %d/%d    Slice %d/%d",assemblyPage+1,pageCount,sliceIndex+1,sliceCount);
     SIZE measure;GetTextExtentPoint32A(dc,summary,lstrlenA(summary),&measure);
-    label(w-measure.cx-10,8,ui,text,summary);
+    if(w-measure.cx-120>480)label(w-measure.cx-120,8,ui,text,summary);
+    static int shownZoom;
+    if(shownZoom!=zoom){char z[16];wsprintfA(z,"%d%%",zoom*10);SetWindowTextA(zoomTools[1],z);shownZoom=zoom;}
     FillRect(dc,&palette,GetSysColorBrush(COLOR_BTNFACE));
     DrawEdge(dc,&palette,EDGE_RAISED,BF_LEFT);
     if(assembly){
-        label(x+8,TOPBAR+6,ui,text,"Slices");
-        label(x+8,h-STRIP-60,ui,text,"Shift+click   Select range");
-        label(x+8,h-STRIP-42,ui,text,"D   Distribute gaps");
-        label(x+8,h-STRIP-24,ui,text,"Up / Down   Nudge");
-        return;
+        RECT panel={0,TOPBAR,LEFT_PANEL,h-STRIP};
+        FillRect(dc,&panel,GetSysColorBrush(COLOR_BTNFACE));DrawEdge(dc,&panel,EDGE_RAISED,BF_RIGHT);
+        wsprintfA(summary,"Slices    Page %d/%d",assemblyPage+1,pageCount);
+        label(6,TOPBAR+5,ui,text,summary);
     }
     for(int i=1;showPalette&&i<COUNT_OF(groups);i++){
         const ToolGroup *g=groups+i;
