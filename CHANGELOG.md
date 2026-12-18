@@ -1,5 +1,7 @@
 # Ursus build history
 
+[Windows setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Setup.exe) · [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Windows-38.zip) · [All build 38 downloads](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.0)
+
 Each entry describes changes since the preceding successful Windows build on the same branch. Add the newest entry first. Include changes to commands, file compatibility and any testing limitations. Use the build number from Help > About when reporting a problem.
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.

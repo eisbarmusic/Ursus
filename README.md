@@ -1,8 +1,10 @@
 # Ursus Music Engraving System
 
-[Ursus R0.2.0](https://github.com/eisbarmusic/Ursus/releases/tag/R0) is the current Windows alpha. [Source revision](https://github.com/eisbarmusic/Ursus/tree/R0.2.0)
+[Ursus R0.2.0](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.0) is the current Windows alpha. [Source revision](https://github.com/eisbarmusic/Ursus/tree/R0.2.0)
 
-[Download Windows build 38](https://github.com/eisbarmusic/Ursus/releases/download/R0/Ursus-R0.2.0-Windows-38.zip) · [Spacing test guide](docs/SPACING_TESTS.md) · [Spacing rules](docs/SPACING.md)
+[Windows setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Setup.exe) · [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Windows-38.zip) · [All build 38 downloads](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.0)
+
+[Spacing test guide](docs/SPACING_TESTS.md) · [Spacing rules](docs/SPACING.md)
 
 ## R0.2.0 testing notes
 
@@ -16,7 +18,7 @@ Use Save As before adding spacers or selecting custom brace glyphs. These featur
 
 ## Trying R0
 
-Extract the entire Windows ZIP. Keep Fonts beside Ursus.exe. Open examples/Assembly.urs with Ctrl+O and press F5. To try the built-in two-bar score choose File > Mary Had a Little Lamb.
+Run Setup and choose a new, writable folder, or extract the entire Windows ZIP. Keep Fonts beside Ursus.exe. Setup requires no administrator rights. Back up scores and settings before removing the installed folder. Open examples/Assembly.urs with Ctrl+O and press F5. To try the built-in two-bar score choose File > Mary Had a Little Lamb.
 
 F2 opens Setup, F3 Input, F4 Engrave and F5 Layout. Shift+F5 edits the system or layout. Ctrl+S updates the active project. Use Ctrl+Shift+S for a separate copy. Keep originals when testing, especially if you use older versions.
 
