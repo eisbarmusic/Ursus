@@ -118,7 +118,7 @@ static int writeStyleFile(const WCHAR *path,const StyleValues *v){
     HANDLE file=CreateFileW(tmp,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
     int ok=file!=INVALID_HANDLE_VALUE;
     if(ok){
-        WCHAR data[2048]=L"\xfeff[Engraving]\r\n";int pos=lstrlenW(data);
+        static WCHAR data[2048];lstrcpyW(data,L"\xfeff[Engraving]\r\n");int pos=lstrlenW(data);
         for(int i=0;i<FIELD_COUNT;i++){
             fieldString(i,v->v[i],val);
             pos+=wsprintfW(data+pos,L"%s=%s\r\n",fields[i].key,val);
