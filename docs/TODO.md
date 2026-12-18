@@ -19,6 +19,11 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 - [ ] Let House Style specify the default text font and sizes. Explore reusable templates for tempo indications and expressive or dynamic text such as *cresc.*, *dim.* and *poco*.
 - [ ] Resize a mixed selection in one operation while preserving each run’s font, weight, italics and music symbols. Test a tempo marking that combines bold and regular text with a metronome symbol. Decide how resizing should treat differences in the original point sizes.
 - [ ] Put font family, style and size dropdowns directly in the text entry dialog. Consider reusing those controls in a floating editor when text boxes are introduced.
+- [ ] Add staff labels for individual staves and instrument groups. Center a label vertically on one staff or midway between the top line of the first staff and the bottom line of the last staff in the group. Keep the label centered when staff sizes or gaps change.
+
+## 5 — Remove and reorder slices
+
+- [ ] Let users remove a selected slice and change the order of slices in the project. Make both operations undoable. Distinguish changing the sequence from nudging a system vertically in Assembly. Verify the new order after saving and reopening, including across page breaks.
 
 ## 5 — Horizontal spacing
 
@@ -63,6 +68,12 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 - [x] Support key-signature cancellation, including cancellation naturals when changing to a key with no sharps or flats. Check both ordinary changes and courtesy changes at system breaks.
 
   Check both ends of a system break using HST > Spacing. Defaults are 0.50 sp after visible staff-head ink and 0.75 sp before the closing barline or courtesy clef.
+
+## 3.5 — Assembly and page-attached objects
+
+- [ ] Extend Assembly to support objects attached directly to a page, starting with editable text boxes. Keep them anchored to the page when slices move or reflow. Preserve them through save, reopen, printing and page export.
+- [ ] Let users center a title horizontally across the full page, including when the margins are asymmetric. Keep the title centered as its text or the page width changes.
+- [ ] Explore other page objects and uses for page text, such as composer credits, running headers, footers and page numbers.
 
 ## 3 — Lyric input
 
