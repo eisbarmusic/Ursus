@@ -29,6 +29,10 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 
 ## 5 — Horizontal spacing
 
+- [x] Preserve independent regular subdivisions between common attacks and balance inner tuplets against concurrent regular runs.
+- [x] Add House Style controls for short runs, crossed voices and accidental interlocking.
+- [ ] Repeat the [spacing checks](SPACING_TESTS.md) at different staff sizes and widths. Record any lost manual offsets or changes in common onset alignment.
+
 - [x] Exclude hairpins and slurs from horizontal spacing calculations. Audit other spanning marks for the same issue. Verify that adding or moving these marks and running RSP leaves note and barline positions unchanged.
 
   Implemented on this branch for slurs, flat slurs, ties, both hairpins, glissandi, portamenti and generic lines. Arpeggios still reserve local space. Manually compare RSP before and after dragging both endpoints.
