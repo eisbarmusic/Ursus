@@ -108,8 +108,8 @@ jobs:
     if: >-
       github.repository == 'eisbarmusic/Ursus' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.before == 'afbcb723d5cd72f49a12d550289fe3aa9e763e6c' &&
-      github.event.head_commit.message == 'Publish Ursus R0 Update 2 (alpha 0.1.26)'
+      github.event.before == 'bee21fc6cc3a287a4da4e0c784178fc355c29156' &&
+      github.event.head_commit.message == 'Publish corrected Ursus R0 Update 2 (Layout barlines)'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -132,13 +132,13 @@ jobs:
           gh release view R0 --json isDraft,isPrerelease,body > prior.json
           jq -e '.isDraft == false and .isPrerelease == true' prior.json
           (cd package && sha256sum -c Ursus-R0-Windows.zip.sha256)
-          tag=R0-update-2
+          tag=R0-update-2-layout
           if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" > tag.json 2>/dev/null; then
             gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > tag.json
           fi
           test "$(jq -r .object.sha tag.json)" = "$GITHUB_SHA"
           mkdir assets
-          prefix=Ursus-R0-Update-2
+          prefix=Ursus-R0-Update-2-Layout
           zip="$prefix-Windows-0.1.26-$GITHUB_RUN_NUMBER.zip"
           cp package/Ursus-R0-Windows.zip "assets/$zip"
           (cd assets && sha256sum "$zip" > "$zip.sha256")
@@ -156,12 +156,12 @@ jobs:
           gh release download R0 --pattern "$prefix-*" --dir check
           for file in assets/*; do cmp "$file" "check/$(basename "$file")"; done
           if ! jq -r .body prior.json | grep -F "$zip" >/dev/null; then
-            echo "## R0 Update 2 · Alpha 0.1.26 · Windows build $GITHUB_RUN_NUMBER" > notes.md
+            echo "## R0 Update 2 · Layout correction · Alpha 0.1.26 · Windows build $GITHUB_RUN_NUMBER" > notes.md
             echo >> notes.md
             echo "Download **$zip**. Extract the entire folder. Includes English and Chinese manuals. Back up projects before saving in the new format." >> notes.md
             echo >> notes.md
-            echo "Editable tremolos and tuplets, secondary beam breaks, Layout units, bracket settings and more. [Changelog](https://github.com/$GH_REPO/blob/$tag/CHANGELOG.md)" >> notes.md
+            echo "This build supersedes build 35. It fixes barlines and connectors drifting away from the music in Layout. [Changelog](https://github.com/$GH_REPO/blob/$tag/CHANGELOG.md)" >> notes.md
             echo >> notes.md
-            jq -r .body prior.json >> notes.md
+            jq -r .body prior.json | sed 's/^## R0 Update 2 .*Windows build 35$/## Superseded build 35 (contains the Layout barline bug)/; /Ursus-R0-Update-2-Windows-0.1.26-35.zip/d' >> notes.md
             gh release edit R0 --notes-file notes.md
           fi
