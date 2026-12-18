@@ -2458,7 +2458,7 @@ static int test(HWND win){
     line(win,"TUB SHOW");line(win,"TUN HIDE");line(win,"TUB UP");
     CHECK(a[0].bracketMode==2&&a[0].hideNumber&&a[0].bracketY==-5);
     line(win,"XST DOWN");CHECK(a[171].cross==1&&draft.notes[0][171].cross==1);
-    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,0)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     line(win,"XST HOME");CHECK(!a[171].cross);
     clearSlices();
     return 0;
