@@ -39,13 +39,14 @@ static void drawRichCentered(RichLabel *q,int a,int x,int y,RECT *bounds,int rig
 static void selectText(int start,int end){
     SendMessageW(editor,EM_SETSEL,start,end);
 }
-static void formatText(TextRun *r){
+static void formatScope(TextRun *r,WPARAM scope){
     CHARFORMATW fmt={0};fmt.cbSize=sizeof fmt;
     fmt.dwMask=CFM_FACE|CFM_SIZE|CFM_BOLD|CFM_ITALIC|CFM_CHARSET;
     fmt.dwEffects=r->flags;fmt.yHeight=r->twips;fmt.bCharSet=DEFAULT_CHARSET;
     lstrcpynW(fmt.szFaceName,r->family,LF_FACESIZE);
-    SendMessageW(editor,EM_SETCHARFORMAT,SCF_SELECTION,(LPARAM)&fmt);
+    SendMessageW(editor,EM_SETCHARFORMAT,scope,(LPARAM)&fmt);
 }
+static void formatText(TextRun *r){formatScope(r,SCF_SELECTION);}
 static void readFormat(TextRun *r){
     CHARFORMATW fmt={0};fmt.cbSize=sizeof fmt;
     SendMessageW(editor,EM_GETCHARFORMAT,SCF_SELECTION,(LPARAM)&fmt);
@@ -261,7 +262,8 @@ static HWND makeEditor(HWND win,Mark *m){
     if(!editor)return NULL;
     SendMessageW(editor,EM_LIMITTEXT,255,0);
     TextRun def={0};def.twips=textSize*20;lstrcpyW(def.family,textFamily);
-    formatText(&def);
+    formatScope(&def,SCF_DEFAULT);
+    formatScope(&def,SCF_ALL);
     if(m&&m->rich.count){
         RichLabel *q=&m->rich;
         SetWindowTextW(editor,q->chars);
@@ -271,6 +273,7 @@ static HWND makeEditor(HWND win,Mark *m){
         }
     }else if(m)SetWindowTextA(editor,m->text);
     selectText(0,-1);
+    if(!m||!m->rich.count)formatText(&def);
     return editor;
 }
 static int editRichDialog(HWND owner,Mark *initial){
@@ -292,6 +295,10 @@ static int editRichDialog(HWND owner,Mark *initial){
         SendMessageW(btn,WM_SETFONT,(WPARAM)ui,TRUE);
     }
     textControls(win);SendMessageW(editor,EM_SETEVENTMASK,0,ENM_SELCHANGE);updateTextControls(win);accepted=0;EnableWindow(owner,FALSE);ShowWindow(win,SW_SHOW);SetFocus(editor);
+    if(!initial){
+        TextRun start={0};start.twips=20*textSize;lstrcpyW(start.family,textFamily);
+        selectText(0,0);formatText(&start);updateTextControls(win);
+    }
     MSG msg;
     while(IsWindow(win)&&GetMessageW(&msg,NULL,0,0)>0){
         if(msg.message==WM_KEYDOWN&&(msg.wParam==VK_ESCAPE||msg.wParam==VK_RETURN)){

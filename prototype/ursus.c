@@ -2398,6 +2398,11 @@ static int test(HWND win){
     /* Mixed text changes: preserve font, weight and relative point sizes. */
     HWND edHost=CreateWindowExW(0,L"STATIC",L"",WS_POPUP,0,0,640,300,win,NULL,GetModuleHandleW(NULL),NULL);
     CHECK(edHost&&makeEditor(edHost,NULL));
+    textControls(edHost);SetFocus(editor);updateTextControls(edHost);
+    WCHAR shownFace[LF_FACESIZE];GetDlgItemTextW(edHost,RT_FACE,shownFace,LF_FACESIZE);
+    CHECK(!lstrcmpiW(shownFace,textFamily));
+    SendMessageW(editor,WM_CHAR,'A',1);
+    CHECK(collectLabel()&&working.count==1&&!lstrcmpiW(working.run[0].family,textFamily)&&working.run[0].twips==20*textSize);
     SetWindowTextW(editor,L"AB\xe1d5");TextRun rt={0};rt.twips=200;rt.flags=1;lstrcpyW(rt.family,L"Times New Roman");
     selectText(0,1);formatText(&rt);rt.twips=300;rt.flags=2;lstrcpyW(rt.family,L"Arial");
     selectText(1,2);formatText(&rt);rt.twips=400;rt.flags=0;

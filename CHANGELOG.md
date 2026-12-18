@@ -9,7 +9,7 @@ Each Windows archive includes this file and BUILD.txt. The latter identifies the
 ### Toolbar and palettes since build 29
 
 - Add universal zoom buttons, percentage presets and Fit Page. Assembly has a left slice list and a right command palette. Expose clipboard, labels, spacers and style controls in the editing palettes.
-- Add 13 accent buttons for precomposed Latin characters in all rich text editors. Retain the House Style default of Times New Roman. No format change.
+- Add 13 accent buttons for precomposed Latin characters in all rich text editors. Apply the House Style font (Times New Roman by default) to the Rich Edit document and caret, preserving existing formatted text. No format change.
 
 ### Build 29
 
