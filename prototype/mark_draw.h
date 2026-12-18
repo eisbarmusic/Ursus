@@ -266,7 +266,11 @@ static void renderMarks(int a,int staffLeft){
     }
 }
 static void markHandles(void){
-    if(selected<0||!markVisible[selected]||setup)return;
+    if(selected<0||setup)return;
+    for(int i=0;i<nmarks;i++)if(i!=selected&&isMarked(i)&&markVisible[i]){
+        POINT p=grips[i][wholeGrip(marks[i].kind)];box(p.x-4,p.y-4,9,9,TEAL);
+    }
+    if(!markVisible[selected])return;
     for(int j=0;j<=(s.preview?lastGrip(marks[selected].kind):0);j++){
         POINT p=grips[selected][j];
         if(j==5){
@@ -307,6 +311,18 @@ static int hitMark(int x,int y){
     if(best!=selected)selectMark(best);
     handle=grip;mouseStart=(POINT){x,y};mouseMark=marks[best];return 1;
 }
+static int toggleMarkHit(int x,int y){
+    BYTE was[MAXMARK];ZeroMemory(was,sizeof was);
+    for(int i=0;i<nmarks;i++)was[i]=isMarked(i);
+    if(!hitMark(x,y))return 0;
+    int hit=selected;CopyMemory(marked,was,sizeof was);marked[hit]=!was[hit];
+    if(!marked[hit]){
+        selected=-1;for(int i=0;i<nmarks;i++)if(marked[i]){selected=i;break;}
+        if(selected>=0)handle=wholeGrip(marks[selected].kind);
+    }
+    notice="Shift-click to toggle marks   Ctrl+C copies   Delete removes";return 1;
+}
+
 static int differentOffsets(const Mark *m,const Mark *n){
     for(int j=0;j<5;j++)if(m->delta[j].x!=n->delta[j].x||m->delta[j].y!=n->delta[j].y)return 1;
     return 0;
@@ -390,6 +406,7 @@ static int markKey(int k,int shift){
     if(selected<0||setup)return 0;
     Mark *m=&marks[selected];
     if(k==VK_DELETE||k==VK_BACK){removeMark();return 1;}
+    if(markedCount()>1&&(k==VK_TAB||(k>=VK_LEFT&&k<=VK_DOWN)||k==VK_HOME)){notice="Select one mark for handle edits.";return 1;}
     if(!s.preview&&k!=VK_RETURN&&k!=VK_ESCAPE){
         if(k==VK_SHIFT||k==VK_CONTROL||k==VK_F3||k==VK_OEM_2||k==VK_DIVIDE)return 0;
         selected=-1;return 0;
@@ -415,6 +432,7 @@ static int markKey(int k,int shift){
     if(selected>=0)commitOffsets(&prior);
     return 1;
 }
+
 
 
 

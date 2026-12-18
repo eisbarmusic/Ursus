@@ -8,7 +8,7 @@ static int alternateBraces;
 /* Distances above and below the glyph origin in 1/20 sp. */
 static int inkAbove[0x263],inkBelow[0x263];
 static int staffInkDX;
-static int digitBottom[10],headRight[0x263],measureHead,headInk;
+static int digitBottom[10],headRight[0x263],headLeft[0x263],measureHead,headInk;
 /* Measure descents in thousandths of an em. A screen-size measurement
    would round away the fractions that matter in vector output. */
 static void measureDigits(HDC screen){
@@ -29,6 +29,7 @@ static void measureDigits(HDC screen){
         GLYPHMETRICS gm;
         if(GetGlyphOutlineW(screen,0xe000+j,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR){
             headRight[j]=MulDiv(gm.gmptGlyphOrigin.x+(int)gm.gmBlackBoxX,160,1000);
+            headLeft[j]=MulDiv(gm.gmptGlyphOrigin.x,160,1000);
             inkAbove[j]=MulDiv(gm.gmptGlyphOrigin.y,80,1000);
             inkBelow[j]=MulDiv((int)gm.gmBlackBoxY-gm.gmptGlyphOrigin.y,80,1000);
         }

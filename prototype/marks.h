@@ -24,6 +24,14 @@ typedef struct {
 static int wedge(int kind){return kind==CRESC||kind==DIMIN;}
 static Mark marks[MAXMARK];
 static int nmarks,selected=-1,handle,markDrag,rangeKind,rangePitch,noteFocus;
+static BYTE marked[MAXMARK];
+static void clearMarked(void){ZeroMemory(marked,sizeof marked);}
+static int markedCount(void){
+    if(selected<0||!marked[selected])return selected>=0;
+    int n=0;for(int i=0;i<nmarks;i++)n+=marked[i]!=0;return n;
+}
+static int isMarked(int i){return selected>=0&&(selected==i||(marked[selected]&&marked[i]));}
+
 static int arpInset(Event *e){
     int cols[MAXNOTES],n=signColumns(e,cols);
     int d=16+n*(10+style.normalGap);
@@ -75,12 +83,12 @@ static void captureSpacing(void){
     }
 }
 static void resetMarks(void){
-    nmarks=markDrag=rangeKind=noteFocus=0;selected=-1;
+    nmarks=markDrag=rangeKind=noteFocus=0;selected=-1;clearMarked();
 }
 static int wholeGrip(int kind){return kind<=TIE?5:0;}
 static void selectMark(int i){
     dropStaffChoice();
-    selected=i;handle=i>=0?wholeGrip(marks[i].kind):0;editA=-1;noteFocus=0;cancelSpan();
+    clearMarked();if(i>=0)marked[i]=1;selected=i;handle=i>=0?wholeGrip(marks[i].kind):0;editA=-1;noteFocus=0;cancelSpan();
     if(i>=0){notice=s.preview?"Mark selected    Del removes    Tab handles    Arrows move    X flips    Esc deselects":"Mark selected    Del removes    F4 to adjust in Engrave";}
 }
 
@@ -98,9 +106,104 @@ static int stemPointsUp(int a,int t){
     return groupStemsUp(a,owner>=0?owner:t);
 }
 #include "batch.h"
+typedef struct {int tick;Event event;} ClipEvent;
+static ClipEvent clipEvents[LIMIT+1];
+static Mark clipMarks[MAXMARK];
+static int clipEventCount,clipMarkCount,clipStaff,clipTick,clipLength;
+static int clipOnset(int t){
+    for(int j=0;j<clipEventCount;j++)if(clipEvents[j].tick==t&&clipEvents[j].event.dur)return 1;
+    return 0;
+}
+static void copySelection(void){
+    int a=s.staff,l=s.t,r=s.t,hasMarks=selected>=0,skipped=0;
+    Score *src=s.preview?&draft:&s;
+    if(hasMarks){
+        a=STAVES;l=LIMIT;
+        for(int i=0;i<nmarks;i++)if(isMarked(i)){a=min(a,marks[i].a);l=min(l,marks[i].t);}
+    }else{
+        if(ranged()){l=min(anchor,s.t);r=max(anchor,s.t);}
+        r=min(r,endOf(a)-1);
+        if(l>r||(!ranged()&&!src->notes[a][l].dur)){notice="Choose a written event, span or mark to copy.";return;}
+        if(spanEdge){notice="Copy real onsets, not system edges.";return;}
+        for(int t=l;t<=r;t++){
+            Event *e=&src->notes[a][t];
+            if(e->actual&&((e->index&&t-tupletTime(e->index,e->written,e->actual,e->normal)<l)||
+                (e->index+1<e->actual&&t+tupletTime(e->actual-1,e->written,e->actual,e->normal)-tupletTime(e->index,e->written,e->actual,e->normal)>r))){
+                notice="Select the complete tuplet before copying.";return;
+            }
+        }
+    }
+    clipEventCount=clipMarkCount=clipLength=0;clipStaff=a;clipTick=l;
+    if(!hasMarks)for(int t=l;t<=r;t++){
+        Event e=src->notes[a][t];if(!e.dur&&!e.clef&&!e.countGrace)continue;
+        if(e.beamEnd){if(e.beamEnd>r){e.beamEnd=e.adjustL=e.adjustR=0;}else e.beamEnd-=l;}
+        clipEvents[clipEventCount++]=(ClipEvent){t-l,e};
+        clipLength=max(clipLength,t-l+max(1,e.dur));
+    }
+    for(int i=0;i<nmarks;i++){
+        Mark *m=marks+i;
+        if(hasMarks?isMarked(i):m->a==a&&m->t>=l&&m->t<=r){
+            if(!hasMarks&&(m->edge||m->end>r||!clipOnset(m->t-l)||!clipOnset(m->end-l))){skipped++;continue;}
+            clipMarks[clipMarkCount++]=*m;
+        }
+    }
+    notice=skipped?"Copied; incomplete spanning marks omitted":"Copied selection";
+}
+static int pasteSelection(void){
+    int a=s.staff,t=s.t;
+    if(selected>=0){a=marks[selected].a;t=marks[selected].t;}
+    Score *src=s.preview?&draft:&s;
+    if(!clipEventCount&&!clipMarkCount){notice="Clipboard is empty.";return 0;}
+    if(s.preview&&clipEventCount){notice="Return to Input to paste musical events.";return 0;}
+    if(nmarks+clipMarkCount>MAXMARK){notice="Not enough mark slots.";return 0;}
+    if(clipEventCount){
+        if(t+clipLength>endOf(a)){notice="Passage extends beyond the system.";return 0;}
+        int p=previous(a,t);
+        if(p>=0&&p+src->notes[a][p].dur>t){notice="Paste overlaps an existing event.";return 0;}
+        for(int u=t;u<t+clipLength;u++){
+            Event *e=&src->notes[a][u];
+            if(e->dur||e->clef||e->countGrace){notice="Choose empty rhythmic space to paste.";return 0;}
+        }
+        for(int j=0;j<clipEventCount;j++){
+            int u=t+clipEvents[j].tick;Event *e=&clipEvents[j].event;
+            int b=barAt(&cfg,a,u),end=barStart(&cfg,a,b+1);
+            if(u+e->dur>end||(e->barRest&&(u!=barStart(&cfg,a,b)||u+e->dur!=end))){
+                notice="Passage does not fit destination bar boundaries.";return 0;
+            }
+        }
+    }
+    for(int j=0;j<clipMarkCount;j++){
+        Mark *m=clipMarks+j;int dest=a+m->a-clipStaff,l=t+m->t-clipTick,r=t+m->end-clipTick;
+        if(dest<0||dest>=cfg.count||l<0||r>=endOf(dest)){notice="Mark lies outside destination staff or system.";return 0;}
+        if(clipEventCount&&dest==a){if(!clipOnset(l-t)||!clipOnset(r-t)){notice="Copied mark lacks an onset.";return 0;}}
+        else if(!src->notes[dest][l].dur||!src->notes[dest][r].dur){notice="Paste marks onto corresponding written onsets.";return 0;}
+        if(m->kind==TIE&&!clipEventCount){
+            int left=0,right=0;Event *ev=&src->notes[dest][l],*er=&src->notes[dest][r];
+            for(int k=0;k<ev->n;k++)if(ev->p[k]==m->pitch)left=1;
+            for(int k=0;k<er->n;k++)if(er->p[k]==m->pitch)right=1;
+            if(!left||!right){notice="Ties need matching pitches at destination.";return 0;}
+        }
+    }
+    if(!saveBatch(a))return 0;
+    for(int j=0;j<clipEventCount;j++){
+        ClipEvent *c=clipEvents+j;Event e=c->event;
+        if(e.beamEnd)e.beamEnd+=t;
+        src->notes[a][t+c->tick]=e;
+    }
+    int first=nmarks;
+    for(int j=0;j<clipMarkCount;j++){
+        Mark m=clipMarks[j];m.a+=a-clipStaff;m.t+=t-clipTick;m.end+=t-clipTick;
+        marks[nmarks++]=m;
+    }
+    clearMarked();selected=-1;cancelSpan();s.chord=s.rest=s.pendingSign=0;s.staff=a;
+    if(clipEventCount){s.t=t+clipLength;s.aligned=0;}
+    else{selectMark(first);for(int i=first;i<nmarks;i++)marked[i]=1;}
+    notice="Pasted   Ctrl+Z to undo";return 1;
+}
+
 static void flipObject(void){
     if(ranged()){applyRange(FLIP_RANGE);return;}
-    if(selected>=0){if(saveBatch(marks[selected].a))mirrorMark(marks+selected);return;}
+    if(selected>=0){if(saveBatch(marks[selected].a))for(int i=0;i<nmarks;i++)if(isMarked(i))mirrorMark(marks+i);return;}
     int a=editA>=0?editA:s.staff,t=editA>=0?editT:s.t;
     int owner=beamOwner(a,t);
     if(owner>=0)t=owner;
@@ -139,7 +242,7 @@ static int sourceAlteration(int a,int t,int p){
         for(int j=0;j<e->n;j++)if(e->p[j]==p&&e->accidental[j])
             return e->accidental[j]-0xe261==3?-2:e->accidental[j]-0xe261;
     }
-    int key=cfg.keySig;
+    int key=initialKey(a);
     for(int u=1;u<=b;u++)if(cfg.change[a][u].key)key=cfg.change[a][u].key-8;
     static const int order[]={3,0,4,1,5,2,6};
     for(int j=0;j<7;j++)if(order[j]==(p%7+7)%7)return j<key?1:j>=7+key?-1:0;
@@ -227,7 +330,9 @@ static const Symbol symbols[]={
 static void removeMark(void){
     if(selected<0){notice="Click a mark or press F7 first.";return;}
     if(!saveBatch(marks[selected].a))return;
-    marks[selected]=marks[--nmarks];selected=-1;markDrag=0;notice="Mark deleted";
+    int n=0;
+    for(int i=0;i<nmarks;i++)if(!isMarked(i)){if(i!=n)marks[n]=marks[i];n++;}
+    nmarks=n;selected=-1;clearMarked();markDrag=0;notice="Selected marks deleted";
 }
 static void cueSelection(void){
     if(selected>=0){
@@ -287,6 +392,8 @@ static int boundaryMark(const char *v){
 }
 static int readSp(const char *p);
 static int markCommand(const char *v,const char *original){
+    if(!lstrcmpA(v,"CPY")){copySelection();return 1;}
+    if(!lstrcmpA(v,"PST")){pasteSelection();return 1;}
     if(v[0]=='S'&&v[1]=='P'&&v[2]=='R'&&(!v[3]||v[3]==' ')){
         int width=v[3]?readSp(v+4):10;
         if(width<0||width>500){notice="SPR 0 to 50 sp, in tenths";return 1;}

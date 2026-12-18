@@ -57,7 +57,7 @@ static int reserves(Signature q,int bit){return !(q.hidden&bit)||(q.hidden&(bit*
 /* Both the painter and spacing use the same cancellation plan. */
 typedef struct {int oldKey,first,naturals,value,signs;} KeyPlan;
 static KeyPlan keyPlan(int a,int b,Signature q){
-    int old=cfg.change[a][0].hidden&2?0:cfg.keySig;
+    int old=cfg.change[a][0].hidden&2?0:initialKey(a);
     for(int j=1;j<b;j++){
         Signature prev=cfg.change[a][j];
         if(prev.key&&!(prev.hidden&2))old=prev.key-8;
@@ -447,9 +447,9 @@ static void addressAt(char *buf,int a,int t){
         }
     }
     int whole=offset/d,f=offset%d;
-    if(t==endOf(a)){wsprintfA(buf,"%c%d  end",'A'+a,cfg.bars);return;}
+    if(t==endOf(a)){wsprintfA(buf,"%s%d  end",staffName(a),cfg.bars);return;}
     int u=f,v=d;while(v){int r=u%v;u=v;v=r;}if(u){f/=u;d/=u;}
-    wsprintfA(buf,"%c%d:%d",'A'+a,1+b,1+whole);
+    wsprintfA(buf,"%s%d:%d",staffName(a),1+b,1+whole);
     if(f)wsprintfA(buf+lstrlenA(buf)," %d/%d",f,d);
 }
 static void address(char *buf){addressAt(buf,s.staff,s.t);}

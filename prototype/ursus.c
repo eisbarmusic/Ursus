@@ -87,8 +87,34 @@ static void staffMeter(int a,int b,int tick,int x,int y,int common,int num,int d
         if(state){digits(x,cy,n);RestoreDC(dc,state);}
     }
 }
-static int keyOffset(int n){return cfg.keySig<0?(102*n+5)/10:12*n;}
-static int keyWidth(void){return keyOffset(max(cfg.keySig,-cfg.keySig));}
+static int keyOffset(int key,int n){return key<0?(102*n+5)/10:12*n;}
+static int headClefX,headKeyX,headMeterX;
+static int inkLeft(WCHAR c){return MulDiv(headLeft[c-0xe000],1,4);}
+static int inkWidth(WCHAR c,int fallback){
+    int v=headRight[c-0xe000]-headLeft[c-0xe000];return v>0?(v+3)/4:fallback;
+}
+static int digitsWidth(int n){return inkWidth(0xe080+n%10,14)+(n>=10?inkWidth(0xe081,14):0);}
+static int measureHeadColumns(void){
+    int clef=0,key=0,meter=0,pad=0,extra=0;
+    for(int a=0;a<cfg.count;a++)if(!merged(a)){
+        Signature q=cfg.change[a][0];int k=initialKey(a);
+        pad=max(pad,scaled(a,10));
+        int w=inkWidth(clefs[cfg.bass[a]].glyph,35);
+        clef=max(clef,scaled(a,w+staffExtra(a,SC_HEAD,0,1)));
+        if(k&&reserves(q,2)){
+            w=keyOffset(k,magnitude(k)-1)+inkWidth(k>0?0xe262:0xe260,12);
+            key=max(key,scaled(a,w+staffExtra(a,SC_KEY,0,1)));
+        }
+        if(reserves(q,1)){
+            w=(q.num?q.common:cfg.common)?inkWidth(0xe08a,24):max(digitsWidth(q.num?q.num:cfg.num),digitsWidth(q.num?q.den:cfg.den));
+            meter=max(meter,scaled(a,w+2*staffExtra(a,SC_TIME,0,1)));
+        }
+        extra=max(extra,scaled(a,16));
+    }
+    headClefX=pad;headKeyX=headClefX+clef+pad;
+    headMeterX=headKeyX+(key?key+pad:0)+meter/2;
+    return headMeterX+meter/2+extra;
+}
 static int hitY[STAVES];
 static void smallClef(int a,int t,int px,int y,Event *e){
     HFONT old=music;
@@ -167,10 +193,10 @@ static void drawStaff(int a,int x,int y,int right){
         }
     }
     if(!merged(a)){
-    char name[6]={(char)('A'+a),0};
+    char name[12];lstrcpyA(name,staffName(a));
     if(voice(a)){
-        if(s.preview&&setup!=NEW_SYSTEM)wsprintfA(name,"%c/%c",'A'+a,'B'+a);
-        else name[1]=voice(a)>0?'+':'-';
+        if(s.preview&&setup!=NEW_SYSTEM)wsprintfA(name,"%s/%s",staffName(a),staffName(a+1));
+        else lstrcatA(name,voice(a)>0?"+":"-");
     }
     if(extensions&&!setup&&!assembly)for(int i=3;i<=7;i++){
         box(x,y-i*10,right-x,1,GUIDE_INK);
@@ -181,13 +207,16 @@ static void drawStaff(int a,int x,int y,int right){
 
     measureHead=1;headInk=x*4;
     int id=cfg.bass[a];
-    staffGlyph((StaffRef){0,a,SC_HEAD,0},0,x+10,y+clefs[id].offset,clefs[id].glyph,0,100);
-    if(!(cfg.change[a][0].hidden&2))for(int i=0;i<max(cfg.keySig,-cfg.keySig);i++){
-        int step=keyStep(id,cfg.keySig,i);
-        staffGlyph((StaffRef){0,a,SC_KEY,i+1},0,x+50+keyOffset(i),y-5*step,cfg.keySig>0?0xe262:0xe260,1,100);
+    WCHAR cg=clefs[id].glyph;
+    staffGlyph((StaffRef){0,a,SC_HEAD,0},0,x+local(a,headClefX)-inkLeft(cg),y+clefs[id].offset,cg,0,100);
+    int k=initialKey(a);WCHAR kg=k>0?0xe262:0xe260;
+    if(!(cfg.change[a][0].hidden&2))for(int i=0;i<magnitude(k);i++){
+        int step=keyStep(id,k,i);
+        staffGlyph((StaffRef){0,a,SC_KEY,i+1},0,x+local(a,headKeyX)+keyOffset(k,i)-inkLeft(kg)+advance(kg)/2,y-5*step,kg,1,100);
     }
-    int meter=x+(reserves(cfg.change[a][0],2)?keyWidth():0)+64;
-    if(!(cfg.change[a][0].hidden&1))staffMeter(a,0,0,meter,y,cfg.common,cfg.num,cfg.den);
+    Signature first=cfg.change[a][0];
+    int meter=x+local(a,headMeterX);
+    if(!(first.hidden&1))staffMeter(a,0,0,meter,y,first.num?first.common:cfg.common,first.num?first.num:cfg.num,first.num?first.den:cfg.den);
     measureHead=0;
     incomingX[a]=headInk+MulDiv(incomingGap,40,100);
     if(voice(a)>0&&merged(a+1))incomingX[a+1]=incomingX[a];
@@ -324,10 +353,10 @@ static void addInkRect(POINT *p,BYTE *types,int *n,int x,int y,int right,int bot
 }
 static void staffFrame(int x,int right,int *posY,int systemic){
     static POINT p[4*(5*STAVES+1)];static BYTE types[4*(5*STAVES+1)];
-    int n=0,last=cfg.count-1;
-    if(merged(last))last--;
-    if(systemic){
-        int top=staffEdge(0,posY[0],-20),bottom=staffEdge(last,posY[last],21);
+    int n=0,last=-1,first=-1;
+    for(int a=0;a<cfg.count;a++)if(!merged(a)&&!cfg.leftInset[a]&&!cfg.rightInset[a]){if(first<0)first=a;last=a;}
+    if(systemic&&first>=0&&first!=last){
+        int top=staffEdge(first,posY[first],-20),bottom=staffEdge(last,posY[last],21);
         int l=MulDiv(x,zoom,10),r=MulDiv(x+2,zoom,10);
         if(vectorMode)addInkRect(p,types,&n,l,top,r,bottom);
         else{
@@ -343,19 +372,7 @@ static void staffFrame(int x,int right,int *posY,int systemic){
     }
     geometry(p,types,n,-1);
 }
-static int systemHeadWidth(void){
-    int headWidth=0;
-    for(int i=0;i<cfg.count;i++){
-        if(merged(i))continue;
-        Signature q=cfg.change[i][0];
-        int extra=staffExtra(i,SC_HEAD,0,1);
-        if(cfg.keySig&&reserves(q,2))extra=max(extra,staffExtra(i,SC_KEY,0,1));
-        if(reserves(q,1))extra=max(extra,staffExtra(i,SC_TIME,0,1));
-        int width=scaled(i,62+(reserves(q,2)?keyWidth():0)+(reserves(q,1)?38:0)+extra);
-        headWidth=max(headWidth,width);
-    }
-    return headWidth;
-}
+static int systemHeadWidth(void){return measureHeadColumns();}
 static void paintSystem(int origin,int topLine,int h){
     staffCount=signCount=hitCount=0;ZeroMemory(markVisible,sizeof markVisible);
     int state=SaveDC(dc);
@@ -374,7 +391,8 @@ static void paintSystem(int origin,int topLine,int h){
     }
     int x=origin+cfg.left,right=origin+plateWidth()-cfg.right;
     systemX=MulDiv(x,zoom,10);
-    if(!assembly||!restorePositions(origin))layout(x+systemHeadWidth(),right);
+    int headWidth=systemHeadWidth();
+    if(!assembly||!restorePositions(origin))layout(x+headWidth,right);
     if(topLine==-100000){RestoreDC(dc,state);return;}
     /* Paint all selection backgrounds before connectors, staves and music. */
     if(!setup&&!assembly){
@@ -611,6 +629,9 @@ static HMENU menus(void){
     AppendMenuA(file,MF_STRING,514,"Append slice from previous\tNXT");
     AppendMenuA(file,MF_STRING,515,"Previous slice\tCtrl+PgUp");
     AppendMenuA(file,MF_STRING,516,"Next slice\tCtrl+PgDn");
+    AppendMenuA(file,MF_STRING,893,"Remove slice (Assembly)\tSLD");
+    AppendMenuA(file,MF_STRING,894,"Move slice earlier (Assembly)\tSLU");
+    AppendMenuA(file,MF_STRING,895,"Move slice later (Assembly)\tSLN");
     AppendMenuA(edit,MF_STRING,517,"Hidden rest entry\tHR");
     AppendMenuA(edit,MF_STRING,518,"Hide / show rest or mark\tH");
     AppendMenuA(file,MF_STRING,512,"&New draft\tCtrl+N");
@@ -621,6 +642,8 @@ static HMENU menus(void){
     AppendMenuA(file,MF_STRING,500,"E&xit");
     AppendMenuA(edit,MF_STRING,UNDO_EDIT,"&Undo\tCtrl+Z");
     AppendMenuA(edit,MF_STRING,REDO_EDIT,"&Redo\tCtrl+Shift+Z");
+    AppendMenuA(edit,MF_STRING,891,"&Copy selection\tCtrl+C");
+    AppendMenuA(edit,MF_STRING,892,"&Paste selection\tCtrl+V");
     AppendMenuA(edit,MF_STRING,PROP,"&Properties...\tAlt+Enter");
     AppendMenuA(edit,MF_STRING,LOCAL_MARK,"Cycle marks at onset\tCtrl+F7");
     AppendMenuA(edit,MF_STRING,END_TUPLET,"End tuplet entry\tTUP OFF");
@@ -816,9 +839,11 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             int x=(short)LOWORD(lp),y=(short)HIWORD(lp);
             signStaff=-1;
             dropStaffChoice();
-            if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&staffHit(x,y,msg==WM_LBUTTONDBLCLK,1)){SetCapture(win);}
+            if(!selecting&&(wp&MK_SHIFT)&&toggleMarkHit(x,y)){}
+            else if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&staffHit(x,y,msg==WM_LBUTTONDBLCLK,1)){SetCapture(win);}
             else if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&hitSign(x,y)){SetCapture(win);}
             else if(!selecting&&!(wp&MK_SHIFT)&&hitMark(x,y)){
+                if(markedCount()>1)selectMark(selected);
                 if(!cycleHit&&msg==WM_LBUTTONDBLCLK&&marks[selected].kind==WORDS)textDialog(win);
                 else if(s.preview&&!cycleHit){markDrag=1;SetCapture(win);}
             }
@@ -956,6 +981,8 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         }
         if(!lp&&(wp==514||wp==515||wp==516||wp==860)){navigateSlice(win,wp);return 0;}
         if(!lp&&wp==619){pageDialog(win);return 0;}
+        if(!lp&&wp>=893&&wp<=895){if(assembly)arrangeSlice(sliceIndex+(wp==894?-1:wp==895?1:0),wp==893);InvalidateRect(win,NULL,FALSE);return 0;}
+        if(!lp&&(wp==891||wp==892)){if(!setup&&!assembly){if(wp==891)copySelection();else pasteSelection();}InvalidateRect(win,NULL,FALSE);return 0;}
         if(!lp&&assembly&&(wp==512||wp==MARY_SAMPLE||wp==513))assemblyMode(win,0);
         if(!lp&&assembly&&wp!=510&&wp!=511&&wp!=SAVE_AS&&wp!=500&&wp!=ABOUT_URSUS&&wp!=VK_F1&&wp!=VK_F12&&
             wp!=VK_F11&&(wp<VK_F2||wp>VK_F5))return 0;
@@ -1089,6 +1116,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==VK_RETURN&&!setup&&!markDrag&&!dragging&&!signDragging&&!staffDrag){if(!(lp&(1L<<30)))properties(win);return 0;}
         break;
     case WM_KEYDOWN:
+        if(!setup&&(wp=='C'||wp=='V')&&GetKeyState(VK_CONTROL)<0){if(!(lp&(1L<<30))){if(wp=='C')copySelection();else pasteSelection();}InvalidateRect(win,NULL,FALSE);return 0;}
         if(wp==VK_F12){if(!(lp&(1L<<30)))toggleLog(win);return 0;}
         if(staffDrag||markDrag||dragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
         if(signDragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
@@ -1180,7 +1208,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             if(s.preview&&selected<0&&editA<0&&noteFocus&&!shift&&(wp==VK_UP||wp==VK_DOWN)){
                 Event *ev=&s.notes[s.staff][s.t];
                 if(ev->dur&&!ev->n)restEdit(wp==VK_UP?-1:1);
-                else s.pitch=max(center(s.staff)-12,min(center(s.staff)+12,s.pitch+(wp==VK_UP?1:-1)));
+                else s.pitch=max(0,min(MAXPITCH,s.pitch+(wp==VK_UP?1:-1)));
                 InvalidateRect(win,NULL,FALSE);return 0;
             }
             if(markKey(wp,shift)){InvalidateRect(win,NULL,FALSE);return 0;}
@@ -2356,6 +2384,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     }
     return 0;
 }
+
 
 
 

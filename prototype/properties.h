@@ -70,7 +70,7 @@ static int readTarget(Properties *p){
     if(ranged()){
         int events,labels;rangeCounts(&events,&labels);
         if(!labels||!s.preview){notice="Select labels in Engrave for a group move.";return 0;}
-        p->type=PT_TEXTS;wsprintfA(p->desc,"Move %d text labels on staff %c",labels,'A'+s.staff);
+        p->type=PT_TEXTS;wsprintfA(p->desc,"Move %d text labels on staff %s",labels,staffName(s.staff));
     }else if(signStaff>=0){
         p->type=PT_SIGN;p->a=signStaff;p->t=signTimeIndex;
         p->x=s.notes[p->a][p->t].signX[signMember];
@@ -270,8 +270,8 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(p.member>=0){
             char v[16]={0};GetDlgItemTextA(w,33,v,16);CharUpperBuffA(v,lstrlenA(v));
             edit.pitch=(v[1]-'0')*7+(*v-'A'+5)%7;
-            if(lstrlenA(v)!=2||*v<'A'||*v>'G'||v[1]<'0'||v[1]>'8'||edit.pitch>60||
-                (p.pitch!=edit.pitch&&(hasPitch(ev,edit.pitch)||magnitude(edit.pitch-pitchCenter(p.a,p.t))>12))){
+            if(lstrlenA(v)!=2||*v<'A'||*v>'G'||v[1]<'0'||v[1]>'9'||edit.pitch>MAXPITCH||
+                (p.pitch!=edit.pitch&&hasPitch(ev,edit.pitch))){
                 MessageBoxA(w,"Enter an available staff pitch such as E4.","Pitch",MB_OK);return TRUE;
             }
         }
@@ -304,6 +304,7 @@ static void properties(HWND owner){
     }
     SetFocus(setup?entry:owner);InvalidateRect(owner,NULL,FALSE);
 }
+
 
 
 

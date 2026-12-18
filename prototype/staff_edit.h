@@ -12,15 +12,15 @@ static StaffOffset staffLive(StaffRef r){
     return staffValue(&staffEdits,r);
 }
 static StaffRef wholeStaffRef(StaffRef r){r.part=0;return r;}
-static const char *staffName(StaffRef r){
+static const char *staffPartName(StaffRef r){
     if(r.kind==SC_TIME)return r.part==1?"Numerator":r.part==2?"Denominator":"Time signature";
     if(r.kind==SC_KEY)return r.part?"Key accidental":"Key signature";
     return r.kind==SC_HEAD?"Initial clef":r.kind==SC_LAST?"Courtesy clef":"Clef change";
 }
 static void staffDescription(char *b){
     StaffOffset q=staffLive(staffChoice);
-    wsprintfA(b,"%s   Staff %c   X %s%d.%03d   Y %s%d.%03d sp%s",staffName(staffChoice),
-        'A'+staffChoice.a,q.x<0?"-":"",magnitude(q.x)/40,magnitude(q.x)%40*25,
+    wsprintfA(b,"%s   Staff %s   X %s%d.%03d   Y %s%d.%03d sp%s",staffPartName(staffChoice),
+        staffName(staffChoice.a),q.x<0?"-":"",magnitude(q.x)/40,magnitude(q.x)%40*25,
         q.y<0?"-":"",magnitude(q.y)/40,magnitude(q.y)%40*25,q.hidden?"   Hidden":"");
 }
 static int staffBegin(StaffRef ref,int tick,int x,int y,int width,int top,int bottom){

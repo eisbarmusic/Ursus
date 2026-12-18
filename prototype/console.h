@@ -59,6 +59,7 @@ static void statusLine(char *b,int width){
         int d=signDragging?signPreview:s.notes[signStaff][signTimeIndex].signX[signMember];
         formatSP(x,d);wsprintfA(b,"%s   %s   Accidental %d   X %s sp   Y locked   Tab cycles",mode,pos,signMember+1,x);
     }else if(selected>=0&&selected<nmarks){
+        if(markedCount()>1){wsprintfA(b,"%s   %d marks selected   Ctrl+C copies   Del removes",mode,markedCount());return;}
         Mark *m=marks+selected;
         const char *names[]={"","Slur","Flat slur","Tie","Articulation","Dynamic","Text","Ornament","Crescendo","Diminuendo","Arpeggio","Glissando","Portamento","Line","Spacer"};
         const char *parts[]={"Shoulders","Start","Left shoulder","Right shoulder","End","Whole"};
@@ -172,6 +173,7 @@ static void scrollScore(HWND win,HWND bar,WPARAM request){
     }
     *p=max(0,min(*p,limit));follow=0;InvalidateRect(win,NULL,FALSE);
 }
+
 
 
 

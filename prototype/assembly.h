@@ -10,10 +10,28 @@ static int inPageRange(int i){
 }
 /* Assembly owns separate history. Painting unpacks slices into the
    notation editor and must never participate in these transactions. */
-static Placement pageHistory[32][MAX_SLICES];
+typedef struct {Slot slot[MAX_SLICES];Placement place[MAX_SLICES];int count,index;} PageState;
+static PageState pageHistory[32];
+static Slot heldSlices[MAX_SLICES];
+static int heldCount;
+static void holdSlices(void){
+    heldCount=sliceCount;CopyMemory(heldSlices,slices,sizeof slices);
+}
+static void releaseSlices(void){
+    for(int i=0;i<heldCount;i++){
+        int found=0;
+        for(int j=0;j<sliceCount;j++)if(heldSlices[i].data==slices[j].data)found=1;
+        if(!found){GlobalFree(heldSlices[i].data);if(heldSlices[i].positions)GlobalFree(heldSlices[i].positions);}
+    }
+    heldCount=0;
+}
+static void capturePage(PageState *q){
+    CopyMemory(q->slot,slices,sizeof slices);CopyMemory(q->place,placements,sizeof placements);
+    q->count=sliceCount;q->index=sliceIndex;
+}
 static int pageHead;
 static void rememberPage(void){
-    CopyMemory(pageHistory[pageHead],placements,sizeof placements);
+    capturePage(pageHistory+pageHead);
     pageHead=(pageHead+1)%32;pagePast=min(pagePast+1,32);pageFuture=0;
 }
 static int distributeSystems(void){
@@ -38,7 +56,8 @@ static int distributeSystems(void){
     pageMessage=changed?"Gaps distributed":"Gaps already even";return 1;
 }
 static void formatSlice(char *s1,int i){
-    const SystemSpec *p=assembly?&slices[i].data->spec:i==sliceIndex?&cfg:&slices[i].data->spec;
+    SystemSpec spec;const SystemSpec *p=&cfg;
+    if(assembly||i!=sliceIndex){readSpec(slices[i].data,&spec);p=&spec;}
     if(assembly)wsprintfA(s1,"%d.   Page %d     %d bar%s",i+1,pageOf[i]+1,p->bars,p->bars==1?"":"s");
     else wsprintfA(s1,"Slice %d       %d staff rows       %d bar%s",i+1,p->count,p->bars,p->bars==1?"":"s");
 }
@@ -57,7 +76,7 @@ static void paginate(int count,const SystemSpec *pending){
     for(int i=0;i<count;i++){
         if(pending&&i==count-1){systemHeight[i]=systemRows(pending,1,NULL);continue;}
         Project *p=slices[i].data;
-        ZeroMemory(&tmp,sizeof tmp);CopyMemory(&tmp,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));
+        readSpec(p,&tmp);
         systemHeight[i]=systemRows(&tmp,1,NULL);
     }
     for(int start=0;start<count;){
@@ -106,12 +125,36 @@ static void preparePages(void){
 static void restorePage(HWND win,int redo){
     if(redo?!pageFuture:!pagePast)return;
     if(!redo)pageHead=(pageHead+31)%32;
-    for(int i=0;i<sliceCount;i++){
-        Placement old=placements[i];placements[i]=pageHistory[pageHead][i];pageHistory[pageHead][i]=old;
-    }
+    PageState old,*q=pageHistory+pageHead;
+    Project *active=slices[sliceIndex].data;
+    capturePage(&old);
+    sliceCount=q->count;sliceIndex=q->index;
+    CopyMemory(slices,q->slot,sizeof slices);CopyMemory(placements,q->place,sizeof placements);
+    *q=old;
+    for(int i=0;i<sliceCount;i++)if(slices[i].data==active){sliceIndex=i;break;}
+    rangeSlice=-1;
     if(redo){pageHead=(pageHead+1)%32;pagePast++;pageFuture--;}
     else{pagePast--;pageFuture++;}
     pageMessage=redo?"Redo":"Undo";listDirty=1;preparePages();InvalidateRect(win,NULL,FALSE);
+}
+static int arrangeSlice(int target,int remove){
+    int i=sliceIndex;
+    if(!assembly||target<0||target>=sliceCount||(!remove&&target==i))return 0;
+    if(remove&&sliceCount==1){pageMessage="Keep at least one slice.";return 0;}
+    rememberPage();
+    Slot slot=slices[i];Placement place=placements[i];
+    if(remove){
+        for(int j=i;j+1<sliceCount;j++){slices[j]=slices[j+1];placements[j]=placements[j+1];}
+        sliceCount--;ZeroMemory(slices+sliceCount,sizeof(Slot));ZeroMemory(placements+sliceCount,sizeof(Placement));
+        sliceIndex=min(i,sliceCount-1);
+    }else{
+        int step=target>i?1:-1;
+        for(int j=i;j!=target;j+=step){slices[j]=slices[j+step];placements[j]=placements[j+step];}
+        slices[target]=slot;placements[target]=place;sliceIndex=target;
+    }
+    rangeSlice=-1;listDirty=1;preparePages();
+    pageMessage=remove?"Slice removed   Ctrl+Z to undo":"Slice reordered   Ctrl+Z to undo";
+    return 1;
 }
 static void loadForPage(int i){
     unpackSlice(slices[i].data);
@@ -190,11 +233,11 @@ static void assemblyMode(HWND win,int enter){
     rangeSlice=-1;pageMessage=NULL;pageHead=pagePast=pageFuture=0;
     if(enter){
         if(!storeSlice()){notice="Unable to prepare Assembly.";return;}
-        editorZoom=zoom;assemblyZoom=0;assembly=1;listDirty=1;
+        holdSlices();editorZoom=zoom;assemblyZoom=0;assembly=1;listDirty=1;
         clearEdits();cancelSpan();selected=signStaff=-1;noteFocus=0;
         preparePages();recoverOffPage();
     }else{
-        assembly=0;zoom=editorZoom;dragSlice=-1;
+        releaseSlices();assembly=0;zoom=editorZoom;dragSlice=-1;
         unpackSlice(slices[sliceIndex].data);resetView();
     }
     panX=scrollY=0;cmdWidth=0;
@@ -361,6 +404,10 @@ static int pageAction(HWND win,const char *v){
         else if(!lstrcmpA(v,"INP"))switchWorkspace(win,VK_F3);
         else if(!lstrcmpA(v,"ENG"))switchWorkspace(win,VK_F4);
         else if(!lstrcmpA(v,"PBK"))toggleBreak(win);
+        else if(!lstrcmpA(v,"SLD"))arrangeSlice(sliceIndex,1);
+        else if(!lstrcmpA(v,"SLU"))arrangeSlice(sliceIndex-1,0);
+        else if(!lstrcmpA(v,"SLN"))arrangeSlice(sliceIndex+1,0);
+        else if(lstrlenA(v)>4&&v[0]=='S'&&v[1]=='L'&&v[2]=='M'&&v[3]==' ')arrangeSlice(decimal(v+4)-1,0);
         else if(!lstrcmpA(v,"DST"))distributeSystems();
         else if(!lstrcmpA(v,"RST"))shiftSlice(win,0);
         else if(*v){MessageBeep(MB_ICONEXCLAMATION);SendMessageA(entry,EM_SETSEL,0,-1);return 1;}
@@ -422,4 +469,5 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     else if((wp>=VK_F2&&wp<=VK_F5)||wp==VK_F11||wp==VK_F12||(ctrl&&(wp=='S'||wp=='O'||wp=='N')))return 0;
     return 1;
 }
+
 

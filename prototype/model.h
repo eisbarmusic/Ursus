@@ -2,8 +2,23 @@
 #define WHOLE 2048
 #define LIMIT (8*WHOLE)
 #define SP(n) ((int)((n)*10+0.5))
-#define STAVES 26
-#define GROUPS 52
+#define STAVES 52
+#define GROUPS 104
+#define LEGACY_STAVES 26
+#define LEGACY_GROUPS 52
+static const char *staffName(int a){
+    static const char *names[]={"A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","AA","AB","AC","AD","AE","AF","AG","AH","AI","AJ","AK","AL","AM","AN","AO","AP","AQ","AR","AS","AT","AU","AV","AW","AX","AY","AZ"};
+    return a>=0&&a<STAVES?names[a]:"?";
+}
+static int staffPrefix(const char *p,const char **rest){
+    int n=-2;
+    if(p[0]>='A'&&p[0]<='Z'){
+        n=p[0]-'A';p++;
+        if(n==0&&p[0]>='A'&&p[0]<='Z'&&lstrcmpA(p,"NEXT")){n=26+p[0]-'A';p++;}
+    }
+    *rest=p;return n;
+}
+static int staffNumber(const char *p){const char *rest;int n=staffPrefix(p,&rest);return *rest?-1:n;}
 typedef struct {unsigned char num,den,common,key,hidden;} Signature;
 /* clef indices 0 and 1 preserve the original treble/bass flag.
    Event and courtesy values are one-based so zero means no change. */
@@ -45,6 +60,7 @@ static int validPairs(const SystemSpec *c){
 static const SystemSpec piano={2,SP(10),0,2,4,4,0,0,{0,1},1,1,0,{{0,1,1}}};
 static const SystemSpec initial={1,0,0,1,4,4};
 static SystemSpec cfg;
+static int initialKey(int a){return cfg.change[a][0].key?cfg.change[a][0].key-8:cfg.keySig;}
 enum {BL_SINGLE,BL_DOUBLE,BL_FINAL,BL_START,BL_END,BL_BOTH,BL_TYPES};
 static const char *ruleNames[]={"SINGLE","DOUBLE","FINAL","START","END","BOTH"};
 /* Offsets in tenths of a reference space from the leftmost ink, dots included. */
@@ -79,6 +95,7 @@ static int barAt(const SystemSpec *c,int a,int t){
 static int endOf(int a){return barStart(&cfg,a,cfg.bars);}
 #define END endOf(s.staff)
 #define MAXNOTES 8
+#define MAXPITCH 69
 #define MAX_GRACE 8
 typedef struct {unsigned char pitch,level,sign,slash,cue;} Grace;
 static int graceMode,cueMode;
@@ -263,7 +280,7 @@ static int removeChange(int a,int t){
     int b=barAt(&cfg,a,t);
     if(t!=barStart(&cfg,a,b))return 0;
     Signature *q=&cfg.change[a][b];
-    int keyHere=b?q->key:cfg.keySig&&!(q->hidden&2);
+    int keyHere=b?q->key:initialKey(a)&&!(q->hidden&2);
     if(!keyHere&&((b&&!q->num)||(q->hidden&1)))return 0;
     if(keyHere&&b&&voice(a)){notice="Use KSC on both voices in Setup.";return 1;}
     save();Change *u=history+((head+63)%64);u->sigIndex=b;u->sig=*q;
@@ -334,7 +351,7 @@ static void eraseEvent(Event *e){
 static void moveMember(int delta){
     Event *e=&s.notes[s.staff][s.t];
     int target=s.pitch+delta;
-    if(target<center(s.staff)-12||target>center(s.staff)+12)return;
+    if(target<0||target>MAXPITCH)return;
     for(int j=0;j<e->n;j++)if(e->p[j]==target)return;
     for(int j=0;j<e->n;j++)if(e->p[j]==s.pitch){
         save();e->p[j]=s.pitch=target;s.aligned=0;return;
@@ -432,13 +449,13 @@ static void key(int k,int shift){
     else if(k=='R'){s.rest=!s.rest;if(s.rest)s.pitch=center(a);}
     else if(k>='1'&&k<='8')put(16<<(k-'1'),0);
     else{
-        if(k>='A'&&k<='G')s.pitch+=((k-'A'+5-s.pitch+73)%7)-3;
+        if(k>='A'&&k<='G')s.pitch+=((k-'A'+5-s.pitch+773)%7)-3;
         else if(k==VK_UP)s.pitch++;
         else if(k==VK_DOWN)s.pitch--;
         else if(k==VK_OEM_4)s.pitch-=7;
         else if(k==VK_OEM_6)s.pitch+=7;
         else return;
-        s.pitch=max(center(a)-12,min(center(a)+12,s.pitch));s.rest=0;
+        s.pitch=max(0,min(MAXPITCH,s.pitch));s.rest=0;
     }
 }
 
