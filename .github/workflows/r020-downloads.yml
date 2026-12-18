@@ -1,0 +1,105 @@
+name: R0.2.0 Windows downloads
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/r020-downloads.yml', 'packaging/R020.nsi']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: r020-downloads
+jobs:
+  package:
+    if: github.repository == 'eisbarmusic/Ursus' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the original build and tag
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $sha = '1aa5c7ca03284a0269b0f747bc915fe7d5693173'
+          $tag = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/R0.2.0" --jq .object.sha
+          if ($tag -ne $sha) { throw 'Unexpected release tag' }
+          $zip = 'Ursus-R0.2.0-Windows-38.zip'
+          gh release download R0 -p "$zip" -p "$zip.sha256"
+          if ($LASTEXITCODE) { throw 'Cannot retrieve build 38' }
+          if ((Get-FileHash $zip).Hash -ne ((Get-Content "$zip.sha256" -Raw) -split '\s+')[0]) { throw 'ZIP checksum mismatch' }
+          Expand-Archive $zip payload
+          if (!(Select-String -Path payload/BUILD.txt -SimpleMatch "Commit $sha")) { throw 'Wrong source' }
+          if (!(Select-String -Path payload/BUILD.txt -SimpleMatch 'Windows #38')) { throw 'Wrong build' }
+          New-Item -Type Directory assets
+          Copy-Item $zip assets
+          Copy-Item payload/Ursus.exe assets/Ursus.exe
+      - name: Build and test the per-user installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          }
+          Copy-Item packaging/R020.nsi .
+          & $compiler /V2 R020.nsi
+          if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+          $setup = 'Ursus-R0.2.0-Setup.exe'
+          $dest = "$env:RUNNER_TEMP\Ursus smoke test"
+          $proc = Start-Process ".\$setup" -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ($proc.ExitCode) { throw 'Installation failed' }
+          Get-ChildItem payload -Recurse -File | ForEach-Object {
+            $rel = [IO.Path]::GetRelativePath((Resolve-Path payload).Path, $_.FullName)
+            if ((Get-FileHash $_.FullName).Hash -ne (Get-FileHash "$dest\$rel").Hash) { throw $rel }
+          }
+          $test = Start-Process "$dest\Ursus.exe" -WorkingDirectory $dest -ArgumentList '--test' -Wait -PassThru
+          if ($test.ExitCode) { throw "Installed tests failed at $($test.ExitCode)" }
+          'preserve' | Set-Content "$dest\HouseStyle.ini"
+          $again = Start-Process ".\$setup" -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ((Get-Content "$dest\HouseStyle.ini" -Raw).Trim() -ne 'preserve') { throw 'Settings overwritten' }
+          Move-Item $setup assets
+          Get-ChildItem assets -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Move-Item SHA256SUMS.txt assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-downloads
+          path: assets/
+  publish:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-downloads
+          path: assets
+      - name: Publish verified downloads on the existing tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          (cd assets && sha256sum -c SHA256SUMS.txt)
+          tag=R0.2.0
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = 1aa5c7ca03284a0269b0f747bc915fe7d5693173
+          cat > notes.md <<'NOTES'
+          **Windows alpha 0.2.0 · build 38**
+
+          - [Download Setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Setup.exe) for a fresh installation. Choose an empty writable folder. No administrator rights required. To uninstall, save your scores and settings elsewhere and remove the folder.
+          - [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Windows-38.zip) contains the same program, fonts, examples and manuals. Extract the entire archive.
+          - **Ursus.exe** is for an existing build 38 folder with the matching fonts and settings. The executable alone is incomplete.
+
+          These Windows binaries are unsigned. SHA256SUMS.txt covers all three downloads. Windows NT 4.0 compatibility has not been verified.
+
+          Back up projects before editing. Flipped tuplets require slice format 18. Try examples/Spacing-Studies.urs in Layout (F5). [Testing guide](https://github.com/eisbarmusic/Ursus/blob/main/docs/SPACING_TESTS.md) · [Changelog](https://github.com/eisbarmusic/Ursus/blob/R0.2.0/CHANGELOG.md)
+          NOTES
+          gh release create "$tag" --verify-tag --draft --prerelease --title "Ursus R0.2.0 · Windows alpha 0.2.0 (build 38)" --notes-file notes.md assets/*
+          gh release download "$tag" -D check
+          for f in assets/*; do cmp "$f" "check/$(basename "$f")"; done
+          gh release edit "$tag" --draft=false --prerelease
+          gh release view "$tag" --json isDraft,isPrerelease,assets | jq -e '(.isDraft == false) and .isPrerelease and (.assets | length == 4)'
