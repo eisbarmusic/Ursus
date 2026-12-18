@@ -3,7 +3,7 @@ enum {HS_LIST=301,HS_OPEN,HS_SAVE,HS_RESET,HS_APPLY,HS_NAME,HS_HELP,HS_GROUP,HS_
 static const WCHAR *sections[]={L"Staff and plate",L"Spacing",L"Stems and beams",L"Slurs and taper",L"Ties",L"Grace and cue",L"Text",L"Brackets"};
 static const WCHAR *hints[]={
  L"Explicit staff sizes and plate widths set in Setup take precedence over these defaults.",
- L"The minimum gap is used when space is tight. Even tuplets keep their first and last notes aligned.",
+ L"Balance evens short runs. Crossing offset applies to thirds and wider intervals.",
  L"French beaming stops inner stems at the nearest beam. The grid takes priority over beam snapping.",
  L"Tip and center thickness control the shared S-shaped taper of slurs and ties. Lift affects slurs only.",
  L"Inset moves both ends inward. Offset moves the tips away from the pitch. Lift controls the arch.",
@@ -31,6 +31,7 @@ static void hsPage(HWND w,int page){
     SendDlgItemMessageW(w,HS_LIST,LB_SETCURSEL,page,0);
     SetDlgItemTextW(w,HS_GROUP,sections[page]);
     SetDlgItemTextW(w,HS_HELP,hints[page]);
+    MoveWindow(GetDlgItem(w,HS_HELP),168,page==1?236:220,334,page==1?36:48,TRUE);
     ShowWindow(GetDlgItem(w,HS_FONT),page==6?SW_SHOWNA:SW_HIDE);
     ShowWindow(GetDlgItem(w,HS_FONT_LABEL),page==6?SW_SHOWNA:SW_HIDE);
     for(int i=0;i<FIELD_COUNT;i++)for(int j=HS_INPUT;j<=HS_UNIT;j+=100){
@@ -124,11 +125,11 @@ static void hsBuild(HWND w){
     HWND list=hsItem(w,HS_LIST,L"LISTBOX",L"",WS_TABSTOP|WS_BORDER|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,12,46,132,230);
     for(int i=0;i<8;i++)SendMessageW(list,LB_ADDSTRING,0,(LPARAM)sections[i]);
     hsItem(w,HS_GROUP,L"BUTTON",L"",BS_GROUPBOX,154,40,363,236);
-    hsItem(w,HS_HELP,L"STATIC",L"",0,168,220,334,48);
+    hsItem(w,HS_HELP,L"STATIC",L"",0,168,236,334,36);
     int rows[8]={0};
     for(int i=0;i<FIELD_COUNT;i++){
         const StyleField *f=fields+i;
-        int y=62+31*rows[f->page]++;
+        int y=(f->page==1?56:62)+(f->page==1?22:31)*rows[f->page]++;
         if(f->kind==HS_CHECK){
             hsItem(w,HS_INPUT+i,L"BUTTON",f->label,WS_TABSTOP|BS_AUTOCHECKBOX,169,y,332,22);
             continue;

@@ -1,6 +1,14 @@
 # Ursus R0 reference manual
 
-R0 Update 2  /  Alpha 0.1.26  /  See BUILD.txt for the exact build
+R0.2.0  /  Alpha 0.2.0  /  See BUILD.txt for the exact build
+
+## R0.2.0 testing notes
+
+Open examples/Spacing-Studies.urs and press F5 to compare eight systems on two pages. Slice 5 tests the four inner triplets and the even sixteenths beneath them. Use RSP after an edit to refit the music. Crowded means clearances have been compressed. Overfull means the protected distances exceed the available width.
+
+House Style > Spacing controls short-note balance, the offset for crossed voices and accidental column sharing. Individual accidental and key-signature edits remain available. Two-note tremolos follow stem tips. Secondary beam ends close against the stems in both beaming styles.
+
+Select a tuplet bracket and press X to flip it and its number. Inner and outer brackets flip independently. Save a copy first. Flipped brackets require slice format 18 and cannot be opened by 0.1.x.
 
 ## Task index
 

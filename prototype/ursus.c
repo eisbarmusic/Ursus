@@ -13,6 +13,8 @@ void *memset(void *dst,int v,unsigned n){
 /* In unattended tests a modal prompt has no operator. Report the
    call site as the failing source line instead of blocking the runner. */
 static int unattended;
+/* Background walkthroughs should not inherit physical modifier keys. */
+#define GetKeyState(key) (unattended?0:GetKeyState(key))
 static void testStep(int line){
     if(!unattended)return;
     char buf[48];DWORD written;
@@ -267,23 +269,29 @@ static void drawStaff(int a,int x,int y,int right){
                 if(lastTime<t)continue;
                 if(lastTime<endOf(a)){
                     int l=px-6,r=staffX(a,lastTime)+6,m=(l+r)/2;
-                    int top=-67;
+                    int top=-67,bottom=67;
                     int nested=0;
                     for(int u=t;u<=lastTime;){
                         Event *v=&s.notes[a][u];if(!v->dur)break;
                         if(v->slot.n)nested=1;
-                        for(int h=0;h<v->n;h++)top=min(top,(pitchCenter(a,u)-v->p[h])*5-52);
+                        for(int h=0;h<v->n;h++){
+                            int z=(pitchCenter(a,u)-v->p[h])*5;
+                            top=min(top,z-52);bottom=max(bottom,z+52);
+                        }
                         u+=v->dur;
                     }
                     if(lastTime==t){l=px-16;r=px+16;}
-                    if(!inner&&nested)top-=24;
-                    else if(e->beamEnd==lastTime&&beamLast==lastTime)top=midY+MulDiv(base+slopeAt(m),1,2)+(beamUp?-14:14);
+                    int follows=(inner||!nested)&&e->beamEnd==lastTime&&beamLast==lastTime;
+                    int below=follows&&!beamUp;
+                    if((inner?e->innerMode:e->bracketMode)&TUP_FLIP){below=!below;follows=0;}
+                    if(follows)top=midY+MulDiv(base+slopeAt(m),1,2)+(below?14:-14);
+                    else top=(below?bottom:top)+(!inner&&nested?(below?24:-24):0);
                     int tupletDC=SaveDC(dc);
                     POINT point={4*x+snapUnit(4*(m-x),10),snapUnit(4*top,10)};
                     ScaleWindowExtEx(dc,4,1,4,1,NULL);LPtoDP(dc,&point,1);
                     RestoreDC(dc,tupletDC);tupletDC=SaveDC(dc);
                     SetViewportOrgEx(dc,point.x,point.y,NULL);
-                    tuplePaint(a,t,inner,lastTime,l-m,r-m,e);
+                    tuplePaint(a,t,inner,lastTime,l-m,r-m,e,below);
                     RestoreDC(dc,tupletDC);
                 }
             }
@@ -415,7 +423,7 @@ static void paintSystem(int origin,int topLine,int h){
     int x=origin+cfg.left,right=origin+plateWidth()-cfg.right;
     systemX=scoreX(x);
     int headWidth=systemHeadWidth();
-    if(!assembly||!restorePositions(origin))layout(x+headWidth,right);
+    if(!assembly||!restorePositions(origin))layoutAfterHead(x+headWidth,right);
     if(topLine==-100000){RestoreDC(dc,state);return;}
     /* Paint all selection backgrounds before connectors, staves and music. */
     if(!setup&&!assembly){
@@ -1470,6 +1478,28 @@ static int assemblyInk(HWND win){
     dc=oldDC;zoom=savedZoom;return ok;
 }
 static int test(HWND win){
+    CHECK(rhythmWeight(16)==100&&rhythmWeight(32)==160&&rhythmWeight(48)==208);
+    {
+        SpacingSpring v[4]={{100,16,1},{100,24,1},{100,16,1},{100,16,1}};
+        int ticks[]={0,85,171,256,341};
+        unsigned char signs[342]={0},bars[342]={0};signs[171]=1;
+        balanceShortRuns(v,4,ticks,signs,bars,28,16,0);
+        CHECK(v[0].minimum==16&&v[2].minimum==16);
+        balanceShortRuns(v,4,ticks,signs,bars,28,16,50);
+        CHECK(v[0].minimum==20&&v[2].minimum==20&&v[3].minimum==16);
+    }
+    for(int d=1;d<LIMIT;d++)if(rhythmWeight(d)>rhythmWeight(d+1))return __LINE__;
+    for(int room=-10;room<=400;room++){
+        SpacingSpring v[4]={{100,15,1},{160,30,4},{256,12,1},{100,11,1}};
+        spanMinimum(v,3,70);spanMinimum(v+1,3,65);
+        int shortage=justifySprings(v,4,room),sum=0,hard=0,minimum=0;
+        for(int i=0;i<4;i++){
+            sum+=v[i].width;hard+=v[i].protectedWidth;minimum+=v[i].minimum;
+            if(v[i].width<(shortage?v[i].protectedWidth:v[i].minimum))return __LINE__;
+        }
+        if(sum!=max(hard,room)||shortage!=max(0,minimum-room)||
+           sum-v[3].width<70||sum-v[0].width<65)return __LINE__;
+    }
     example();
     Event *a=s.notes[0],*b=s.notes[1];
     CHECK(a[0].p[0]==30&&a[512].p[0]==29&&a[1024].p[0]==28&&a[1536].p[0]==29);
@@ -1584,6 +1614,9 @@ static int test(HWND win){
     int withSign=xpos[0][768];a[768].accidental[0]=0;
     layout(200,950);CHECK(xpos[0][768]==withSign);
     a[768].accidental[0]=0xe262;layout(200,335);CHECK(signGap[0]==style.tightGap);
+    CHECK(crowding&&!overflow&&xpos[0][endOf(0)]==lines[0][cfg.bars]);
+    layout(200,205);CHECK(overflow&&crowding);
+    layout(200,950);CHECK(!crowding&&!overflow&&xpos[0][768]==withSign);
     preview();
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     int anchored=xpos[0][768]-systemX;
@@ -1881,6 +1914,16 @@ static int test(HWND win){
     reset();SendMessageA(win,WM_COMMAND,MARY_SAMPLE,0);
     CHECK(cfg.count==2&&a[2048].n==2&&workspace()==2);
     CHECK(OLD_ONSET==48);
+    {
+        Event chord={0};int cols[MAXNOTES],saved=interlockSigns;
+        chord.n=2;chord.p[0]=28;chord.p[1]=34;
+        chord.accidental[0]=chord.accidental[1]=0xe263;
+        interlockSigns=0;CHECK(signColumns(&chord,cols)==2);
+        interlockSigns=1;CHECK(signColumns(&chord,cols)==1);
+        chord.signX[0]=-20;CHECK(signColumns(&chord,cols)==1&&chord.signX[0]==-20);
+        chord.p[1]=29;CHECK(signColumns(&chord,cols)==2);
+        interlockSigns=saved;
+    }
     SendMessageA(win,WM_KEYDOWN,VK_F8,0);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(!DOCK&&!findButton('6')->visible);
@@ -2091,6 +2134,11 @@ static int test(HWND win){
     SendMessageA(win,WM_PAINT,0,0);
     CHECK(hitY[0]==hitY[1]&&hitY[2]>hitY[1]);
     CHECK(xpos[1][0]>xpos[0][0]&&xpos[1][512]==xpos[0][512]);
+    a[512].p[0]=29;layout(100,900);
+    CHECK(xpos[0][512]-xpos[1][512]==scaled(0,crossGap));
+    a[512].p[0]=31;layout(100,900);
+    CHECK(xpos[0][512]-xpos[1][512]==scaled(0,14));
+    a[512].p[0]=34;InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(restY(0,a+1024)==-30&&restY(1,s.notes[1]+1024)==30);
     CHECK(pickNote(MulDiv(xpos[1][1024],zoom,10),hitY[1]+3*zoom,0,0)&&s.staff==1&&s.t==1024);
     noteFocus=1;SendMessageA(win,WM_KEYDOWN,VK_DOWN,0);CHECK(draft.notes[1][1024].restSteps==1);
@@ -2433,7 +2481,7 @@ static int test(HWND win){
     line(win,"SPR 1.5");selected=-1;preview();
     SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);CHECK(s.preview);
     a[0].xOffset=draft.notes[0][0].xOffset=160;
-    layout(systemHeadWidth()+cfg.left,plateWidth()-cfg.right);
+    layoutAfterHead(systemHeadWidth()+cfg.left,plateWidth()-cfg.right);
     int engraved=xpos[0][128];
     assemblyMode(win,1);CHECK(assembly&&slices[0].data->version==11);
     loadForPage(0);CHECK(restorePositions(50)&&xpos[0][128]==engraved+50);
@@ -2548,6 +2596,45 @@ static int test(HWND win){
     line(win,"XST DOWN");CHECK(a[171].cross==1&&draft.notes[0][171].cross==1);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     line(win,"XST HOME");CHECK(!a[171].cross);
+    /* A mixed beam followed by four transferred sixteenths over a
+       repeated down-stem voice. Last two crossings are wider than seconds. */
+    clearSlices();cfg=piano;cfg.bars=1;reset();
+    for(int i=0;i<8;i++){
+        int t=i*128;
+        b[t].n=1;b[t].dur=128;b[t].p[0]=pitchCenter(1,t)+3;b[t].stem=-1;
+        if(i==1)continue;
+        a[t].n=1;a[t].dur=i?128:256;
+        a[t].p[0]=i?b[t].p[0]+4-i:pitchCenter(0,0)-6;
+        a[t].cross=i?1:0;
+    }
+    a[0].beamEnd=b[0].beamEnd=384;a[512].beamEnd=b[512].beamEnd=896;
+    a[1024].n=a[1536].n=1;a[1024].dur=a[1536].dur=512;
+    a[1024].p[0]=pitchCenter(0,1024)-3;a[1536].p[0]=pitchCenter(0,1536);
+    a[1024].trem=-3;a[1536].stemY=-20;
+    preview();layout(100,950);
+    CHECK(!voiceShift(0,256)&&voiceShift(0,384)==14&&voiceShift(0,512)==14);
+    CHECK(voiceShift(0,640)==14&&voiceShift(0,768)==crossGap&&voiceShift(0,896)==crossGap);
+    CHECK(xpos[0][896]-rhythmX[0][896]==scaled(0,crossGap)&&!voiceShift(1,896));
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(tupleCount>=2&&tupleHits[0].inner==2&&tupleHits[1].r.top<tupleHits[0].r.top);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1));
+    CHECK(DeleteFileW(path));
+    joinCount=4;joins[0].up=0;joins[1].up=1;joins[2].up=0;joins[3].up=1;
+    CHECK(beamSide(0,1)==1&&beamSide(2,3)==-1&&beamSide(3,3)==1);
+    int saveFrench=style.french,sideTest[3]={0,1,1};style.french=1;joins[1].levels=3;
+    CHECK(!stemJoinDepth(1,2,3,sideTest)&&!stemJoinDepth(1,3,2,sideTest)&&stemJoinDepth(1,3,3,sideTest)==2);
+    for(int french=0;french<=1;french++)for(int up=0;up<=1;up++){
+        style.french=french;
+        int opposite[10]={0};
+        joins[1].up=up;
+        for(int n=2;n<=9;n++){
+            joins[1].levels=n;opposite[n-1]=up?-1:1;
+            CHECK(stemJoinDepth(1,n,n-1,opposite)==n-1);
+            CHECK(stemJoinDepth(1,n-1,n,opposite)==n-1);
+            CHECK(stemJoinDepth(1,n,n,opposite)==0);
+        }
+    }
+    style.french=saveFrench;joinCount=0;
     clearSlices();cfg=piano;reset();
     key('6',0);key('6',0);key('6',0);
     s.t=0;anchor=1024;line(win,"SLR");CHECK(nmarks==1);
@@ -2631,6 +2718,16 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==15);
     CHECK(openProject(path)&&DeleteFileW(path)&&a[740].slot.n==3&&a[0].dur==341);
     preview();CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
+    /* Simulate an intervening staff onset and a sharp on the middle note. */
+    {
+        WCHAR sign=a[740].accidental[0];a[740].accidental[0]=0xe262;
+        xpos[0][683]=100;xpos[0][740]=167;xpos[0][796]=200;
+        balanceInner(0,683,0,0);
+        CHECK(xpos[0][740]==150&&xpos[0][683]==100&&xpos[0][796]==200);
+        xpos[0][740]=130;xpos[0][796]=140;
+        balanceInner(0,683,0,0);CHECK(xpos[0][740]==130);
+        a[740].accidental[0]=sign;
+    }
     panX=scrollY=0;zoom=10;grid=5;
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(tupleCount>0);
@@ -2652,10 +2749,18 @@ static int test(HWND win){
         InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     }
     CHECK(tupleOffset(a,0,0)==40&&tupleOffset(a,0,1)==-5);
+    SendMessageA(win,WM_KEYDOWN,'X',0);CHECK(a->bracketMode==TUP_FLIP);
+    SendMessageA(win,WM_KEYDOWN,'X',0);CHECK(!a->bracketMode);
     SendMessageA(win,WM_KEYDOWN,VK_DELETE,0);CHECK(a->bracketMode==1&&!a->hideNumber);
     SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!a->bracketMode);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==16);
     CHECK(openProject(path)&&DeleteFileW(path)&&a[683].innerOffset[1]==-20&&tupleOffset(a,0,1)==-5);
+    if(!s.preview)preview();
+    tupleStaff=0;tupleTick=683;tupleInner=1;tuplePart=1;
+    SendMessageA(win,WM_KEYDOWN,'X',0);CHECK(a[683].innerMode==(2|TUP_FLIP));
+    SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==18);
+    CHECK(openProject(path)&&DeleteFileW(path)&&a[683].innerMode==(2|TUP_FLIP));
     clearSlices();cfg=initial;reset();
     for(int i=0;i<4;i++)key('3',0);
     anchor=0;s.t=192;line(win,"BEM");CHECK(a->beamEnd==192);
@@ -2693,6 +2798,52 @@ static int test(HWND win){
     CHECK(systemHeight[1]==9200);line(win,"UNT IN");line(win,"YOF -0.1");CHECK(placements[1].shift==-2540);
     line(win,"YOF 12pt");CHECK(placements[1].shift==4233);line(win,"UNT MM");CHECK(pageValue("6pc",0)==2540);
     assemblyMode(win,0);
+    clearSlices();
+    cfg=piano;cfg.bars=1;reset();evenTuplets=1;
+    /* Independent regular divisions must meet at the following onset. */
+    for(int beat=0;beat<2;beat++)for(int k=0;k<2;k++){
+        int m=beat?4:2,n=m+!k;
+        for(int j=0;j<n;j++){
+            int tick=beat*512+MulDiv(512,j,n);
+            Event *e=&s.notes[k][tick];
+            e->dur=beat*512+MulDiv(512,j+1,n)-tick;
+            e->n=1;e->p[0]=pitchCenter(k,tick)+j-2;
+            if(!k){e->actual=n;e->normal=m;e->written=512/m;e->index=j;}
+        }
+        s.notes[k][beat*512].beamEnd=beat*512+MulDiv(512,n-1,n);
+    }
+    for(int k=0;k<2;k++){
+        Event *e=&s.notes[k][1024];
+        e->n=1;e->dur=1024;e->p[0]=pitchCenter(k,1024);
+    }
+    a[171].accidental[0]=0xe262;
+    preview();
+    for(int width=360;width<=960;width+=37){
+        layoutAfterHead(100,100+width);
+        for(int beat=0;beat<2;beat++){
+            int t=beat*512,end=t+512;
+            CHECK(xpos[0][end]==xpos[1][end]);
+            for(int k=0;k<2;k++){
+                int n=(beat?4:2)+!k;
+                for(int j=1;j<n;j++){
+                    int u=t+MulDiv(512,j,n);
+                    CHECK(xpos[k][u]==xpos[k][t]+MulDiv(xpos[k][end]-xpos[k][t],j,n));
+                }
+            }
+        }
+    }
+    CHECK(xpos[0][0]==104);
+    a[0].accidental[0]=0xe260;
+    layoutAfterHead(100,960);CHECK(onsetGap[0][0]==style.normalGap+1);
+    layoutAfterHead(100,140);CHECK(onsetGap[0][0]==style.tightGap);
+    a[0].accidental[0]=0;
+    layoutAfterHead(100,140);CHECK(xpos[0][0]==100);
+    evenTuplets=0;CHECK(!evenGroup(0,0));evenTuplets=1;
+    a[171].clef=2;CHECK(!sharedBeat(0,1,0,WHOLE).end);a[171].clef=0;
+    /* The straight lower run must divide its span independently. */
+    xpos[1][512]=100;xpos[1][1024]=300;
+    balanceAgainstNested(1,512,1024,0,1);
+    CHECK(xpos[1][640]==150&&xpos[1][768]==200&&xpos[1][896]==250);
     clearSlices();
     return 0;
 }

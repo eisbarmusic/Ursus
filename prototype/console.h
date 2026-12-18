@@ -122,6 +122,7 @@ static void statusLine(char *b,int width){
         else lstrcatA(b,"   Grid off");
     }
     if(overflow)lstrcatA(b,"   Overfull");
+    else if(crowding)lstrcatA(b,"   Crowded");
     if(notice&&*notice&&!lstrcmpA(notice,"Unknown command here. Press F1 for help.")){wsprintfA(b,"%s   %s",mode,notice);return;}
     if(notice&&*notice&&lstrlenA(b)<300){
         int n=lstrlenA(b),length=lstrlenA(notice);

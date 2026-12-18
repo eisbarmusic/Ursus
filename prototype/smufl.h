@@ -6,9 +6,8 @@ typedef DWORD (WINAPI *GlyphIndices)(HDC,LPCWSTR,int,LPWORD,DWORD);
 
 static int alternateBraces;
 /* Distances above and below the glyph origin in 1/20 sp. */
-static int inkAbove[0x263],inkBelow[0x263];
 static int staffInkDX;
-static int digitBottom[10],headRight[0x263],headLeft[0x263],measureHead,headInk;
+static int digitBottom[10],headRight[0x265],headLeft[0x265],measureHead,headInk;
 /* Measure descents in thousandths of an em. A screen-size measurement
    would round away the fractions that matter in vector output. */
 static void measureDigits(HDC screen){
@@ -24,8 +23,8 @@ static void measureDigits(HDC screen){
             if(depth>180&&depth<320)digitBottom[j]=depth;
         }
     }
-    for(int j=0;j<0x263;j++){
-        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||(j>=0x260&&j<=0x262)))continue;
+    for(int j=0;j<0x265;j++){
+        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||(j>=0x260&&j<=0x264)))continue;
         GLYPHMETRICS gm;
         if(GetGlyphOutlineW(screen,0xe000+j,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR){
             headRight[j]=MulDiv(gm.gmptGlyphOrigin.x+(int)gm.gmBlackBoxX,160,1000);
@@ -275,7 +274,6 @@ static void tremLines(int left,int right,int y,int count,int scale,int tilt){
 static void event(int a,int t,int x,int y,Event *e){
     static int tx,ty,tu,tt;
     int prev=e->n&&t?previous(a,t):-1;
-    int pairEnd=0;
     int first=e->trem<0&&tremPair(a,t);
     int second=prev>=0&&s.notes[a][prev].trem<0&&prev+s.notes[a][prev].dur==t&&tremPair(a,prev);
     int lo=10000,hi=-10000,level=0;
@@ -295,11 +293,6 @@ static void event(int a,int t,int x,int y,Event *e){
     if(t<=beamLast&&crossBeam&&e->cross==crossBeam){
         target+=crossBeam;
         y+=local(a,staffCenters[target]-staffCenters[a]);
-        Event *other=&s.notes[target][t];
-        int clash=0;
-        for(int i=0;i<e->n;i++)for(int j=0;j<other->n;j++)
-            if(magnitude(e->p[i]-other->p[j])<2)clash=1;
-        if(clash)left+=crossBeam*(width-1);
     }
     int columns[MAXNOTES]={0};signColumns(e,columns);
     int depths[MAXNOTES+1]={0},signWidth[MAXNOTES]={0};
@@ -315,7 +308,7 @@ static void event(int a,int t,int x,int y,Event *e){
     for(int i=1;i<=MAXNOTES;i++)depths[i]+=depths[i-1];
     int dotRows[MAXNOTES],joined=t<=beamLast;
     int up=joined?(target==a?beamUp:!beamUp):stemUp(a,e,lo+hi>2*y);
-    if(second)up=tu;
+    if(second&&!e->stem)up=tu;
     int leftmost=left,rightmost=left;
     for(int i=0;i<e->n;i++){
         int v=heads[i].x=left+chordShift(e,i,up)*(width-1);
@@ -353,17 +346,12 @@ static void event(int a,int t,int x,int y,Event *e){
     if(first||second||e->trem>0){
         int scale=e->cue?cuePercent:100,dir=up?-1:1;
         int edge=up?lo:hi;
-        if(first||second){
-            int u=first?t+e->dur:prev;
-            Event *other=s.notes[a]+u;
-            for(int j=0;j<other->n;j++){
-                int z=y+5*(pitchCenter(a,u)-other->p[j]);
-                edge=up?min(edge,z):max(edge,z);
-            }
-            pairEnd=edge+dir*(stemLength(e)+6);
-        }
         POINT pt={level?left+(up?width-1:0):x,edge+dir*(level?stemLength(e)*2/3:23)};
         LPtoDP(dc,&pt,1);
+        /* A pair follows two independent stem tips, including manual edits.
+           Keep its centre one third of a normal stem back from each tip. */
+        if(level&&(first||second))
+            pt.y+=deviceScale(stemOffset(stemLength(e),up,e->stemY),4);
         int half=max(1,deviceScale(7*scale,100));
         if(first){tt=t;tx=pt.x;ty=pt.y;tu=up;}
         else if(second){
@@ -376,7 +364,11 @@ static void event(int a,int t,int x,int y,Event *e){
             }
             int dx=min(room,max(0,deviceScale(owner->tremDelta[0],4)));
             int dr=min(room-dx,max(0,-deviceScale(owner->tremDelta[2],4)));
-            int yl=ty+deviceScale(owner->tremDelta[1],4),yr=pt.y+deviceScale(owner->tremDelta[3],4);
+            /* Sample the same slope at the inset endpoints. Shortening the
+               strokes must not steepen the tremolo. */
+            int span=max(1,pt.x-tx);
+            int yl=ty+MulDiv(l+dx-tx,pt.y-ty,span)+deviceScale(owner->tremDelta[1],4);
+            int yr=ty+MulDiv(r-dr-tx,pt.y-ty,span)+deviceScale(owner->tremDelta[3],4);
             tremLines(l+dx,r-dr,(yl+yr)/2,-owner->trem,scale,yr-yl);
             tremHandle(a,tt,0,l+dx,yl,MulDiv(room,40,max(1,deviceScale(10,1))));
             tremHandle(a,tt,1,r-dr,yr,MulDiv(room,40,max(1,deviceScale(10,1))));
@@ -385,7 +377,7 @@ static void event(int a,int t,int x,int y,Event *e){
     if(level){
         int stem=left+(up?width-1:0);
         int length=stemLength(e);
-        int outer=(first||second)?pairEnd:up?lo-length:hi+length;
+        int outer=up?lo-length:hi+length;
         StemJoin q=headJoin(left,up?hi:lo,width,up,e->cue?cuePercent*100:10000,head);
         if(joined){
             q.cut=e->cut;q.levels=level-2;joins[joinCount++]=q;

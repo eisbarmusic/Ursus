@@ -21,6 +21,7 @@ static struct {int gap,snap,tip,belly,lift,tieInset,tieOffset,tieLift;} penStyle
 static int incomingGap=50,outgoingGap=75; /* hundredths of local sp */
 static int gracePercent=65,cuePercent=75,graceGap=10;
 static int evenTuplets=1,grid=10,guides=1,referenceIndex=3;
+static int runBalance=67,crossGap=6,interlockSigns=1;
 static WCHAR textFamily[LF_FACESIZE]=L"Times New Roman";
 static int textSize=10,tempoSize=12,expressionSize=10;
 static int snapUnit(int v,int step){return step?MulDiv(v,1,step)*step:v;}
@@ -60,7 +61,10 @@ static const StyleField fields[]={
  {7,L"BracketLayerGap",L"Outer layer gap",HS_SP,0,100,2,&layerGap},
  {7,L"SubbracketGap",L"Subbracket gap",HS_SP,0,100,10,&subGap},
  {7,L"BraceGap",L"Brace gap",HS_SP,0,100,1,&braceGap},
- {0,L"StaffLabelGap",L"Staff label gap",HS_SP,0,200,10,&labelGap}
+ {0,L"StaffLabelGap",L"Staff label gap",HS_SP,0,200,10,&labelGap},
+ {1,L"ShortRunBalance",L"Short-note balance",HS_INT,0,100,67,&runBalance},
+ {1,L"VoiceCrossingOffset",L"Voice crossing offset",HS_SP,0,13,6,&crossGap},
+ {1,L"InterlockAccidentals",L"Let accidentals share clear columns",HS_CHECK,0,1,1,&interlockSigns}
 };
 #define FIELD_COUNT ((int)(sizeof fields/sizeof fields[0]))
 typedef struct {int v[FIELD_COUNT];WCHAR family[LF_FACESIZE];} StyleValues;

@@ -127,6 +127,16 @@ static int groupStemsUp(int a,int t){
 }
 static int stemPointsUp(int a,int t){
     int owner=beamOwner(a,t);
+    if(s.preview&&owner>=0)for(int i=owner;i<=s.notes[a][owner].beamEnd;i++){
+        int d=s.notes[a][i].cross,b=a+d;
+        if(d&&b>=0&&b<cfg.count&&!voice(a)&&!voice(b)&&staffSpace(a)==staffSpace(b))
+            return s.notes[a][t].cross==d?d>0:d<0;
+    }
+    if(owner<0&&t&&!s.notes[a][t].stem){
+        int p=previous(a,t);
+        if(p>=0&&s.notes[a][p].trem<0&&p+s.notes[a][p].dur==t&&tremPair(a,p))
+            return groupStemsUp(a,p);
+    }
     return groupStemsUp(a,owner>=0?owner:t);
 }
 static int byTime(int k){
@@ -651,10 +661,10 @@ static int markCommand(const char *v,const char *original){
         if(inner){
             int k=num?0:2;mode=num?&e->innerHide:&e->innerMode;
             if(reset)e->innerOffset[k]=e->innerOffset[k+1]=*mode=0;
-            else if(hide||show)*mode=hide?1:num?0:2;
+            else if(hide||show)*mode=(*mode&TUP_FLIP)|(hide?1:num?0:2);
             else for(int i=0;i<2;i++)e->innerOffset[k+i]=max(-480,min(480,e->innerOffset[k+i]+4*(i?dy:dx)));
         }else if(reset){*x=*y=*mode=0;e->fine[num?0:2]=e->fine[num?1:3]=0;}
-        else if(hide||show)*mode=hide?1:num?0:2;
+        else if(hide||show)*mode=(*mode&TUP_FLIP)|(hide?1:num?0:2);
         else {*x=(signed char)max(-120,min(120,*x+dx));*y=(signed char)max(-120,min(120,*y+dy));}
         draft.notes[a][t]=*e;notice="Tuplet updated.";return 1;
     }

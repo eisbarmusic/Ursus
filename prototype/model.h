@@ -166,6 +166,7 @@ static int chordShift(Event *e,int i,int up){
     return count%2?(up?1:-1):0;
 }
 static int editA=-1,editT,editSide,editL,editR;
+enum { TUP_FLIP=4 };
 static int tupleStaff=-1,tupleTick,tupleInner,tuplePart,tupleDrag;
 static void clearEdits(void){tupleStaff=-1;editA=-1;tupletN=tupletD=0;}
 static int anchor=-1,selecting,spanEdge,stemMode;

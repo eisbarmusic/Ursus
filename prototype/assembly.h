@@ -266,7 +266,7 @@ static void drawLayout(int x,int y){
             box(x-22,top,w,bottom-top+1,color);
             box(x-22,top,14,w,color);box(x-22,bottom,14,w,color);
         }
-        renderPacked(i,x,y);pageWarning|=!!overflow;
+        renderPacked(i,x,y);pageWarning|=!!overflow||!!crowding;
     }
     for(int i=1;i<sliceCount;i++)if(pageOf[i]==assemblyPage&&pageOf[i-1]==assemblyPage)
         gapDimension(i,x,y);
