@@ -1,6 +1,6 @@
 #User’s Guide|用户手册
 !Ursus Music Engraving System|Ursus 乐谱排版系统
-For Alpha 0.1.26 features and compatibility, use the updated Ursus-R0-English.md and Ursus-R0-Chinese.md reference manuals included in this package.|Alpha 0.1.26 的新功能及文件格式说明请见本压缩包内更新后的中英文 Markdown 操作手册。
+For Alpha 0.2.0 features and compatibility, use the updated Ursus-R0-English.md and Ursus-R0-Chinese.md reference manuals included in this package.|Alpha 0.2.0 的新功能及文件格式说明请见本压缩包内更新后的中英文 Markdown 操作手册。
 +Getting started|开始使用
 Extract the entire ZIP and open Ursus.exe. Keep Fonts beside the program. On modern Windows, Ursus loads EB-Vivace privately. No font installation is necessary.|请先完整解压压缩包，再运行 Ursus.exe。将 Fonts 文件夹保留在程序所在目录。在现代 Windows 系统上，Ursus 会自行载入 EB-Vivace，无需安装字体。
 Press Ctrl+O, open Assembly.urs and press F5. The five slices occupy two pages. Select a slice in the list and press Enter to examine it in Engrave.|按 Ctrl+O 打开 Assembly.urs，再按 F5。示例包含五个乐谱片段，共两页。在右侧列表中选中一个片段，按 Enter 即可进入精排工作区。

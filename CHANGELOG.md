@@ -4,6 +4,14 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
+## R0.2.0 | Alpha 0.2.0
+
+Open examples/Spacing-Studies.urs and press F5 to compare eight systems on two pages. Slice 5 tests the four inner triplets and the even sixteenths beneath them. Use RSP after an edit to refit the music. Crowded means clearances have been compressed. Overfull means the protected distances exceed the available width.
+
+House Style > Spacing controls short-note balance, the offset for crossed voices and accidental column sharing. Individual accidental and key-signature edits remain available. Two-note tremolos follow stem tips. Secondary beam ends close against the stems in both beaming styles.
+
+Select a tuplet bracket and press X to flip it and its number. Inner and outer brackets flip independently. Save a copy first. Flipped brackets require slice format 18 and cannot be opened by 0.1.x.
+
 ## R0 Update 2 | Alpha 0.1.26
 
 - TR2 reserves 2 sp at each stem. Drag either end in Engrave or use arrows. Shift mirrors X and links Y. Tab switches ends and Home resets one end. Run RSP to refit existing music. Edited endpoints require slice format 17.

@@ -106,7 +106,7 @@ static int projected(int width,int span,int delta){
 static int beamThickness(int span,int delta){return projected(style.beam,span,delta);}
 /* All joins below use device coordinates. Each uninterrupted beam level
    has exactly two endpoints, even if the group contains inner stems. */
-typedef struct {int x,y,w,levels,cut;} StemJoin;
+typedef struct {int x,y,w,levels,cut,up;} StemJoin;
 static int connected(StemJoin l,StemJoin r){
     return max(1,min(l.levels,r.levels)-r.cut);
 }
@@ -125,6 +125,25 @@ static void strip(int x,int right,int l,int r,int thick){
     POINT p[]={{x,l},{right,r},{right,r+thick},{x,l+thick}};
     if(vectorMode)appendGeometry(p,NULL,4,1);else Polygon(dc,p,4);
 }
+/* Prefer the end facing the interior of the primary group. A centred
+   segment uses its middle stem, including a one-note hook. */
+static int beamSide(int first,int last){
+    int left=first,right=joinCount-1-last;
+    int inner=left<right?last:left>right?first:(first+last)/2;
+    return joins[inner].up?1:-1;
+}
+static int stemJoinDepth(int i,int prev,int next,const int *side){
+    StemJoin q=joins[i];
+    int headSide=q.up?1:-1;
+    /* A segment boundary must close the stack even when the head lies
+       across the primary from the ending stroke. Check outer levels first. */
+    for(int j=q.levels-1;j>0;j--)
+        if((j>=prev||j>=next)&&side[j]!=headSide)return j;
+    if(!style.french||prev<q.levels||next<q.levels)return 0;
+    for(int j=q.levels-1;j>0;j--)
+        if(side[j]==headSide)return j;
+    return 0;
+}
 static void finishBeams(void){
     StemJoin *last=joins+joinCount-1;
     int left=joins[0].x,span=max(1,last->x+last->w-left);
@@ -133,15 +152,19 @@ static void finishBeams(void){
     int thick=max(1,projected(deviceScale(style.beam*beamPercent,100),span,delta));
     int step=projected(deviceScale((style.beam+penStyle.gap)*beamPercent,100),span,delta);
     int hook=max(1,deviceScale(11*beamPercent,100));
-    int state=deviceSpace(),from[10]={0};
-    if(!beamUp)step=-step;
+    int state=deviceSpace(),from[10]={0},side[10]={0};
     /* One winding fill prevents antialiasing the common edge twice. */
     if(vectorMode)beginGeometry(-1);
     for(int i=0;i<joinCount;i++){
         StemJoin q=joins[i];
         int prev=i?connected(joins[i-1],q):0,next=i+1<joinCount?connected(q,joins[i+1]):0;
-        int inner=style.french?max(0,min(q.levels,min(prev,next))-1):0;
-        int end=start+inner*step+MulDiv(q.x+q.w/2-left,delta,span);
+        for(int j=1;j<q.levels;j++)if(j>=prev){
+            int k=i;
+            while(k+1<joinCount&&connected(joins[k],joins[k+1])>j)k++;
+            side[j]=beamSide(i,k);
+        }
+        int inner=stemJoinDepth(i,prev,next,side);
+        int end=start+inner*side[inner]*step+MulDiv(q.x+q.w/2-left,delta,span);
         int top=min(end,q.y),height=max(1,magnitude(end-q.y));
         if(vectorMode)strip(q.x,q.x+q.w,top,top,height);
         else box(q.x,top,q.w,height,INK);
@@ -150,7 +173,7 @@ static void finishBeams(void){
             if(j<next)continue;
             int x=from[j],right=q.x+q.w;
             if(j>=prev){if(next&&(!joins[i+1].cut||!prev))right+=hook;else x-=hook;}
-            int y=start+j*step-thick/2;
+            int y=start+j*side[j]*step-thick/2;
             strip(x,right,y+MulDiv(x-left,delta,span),y+MulDiv(right-left,delta,span),thick);
         }
     }
@@ -176,7 +199,7 @@ static StemJoin headJoin(int x,int y,int width,int up,int scale,WCHAR ch){
             }
         }
     }
-    return (StemJoin){q.x-(up?w:0),q.y,w,0};
+    return (StemJoin){q.x-(up?w:0),q.y,w,0,0,up};
 }
 static void singleStem(StemJoin q,int end,int nominal,int flag,int offset40){
     POINT p={nominal,end};LPtoDP(dc,&p,1);

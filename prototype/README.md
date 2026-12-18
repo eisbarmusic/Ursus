@@ -1,8 +1,20 @@
-# Ursus R0 alpha 0.1.26 | Windows test build
+# Ursus R0.2.0 alpha | Windows test build
+
+The first note receives up to 0.4 sp more room after the staff signature. A leading accidental can use 0.1 sp of that allowance per column. The extra room contracts automatically on tight systems.
+
+With even tuplets enabled, regular simultaneous subdivisions such as three against two and five against four share the next beat. Each voice spaces its own notes within that beat. Regular nested tuplets and their accompanying straight notes are balanced independently where clearance permits. Explicit spacers and changes of clef retain the ordinary spacing rules.
+
+Under House Style > Spacing, clear “Let accidentals share clear columns” to restore the octave-only rule. Moving an individual accidental remains a separate edit. Use RSP to refit around edited signs.
+
+In Engrave, select a tuplet bracket and press X to move it and its number to the other side. Press X again to restore the original side. Inner and outer brackets flip independently. Save a copy first. A flipped bracket requires slice format 18.
+
+House Style > Spacing controls the offset for crossed voices at thirds and wider intervals (default 0.6 sp). Unisons and seconds retain full head clearance. Short-note balance limits the percentage of spare space spent evening out short runs. Use RSP to refit the system.
+
+Two-note tremolos follow the individual stem tips. Existing endpoint adjustments still apply. French beaming extends the stems at both ends of each secondary segment to the primary beam.
 
 Report the number in Help > About. See BUILD.txt and CHANGELOG.md in the Windows ZIP.
 
-## R0 development candidate 0.1.26
+## Earlier changes in 0.1.26
 
 Use the top-right zoom controls in every workspace. Click the percentage for presets and Fit Page. Assembly has a left slice list and a right command palette. In the text editor select one Latin letter or place the caret after it, then choose an accent. House Style > Text defaults to Times New Roman.
 

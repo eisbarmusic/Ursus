@@ -36,12 +36,13 @@ static void tupleRegion(int a,int t,int inner,int part,int x,int y,int w,int h){
     InflateRect(&r,part?3:1,part?3:1);
     tupleHits[tupleCount++]=(TupleHit){r,a,t,inner,part};
 }
-static void tuplePaint(int a,int t,int inner,int last,int l,int r,Event *e){
+static void tuplePaint(int a,int t,int inner,int last,int l,int r,Event *e,int below){
     int sel=!assembly&&!setup&&s.preview&&!vectorMode&&!printingScore&&tupleStaff==a&&tupleTick==t&&tupleInner==inner;
     COLORREF blue=RGB(0,100,225),ink=sel&&tuplePart?blue:INK;
     int nx=tupleOffset(e,inner,0),ny=tupleOffset(e,inner,1);
     int bx=tupleOffset(e,inner,2),by=tupleOffset(e,inner,3);
     int hide=inner?e->innerHide:e->hideNumber,mode=inner?e->innerMode:e->bracketMode;
+    mode&=~TUP_FLIP;
     int state=SaveDC(dc);ScaleWindowExtEx(dc,4,1,4,1,NULL);
     l=l*4+bx;r=r*4+bx;
     if(mode==2||(!mode&&e->beamEnd!=last)){
@@ -49,9 +50,10 @@ static void tuplePaint(int a,int t,int inner,int last,int l,int r,Event *e){
         int end=gap?min(r,nx-28):r,start=gap?max(l,nx+28):r;
         int thin=max(4,MulDiv(40,sliceSpace(),zoom*staffSpace(a)));
         if(vectorMode||printingScore||assembly)thin=4;
-        box(l,by,thin,24,ink);box(r,by,thin,24,ink);
+        int hook=below?by+thin-24:by;
+        box(l,hook,thin,24,ink);box(r,hook,thin,24,ink);
         box(l,by,end-l,thin,ink);box(start,by,r-start,thin,ink);
-        tupleRegion(a,t,inner,1,l,by,4,24);tupleRegion(a,t,inner,1,r,by,4,24);
+        tupleRegion(a,t,inner,1,l,hook,4,24);tupleRegion(a,t,inner,1,r,hook,4,24);
         tupleRegion(a,t,inner,1,l,by,end-l,4);tupleRegion(a,t,inner,1,start,by,r-start,4);
     }
     POINT p={nx,ny};LPtoDP(dc,&p,1);
@@ -71,7 +73,7 @@ static int tuplePick(HWND win,int x,int y){
         tupleStaff=s.staff=h.a;tupleTick=s.t=h.t;tuplePart=part;tupleInner=h.inner;
         tupleMouse=p;tupleOriginal=s.notes[h.a][h.t];tupleDrag=1;SetCapture(win);
         if(h.inner==2)tremLimit=tremLimits[i];
-        notice=h.inner==2?"TR2   Tab switches ends, Shift mirrors, Home resets":part?"Tuplet bracket   Arrows move, Home resets, Delete hides":"Tuplet number   Arrows move, Home resets, Delete hides";
+        notice=h.inner==2?"TR2   Tab switches ends, Shift mirrors, Home resets":part?"Tuplet bracket   X flips, Arrows move, Home resets, Delete hides":"Tuplet number   Arrows move, Home resets, Delete hides";
         InvalidateRect(win,NULL,FALSE);return 1;
     }
     return 0;
@@ -118,6 +120,11 @@ static int tupleInput(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(GetKeyState(VK_CONTROL)<0){tupleStaff=-1;return 0;}
         if(wp==VK_ESCAPE||wp==VK_RETURN)tupleStaff=-1;
         else if(wp==VK_TAB)tuplePart=!tuplePart;
+        else if(wp=='X'&&tupleInner!=2&&tuplePart){
+            if((lp&(1L<<30))||!saveBatch(a))return 1;
+            if(tupleInner)e->innerMode^=TUP_FLIP;else e->bracketMode^=TUP_FLIP;
+            draft.notes[a][t]=*e;
+        }
         else if(wp==VK_HOME||wp==VK_DELETE||(wp=='H'&&tupleInner!=2)||(wp>=VK_LEFT&&wp<=VK_DOWN)){
             if(!saveBatch(a))return 1;
             if(wp==VK_HOME){tupleSet(e,2*tuplePart,0);tupleSet(e,2*tuplePart+1,0);}
@@ -125,7 +132,7 @@ static int tupleInput(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 if(tupleInner==2){e->trem=0;ZeroMemory(e->tremDelta,sizeof e->tremDelta);tupleStaff=-1;}
                 else{
                 unsigned char *mode=tupleInner?(tuplePart?&e->innerMode:&e->innerHide):(tuplePart?&e->bracketMode:&e->hideNumber);
-                *mode=*mode==1?(tuplePart?2:0):1; }
+                *mode=(*mode&TUP_FLIP)|(((*mode&3)==1)?(tuplePart?2:0):1); }
             }else tupleMove(e,e,d*((wp==VK_RIGHT)-(wp==VK_LEFT)),d*((wp==VK_DOWN)-(wp==VK_UP)),0,GetKeyState(VK_SHIFT)<0);
             draft.notes[a][t]=*e;
         }else{tupleStaff=-1;return 0;}

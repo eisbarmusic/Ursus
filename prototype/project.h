@@ -102,7 +102,7 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     static SystemSpec spec;SystemSpec *c=&spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>17)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>18)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
        checksum(p,size)!=p->checksum)return 0;
@@ -141,8 +141,9 @@ static int validProject(Project *p,DWORD size){
         CopyMemory(&record,o+i*bytes,bytes);
         int a=record.a,t=record.t;Event *e=&record.e;
         for(int k=0;k<4;k++)if(e->tremDelta[k] < -480||e->tremDelta[k]>480)return 0;
-        if(e->cut>8||e->trem < -4||e->trem>4||e->innerHide>1||e->innerMode>2)return 0;
-        if(e->cross < -1||e->cross>1||e->bracketMode>2||e->hideNumber>1)return 0;
+        int mask=p->version>=18?~TUP_FLIP:-1;
+        if(e->cut>8||e->trem < -4||e->trem>4||e->innerHide>1||(e->innerMode&mask)>2)return 0;
+        if(e->cross < -1||e->cross>1||(e->bracketMode&mask)>2||e->hideNumber>1)return 0;
         if(a<0||a>=c->count||a<prev||t<0||t>=barStart(c,a,c->bars)||(a==prev&&t<next)||
            t+e->dur>barStart(c,a,barAt(c,a,t)+1)||e->n>MAXNOTES||e->dots>4||
            e->clef>(p->version<8?2:C_COUNT)||e->actual>9||e->normal>9||e->written>4096||
@@ -197,12 +198,14 @@ static Project *packSlice(DWORD *bytes){
     int count=0,version=7,stemOffsets=0,tips=0,details=0,extended=0,flexible=0,wide=cfg.count>LEGACY_STAVES||cfg.group>LEGACY_GROUPS||cfg.left>5000||cfg.right>5000;
     for(int a=0;a<STAVES;a++)
         if(cfg.bass[a]>1||cfg.next[a].clef||cfg.next[a].sig.num||cfg.next[a].sig.key)version=8;
+    int flipped=0;
     for(int i=0;i<nmarks;i++)if(marks[i].edge)version=8;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&src->notes[a][t];
         if(e->clef>2)version=8;
         if(e->cross||e->numberX||e->numberY||e->bracketX||e->bracketY||e->hideNumber||e->bracketMode)extended=1;
         if(e->stemY)stemOffsets=1;
+        if((e->innerMode|e->bracketMode)&TUP_FLIP)flipped=1;
         if(e->slot.unit)flexible=1;
         for(int k=0;k<4;k++)if(e->tremDelta[k])tips=1;
         if(e->cut||e->trem||e->innerMode||e->innerHide)details=1;
@@ -224,6 +227,7 @@ static Project *packSlice(DWORD *bytes){
     if(flexible)version=15;
     if(details)version=16;
     if(tips)version=17;
+    if(flipped)version=18;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;writeSpec(p,&cfg);
@@ -276,7 +280,7 @@ static void unpackSlice(Project *p){
    boundaries. Slot replacement invalidates it, and it never goes on disk. */
 typedef struct {int x;unsigned short tick;BYTE staff,gap;} PlacedOnset;
 typedef struct {
-    int width,reference,extra,count,bar[STAVES][7],last[STAVES],gap[STAVES];
+    int width,reference,extra,shortage,count,bar[STAVES][7],last[STAVES],gap[STAVES];
     PlacedOnset onset[];
 } Positions;
 static Positions *painting;
@@ -292,8 +296,8 @@ static Positions *freezePositions(void){
     /* Resolve the same frozen constraints as the editor at origin zero.
        Never call captureSpacing here. Uncommitted offsets stay graphical. */
     p->width=plateWidth();p->reference=sliceSpace();
-    layout(cfg.left+systemHeadWidth(),p->width-cfg.right);
-    p->extra=overflow;
+    layoutAfterHead(cfg.left+systemHeadWidth(),p->width-cfg.right);
+    p->extra=overflow;p->shortage=crowding;
     for(int a=0;a<cfg.count;a++){
         CopyMemory(p->bar[a],lines[a],sizeof lines[a]);
         p->last[a]=barX[a];p->gap[a]=signGap[a];
@@ -313,7 +317,7 @@ static Positions *freezePositions(void){
 static int restorePositions(int origin){
     Positions *p=painting;
     if(!p)return 0;
-    overflow=p->extra;
+    overflow=p->extra;crowding=p->shortage;
     for(int a=0;a<cfg.count;a++){
         for(int b=0;b<=cfg.bars;b++)lines[a][b]=origin+p->bar[a][b];
         barX[a]=origin+p->last[a];signGap[a]=p->gap[a];
