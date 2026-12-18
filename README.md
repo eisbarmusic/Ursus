@@ -2,6 +2,8 @@
 
 [Ursus R0.2.0](https://github.com/eisbarmusic/Ursus/releases/tag/R0) is the current Windows alpha. [Source revision](https://github.com/eisbarmusic/Ursus/tree/R0.2.0)
 
+[Download Windows build 38](https://github.com/eisbarmusic/Ursus/releases/download/R0/Ursus-R0.2.0-Windows-38.zip) · [Spacing test guide](docs/SPACING_TESTS.md) · [Spacing rules](docs/SPACING.md)
+
 ## R0.2.0 testing notes
 
 Open examples/Spacing-Studies.urs and press F5 to compare eight systems on two pages. Slice 5 tests the four inner triplets and the even sixteenths beneath them. Use RSP after an edit to refit the music. Crowded means clearances have been compressed. Overfull means the protected distances exceed the available width.
@@ -16,7 +18,7 @@ Use Save As before adding spacers or selecting custom brace glyphs. These featur
 
 Extract the entire Windows ZIP. Keep Fonts beside Ursus.exe. Open examples/Assembly.urs with Ctrl+O and press F5. To try the built-in two-bar score choose File > Mary Had a Little Lamb.
 
-F2 opens Setup, F3 Input, F4 Engrave and F5 Assembly. Shift+F5 edits the system or layout. Ctrl+S updates the active project. Use Ctrl+Shift+S for a separate copy. Keep originals when testing, especially if you use older versions.
+F2 opens Setup, F3 Input, F4 Engrave and F5 Layout. Shift+F5 edits the system or layout. Ctrl+S updates the active project. Use Ctrl+Shift+S for a separate copy. Keep originals when testing, especially if you use older versions.
 
 See the [English reference](docs/manuals/Ursus-R0-English.md), [中文操作手册](docs/manuals/Ursus-R0-Chinese.md), [Windows notes](prototype/README.md), [build history](CHANGELOG.md) and [backlog](docs/TODO.md). Include the build number from Help > About in bug reports.
 
@@ -34,7 +36,7 @@ The local development machine also supports `./prototype/build-local.ps1` using 
 
 - `prototype/` contains application sources, resources, house style and icon templates.
 - `experiments/win32-staff/` contains the original GDI study and the CRT-free entry point used by the prototype.
-- `examples/` contains sample scores. The tester ZIP includes Assembly.urs.
+- `examples/` contains sample scores. The tester ZIP includes `Assembly.urs` and `Spacing-Studies.urs`.
 - `docs/` contains design notes, spacing rules, manuals and the development backlog.
 - `usertests/` holds test projects. New tester scores remain local by default.
 - `archive/` holds older builds, proofs and working material on the development machine.

@@ -1,4 +1,20 @@
-# Horizontal spacing: working specification
+# Horizontal spacing
+
+## R0.2.0 behavior
+
+Run **RSP** in Engrave to refit the music. Check the result in Layout with **F5**. See the [eight-system test guide](SPACING_TESTS.md) for examples.
+
+- **Rhythm.** Doubling a duration retains the 1.6 spacing ratio. Intermediate durations use their tick counts. Short runs can use up to 67% of spare space by default. The correction stops at barlines.
+- **Simultaneous rhythms.** Where regular subdivisions share endpoints, each rhythm divides the same span independently. Intervening attacks in the other voice should not create extra gaps. The voices meet again at the shared onset.
+- **Nested tuplets.** Within eligible inner groups of three to nine equal subdivisions, the engine distributes attacks between the group boundaries. A regular run on another staff can keep its own spacing across the outer group. Irregular passages and hard clearance constraints can still produce unequal gaps.
+- **Voices.** For intervals larger than a second, ordinary voice order needs no shift. When the up-stem note is lower, it moves right by 0.6 staff spaces by default. Unisons and seconds retain their own clearance rules.
+- **Accidentals.** The fitter allows extra room after the staff opening and for the first accidental columns when width permits. Accidentals can share a column when their measured vertical extents leave enough clearance. Individual accidental and key-signature nudges remain editable.
+
+House Style > Spacing exposes `ShortRunBalance`, `VoiceCrossingOffset` and `InterlockAccidentals`. Disable interlocking to use the older octave rule.
+
+The fitter tries normal and then tighter clearances. **Crowded** means the remaining clearances have been compressed and ink may touch. **Overfull** means the protected distances alone exceed the available width. Manual offsets can move ink outside the fitted area.
+
+## Original design notes
 
 Status: owner-described workflow and preliminary design, 11 December 2026. This is not an implementation specification. Preserve distinctions between stated requirements, tentative rules and unresolved details.
 

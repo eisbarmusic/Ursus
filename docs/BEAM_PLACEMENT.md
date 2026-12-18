@@ -37,7 +37,19 @@ The following numerical choices are provisional Ursus settings.
 - Sloped strips and stems follow the same line. Secondary levels are
   separated by 0.8 sp. Isolated secondary hooks use a simple direction rule.
 
-The model does not cover cross-staff groups, knees, feathering, independent
+## Cross-staff rendering in R0.2.0
+
+For each secondary segment, the stem toward the interior of the group
+determines the side. An up-stem puts the segment above the primary beam.
+A down-stem puts it below. At each end of a connected segment the stem
+must reach the farthest required level, closing every gap between levels.
+This also applies to French beaming. Interior stems in French beaming
+can stop at the nearest beam.
+
+Two-note tremolos follow the independently determined stem tips.
+Changing the tremolo slope should never be the reason to lengthen a stem.
+
+The model does not cover knees, feathering, independent
 secondary breaks, every repeated pattern or manual endpoint nudging.
 The selection gesture can be reused by slurs, repeat brackets and other
 spans. Each tool will need its own endpoint rules and drawing code.
