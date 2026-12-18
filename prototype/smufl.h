@@ -135,11 +135,20 @@ static int beamStart,beamUp,beamLast;
 static int staffX(int a,int t){return local(a,xpos[a][t]);}
 #include "beam.h"
 #include "beam_edit.h"
+static int staffCenters[STAVES],crossBeam;
 static void startBeam(int a,int t,int y){
     Event *e=&s.notes[a][t];
     beamStart=t;beamLast=e->beamEnd;joinCount=0;
     beamUp=groupStemsUp(a,t);
     positionBeam(a,t,y);
+    crossBeam=0;
+    if(s.preview)for(int i=t;i<=beamLast;i+=s.notes[a][i].dur){
+        int d=s.notes[a][i].cross,b=a+d;
+        if(d&&b>=0&&b<cfg.count&&!voice(a)&&!voice(b)&&staffSpace(a)==staffSpace(b)){
+            crossBeam=d;beamUp=d<0;
+            base=local(a,staffCenters[b]-staffCenters[a]);rise=0;break;
+        }
+    }
     int left=e->adjustL,right=e->adjustR;
     if(s.preview&&editA==a&&editT==t){left=editL;right=editR;}
     rememberBeam(a,t,base,base+rise);
@@ -264,11 +273,21 @@ static void event(int a,int t,int x,int y,Event *e){
     }
     WCHAR head=level==0?0xe0a2:level==1?0xe0a3:0xe0a4;
     int width=advance(head),left=x-width/2;
+    int target=a;
+    if(t<=beamLast&&crossBeam&&e->cross==crossBeam){
+        target+=crossBeam;
+        y+=local(a,staffCenters[target]-staffCenters[a]);
+        Event *other=&s.notes[target][t];
+        int clash=0;
+        for(int i=0;i<e->n;i++)for(int j=0;j<other->n;j++)
+            if(magnitude(e->p[i]-other->p[j])<2)clash=1;
+        if(clash)left+=crossBeam*(width-1);
+    }
     int columns[MAXNOTES]={0};signColumns(e,columns);
     int depths[MAXNOTES+1]={0},signWidth[MAXNOTES]={0};
     LedgerHead heads[MAXNOTES]={0};
     for(int i=0;i<e->n;i++){
-        heads[i].dy=(pitchCenter(a,t)-e->p[i])*5;
+        heads[i].dy=(pitchCenter(target,t)-e->p[i])*5;
         int z=y+heads[i].dy;lo=min(lo,z);hi=max(hi,z);
         if(columns[i]){
             int w=signWidth[i]=advance(e->accidental[i]);
@@ -277,7 +296,7 @@ static void event(int a,int t,int x,int y,Event *e){
     }
     for(int i=1;i<=MAXNOTES;i++)depths[i]+=depths[i-1];
     int dotRows[MAXNOTES],joined=t<=beamLast;
-    int up=joined?beamUp:stemUp(a,e,lo+hi>2*y);
+    int up=joined?(target==a?beamUp:!beamUp):stemUp(a,e,lo+hi>2*y);
     int leftmost=left,rightmost=left;
     for(int i=0;i<e->n;i++){
         int v=heads[i].x=left+chordShift(e,i,up)*(width-1);

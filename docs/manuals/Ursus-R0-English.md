@@ -630,3 +630,9 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 
 [Task index](#task-index)
 
+
+## Cross-staff beams and tuplets in Engrave
+
+Select a note or range in one beam on its original staff. XST DOWN or XST UP displays those onsets on the adjacent unpaired staff of equal size. XST HOME returns them. Input, rhythmic spacing, selection and attached marks stay on the original staff. This experimental flat beam may need manual adjustment. Only simple simultaneous unisons and seconds receive collision offsets.
+
+Select any tuplet member. Use TUN for the number or TUB for the bracket, followed by SHOW, HIDE, LEFT, RIGHT, UP, DOWN or RESET. Each move is half a staff space. TUB SHOW forces a bracket even over beams. RESET restores automatic placement and visibility for that component. Edited slices require a reader supporting slice format 13.

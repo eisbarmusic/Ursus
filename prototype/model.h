@@ -112,6 +112,8 @@ typedef struct {
     short stemY; /* Free stem tip Y in 1/40 sp, in the former alignment gap. */
     int restSteps,hidden;
     int barRest,xOffset; /* X in local fortieths */
+    signed char cross,numberX,numberY,bracketX,bracketY;
+    unsigned char hideNumber,bracketMode;
 } Event;
 typedef struct {
     Event notes[STAVES][LIMIT+1];

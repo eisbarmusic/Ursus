@@ -6,6 +6,10 @@ Each Windows archive includes this file and BUILD.txt. The latter identifies the
 
 ## R0 alpha 0.1.26 | Development candidate
 
+### Cross-staff prototype since build 31
+
+- Engrave adds XST UP/DOWN/HOME on adjacent equal-size unpaired staves and independent TUN/TUB visibility and nudging. Edited slices use format 13. Earlier formats remain readable. Check complex collisions and beam placement visually.
+
 ### Toolbar and palettes since build 29
 
 - Add universal zoom buttons, percentage presets and Fit Page. Assembly has a left slice list and a right command palette. Expose clipboard, labels, spacers and style controls in the editing palettes.

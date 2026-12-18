@@ -426,6 +426,46 @@ static int boundaryMark(const char *v){
 }
 static int readSp(const char *p);
 static int markCommand(const char *v,const char *original){
+    if(!lstrcmpA(v,"XST UP")||!lstrcmpA(v,"XST DOWN")||!lstrcmpA(v,"XST HOME")){
+        int a=s.staff,d=v[4]=='U'?-1:v[4]=='D'?1:0,b=a+d;
+        int l=ranged()?min(anchor,s.t):rangeStart(a,s.t),r=ranged()?max(anchor,s.t):l;
+        if(!s.preview||l>=endOf(a)||r>=endOf(a)||!s.notes[a][l].n||!s.notes[a][r].n){
+            notice="Engrave: select beamed notes on their home staff.";return 1;
+        }
+        if(d&&(b<0||b>=cfg.count||voice(a)||voice(b)||staffSpace(a)!=staffSpace(b))){
+            notice="Choose adjacent unpaired staves of equal size.";return 1;
+        }
+        int owner=beamOwner(a,l);
+        if(d&&(owner<0||s.notes[a][owner].beamEnd<r||!beamable(a,owner,s.notes[a][owner].beamEnd))){
+            notice="Select within one beam.";return 1;
+        }
+        if(d)for(int i=owner;i<=s.notes[a][owner].beamEnd;i+=s.notes[a][i].dur){
+            if((i<l||i>r)&&s.notes[a][i].cross==-d){notice="Return the other notes home first.";return 1;}
+        }
+        if(!saveBatch(a))return 1;
+        for(int i=l;i<=r;i++)if(s.notes[a][i].n)s.notes[a][i].cross=draft.notes[a][i].cross=(signed char)d;
+        cancelSpan();notice="Cross-staff placement updated.";return 1;
+    }
+    if(v[0]=='T'&&v[1]=='U'&&(v[2]=='N'||v[2]=='B')&&v[3]==' '){
+        int a=s.staff,t=rangeStart(a,s.t),num=v[2]=='N';
+        Event *e=&s.notes[a][t];
+        if(!s.preview||!e->actual){notice="Engrave: select a tuplet member.";return 1;}
+        t-=tupletTime(e->index,e->written,e->actual,e->normal);
+        if(t<0||!s.notes[a][t].actual||s.notes[a][t].index){notice="Incomplete tuplet.";return 1;}
+        e=&s.notes[a][t];
+        const char *arg=v+4;
+        signed char *x=num?&e->numberX:&e->bracketX,*y=num?&e->numberY:&e->bracketY;
+        unsigned char *mode=num?&e->hideNumber:&e->bracketMode;
+        int dx=(!lstrcmpA(arg,"RIGHT")-!lstrcmpA(arg,"LEFT"))*5;
+        int dy=(!lstrcmpA(arg,"DOWN")-!lstrcmpA(arg,"UP"))*5;
+        int reset=!lstrcmpA(arg,"RESET"),hide=!lstrcmpA(arg,"HIDE"),show=!lstrcmpA(arg,"SHOW");
+        if(!(dx||dy||reset||hide||show)){notice="TUN / TUB   SHOW HIDE LEFT RIGHT UP DOWN RESET";return 1;}
+        if(!saveBatch(a))return 1;
+        if(reset)*x=*y=*mode=0;
+        else if(hide||show)*mode=hide?1:num?0:2;
+        else {*x=(signed char)max(-120,min(120,*x+dx));*y=(signed char)max(-120,min(120,*y+dy));}
+        draft.notes[a][t]=*e;notice="Tuplet updated.";return 1;
+    }
     if(!lstrcmpA(v,"CPY")){copySelection();return 1;}
     if(!lstrcmpA(v,"PST")){pasteSelection();return 1;}
     if(v[0]=='S'&&v[1]=='P'&&v[2]=='R'&&(!v[3]||v[3]==' ')){

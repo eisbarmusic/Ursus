@@ -270,11 +270,14 @@ static void drawStaff(int a,int x,int y,int right){
                     RestoreDC(dc,tupletDC);tupletDC=SaveDC(dc);
                     SetViewportOrgEx(dc,point.x,point.y,NULL);
                     l-=m;r-=m;m=top=0;
-                    if(e->beamEnd!=lastTime){
+                    if(e->bracketMode==2||(!e->bracketMode&&e->beamEnd!=lastTime)){
+                        l+=e->bracketX;r+=e->bracketX;top=e->bracketY;
                         box(l,top,1,6,INK);box(r,top,1,6,INK);
-                        box(l,top,max(1,m-l-7),1,INK);box(m+7,top,max(1,r-m-7),1,INK);
+                        m=e->numberX;
+                        if(e->hideNumber||m+7<=l||m-7>=r||magnitude(top-e->numberY)>7)box(l,top,r-l,1,INK);
+                        else {box(l,top,m-l-7,1,INK);box(m+7,top,r-m-7,1,INK);}
                     }
-                    centered(m,top,0xe880+e->actual,INK);
+                    if(!e->hideNumber)centered(e->numberX,e->numberY,0xe880+e->actual,INK);
                     RestoreDC(dc,tupletDC);
                 }
             }
@@ -381,7 +384,7 @@ static void paintSystem(int origin,int topLine,int h){
     int posY[STAVES],depth[STAVES]={0},offset[GROUPS];
     systemRows(&cfg,s.preview&&setup!=NEW_SYSTEM,posY);
     int span=posY[cfg.count-1]-posY[0];
-    for(int a=0;a<cfg.count;a++)posY[a]+=topLine;
+    for(int a=0;a<cfg.count;a++)staffCenters[a]=(posY[a]+=topLine);
     for(int i=0;i<cfg.group;i++){
         Group g=cfg.layers[i];int inset=0;
         for(int a=g.top;a<=g.bottom;a++)inset=max(inset,depth[a]);
@@ -2196,7 +2199,7 @@ static int test(HWND win){
     clearSlices();cfg=initial;reset();s.pitch=30;key('5',0);key('5',0);key('5',0);
     s.t=512;anchor=256;line(win,"BEM");preview();s.t=0;
     {
-        CHECK(sizeof(Onset)==124&&onsetSize(5)==108);
+        CHECK(sizeof(Onset)==132&&onsetSize(12)==124&&onsetSize(5)==108);
         int oldGrid=grid;grid=5;
         CHECK(nudgeStem(VK_UP)&&a[0].stemY==-5&&draft.notes[0][0].stemY==-5);
         SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!a[0].stemY);
@@ -2450,6 +2453,13 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,0)&&DeleteFileW(path));
     assemblyMode(win,0);
 
+    clearSlices();cfg=piano;reset();line(win,"TUP 3:2");
+    key('5',0);key('5',0);key('5',0);anchor=0;s.t=341;commitBeam();preview();s.t=171;
+    line(win,"TUB SHOW");line(win,"TUN HIDE");line(win,"TUB UP");
+    CHECK(a[0].bracketMode==2&&a[0].hideNumber&&a[0].bracketY==-5);
+    line(win,"XST DOWN");CHECK(a[171].cross==1&&draft.notes[0][171].cross==1);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,0)&&DeleteFileW(path));
+    line(win,"XST HOME");CHECK(!a[171].cross);
     clearSlices();
     return 0;
 }
