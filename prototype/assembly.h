@@ -271,7 +271,8 @@ static void assemblyStatus(char *b){
     if(pageTextIndex>=0&&pageTextIndex<pageTexts.count){
         PageText *q=pageTexts.item+pageTextIndex;char x[32],y[32];
         formatSP(x,4*physical(q->center?paper.width/2:q->x));formatSP(y,4*physical(q->y));
-        wsprintfA(b,"ASSEMBLY   Page %d   Text   X %s sp   Y %s sp   %s   Double-click edits",assemblyPage+1,x,y,q->center?"Centered":"Left aligned");return;
+        wsprintfA(b,"ASSEMBLY   Page %d   Text   X %s sp   Y %s sp   %s   Double-click edits",assemblyPage+1,x,y,q->center?"Centered":"Left aligned");
+        if(pageMessage){lstrcatA(b,"   ");lstrcatA(b,pageMessage);}return;
     }
     if(pageOf[sliceIndex]!=assemblyPage){wsprintfA(b,"ASSEMBLY   Page %d   PTX adds page text   PgUp / PgDn change page",assemblyPage+1);return;}
 

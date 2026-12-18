@@ -1878,11 +1878,14 @@ static int test(HWND win){
     SetDlgItemTextW(hs,HS_INPUT+13,L"0.05");SetDlgItemTextW(hs,HS_INPUT+14,L"0.28");
     SetDlgItemTextW(hs,HS_INPUT+1,L"123.4");CheckDlgButton(hs,HS_INPUT+11,0);
     SendDlgItemMessageW(hs,HS_INPUT,CB_SETCURSEL,5,0);
+    SetDlgItemTextW(hs,HS_FONT,L"Arial");
     CHECK(hsRead(hs,&changed)<0&&style.plate==original.v[1]);
+    CHECK(!lstrcmpW(changed.family,L"Arial"));
     int badStyle;
     CHECK(GetTempFileNameW(folder,L"sty",0,path)&&writeStyleFile(path,&changed));
     CHECK(readStyleFile(path,&reloaded,&badStyle));
     for(int j=0;j<FIELD_COUNT;j++)CHECK(changed.v[j]==reloaded.v[j]);
+    CHECK(!lstrcmpW(changed.family,reloaded.family));
     hsFill(hs,&reloaded,path);
     SendMessageW(hs,WM_COMMAND,HS_APPLY,0);
     CHECK(style.reference==rastral[5]&&style.plate==1234&&!style.french&&penStyle.belly==28&&penStyle.tip==5);
@@ -2354,19 +2357,23 @@ static int test(HWND win){
     line(win,"EDGE AB 1000 1000");CHECK(cfg.leftInset[27]==20);
     line(win,"INP");CHECK(!setup);
     s.staff=26;s.pitch=MAXPITCH;key('6',0);CHECK(s.notes[26][0].p[0]==MAXPITCH);
+    s.pitch=0;key('6',0);CHECK(s.notes[26][512].p[0]==0);
     char addr[32];addressAt(addr,26,0);CHECK(!lstrcmpA(addr,"AA1:1"));
     Mark *lab=marks+nmarks++;ZeroMemory(lab,sizeof *lab);lab->kind=STAFFLABEL;lab->a=26;lab->code=27;lab->side=-1;
     lab->rich.count=1;lab->rich.chars[0]=L'P';lab->rich.run[0].twips=200;lstrcpyW(lab->rich.run[0].family,L"Times New Roman");
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==12);
-    CHECK(openProject(path)&&DeleteFileW(path)&&cfg.count==28&&initialKey(26)==-4&&s.notes[26][0].p[0]==MAXPITCH&&marks[0].code==27);
+    CHECK(openProject(path)&&DeleteFileW(path)&&cfg.count==28&&initialKey(26)==-4&&s.notes[26][0].p[0]==MAXPITCH&&s.notes[26][512].p[0]==0&&marks[0].code==27);
     /* Mixed text changes: preserve font, weight and relative point sizes. */
     HWND edHost=CreateWindowExW(0,L"STATIC",L"",WS_POPUP,0,0,640,300,win,NULL,GetModuleHandleW(NULL),NULL);
     CHECK(edHost&&makeEditor(edHost,NULL));
-    SetWindowTextW(editor,L"AB");TextRun rt={0};rt.twips=200;rt.flags=1;lstrcpyW(rt.family,L"Times New Roman");
+    SetWindowTextW(editor,L"AB\xe1d5");TextRun rt={0};rt.twips=200;rt.flags=1;lstrcpyW(rt.family,L"Times New Roman");
     selectText(0,1);formatText(&rt);rt.twips=300;rt.flags=2;lstrcpyW(rt.family,L"Arial");
-    selectText(1,2);formatText(&rt);selectText(0,2);
-    CHECK(scaleText(150)&&collectLabel()&&working.count==2&&working.run[0].twips==300&&working.run[1].twips==450);
-    CHECK(working.run[0].flags==1&&working.run[1].flags==2&&!lstrcmpW(working.run[1].family,L"Arial"));
+    selectText(1,2);formatText(&rt);rt.twips=400;rt.flags=0;
+    MultiByteToWideChar(CP_ACP,0,face,-1,rt.family,LF_FACESIZE);
+    selectText(2,3);formatText(&rt);selectText(0,3);
+    CHECK(scaleText(150)&&collectLabel()&&working.count==3&&working.run[0].twips==300&&working.run[1].twips==450&&working.run[2].twips==600);
+    CHECK(working.run[0].flags==1&&working.run[1].flags==2&&!lstrcmpW(working.run[1].family,L"Arial")&&working.chars[2]==0xe1d5);
+    CHECK(!lstrcmpW(working.run[2].family,rt.family));
     DestroyWindow(edHost);
     /* Delete/reorder/undo/redo and packed order through Save As. */
     clearSlices();cfg=initial;reset();s.pitch=28;key('6',0);
@@ -2390,9 +2397,10 @@ static int test(HWND win){
     restorePage(win,1);CHECK(tx->y==1100&&tx->center);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
     assemblyMode(win,0);CHECK(openProject(path)&&DeleteFileW(path)&&pageTexts.count==1&&tx->y==1100);
-    assemblyMode(win,1);
+    paper.left=1200;paper.right=2600;assemblyMode(win,1);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,0)&&DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,0)&&DeleteFileW(path));
+    CHECK(magnitude((textBox[0].left+textBox[0].right)/2-10*physical(paper.width/2))<=10);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,0)&&DeleteFileW(path));
     assemblyMode(win,0);
 

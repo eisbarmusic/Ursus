@@ -1,5 +1,6 @@
 #User’s Guide|用户手册
 !Ursus Music Engraving System|Ursus 乐谱排版系统
+For Alpha 0.1.26 features and compatibility, use the updated Ursus-R0-English.md and Ursus-R0-Chinese.md reference manuals included in this package.|Alpha 0.1.26 的新功能及文件格式说明请见本压缩包内更新后的中英文 Markdown 操作手册。
 +Getting started|开始使用
 Extract the entire ZIP and open Ursus.exe. Keep Fonts beside the program. On modern Windows, Ursus loads EB-Vivace privately. No font installation is necessary.|请先完整解压压缩包，再运行 Ursus.exe。将 Fonts 文件夹保留在程序所在目录。在现代 Windows 系统上，Ursus 会自行载入 EB-Vivace，无需安装字体。
 Press Ctrl+O, open Assembly.urs and press F5. The five slices occupy two pages. Select a slice in the list and press Enter to examine it in Engrave.|按 Ctrl+O 打开 Assembly.urs，再按 F5。示例包含五个乐谱片段，共两页。在右侧列表中选中一个片段，按 Enter 即可进入精排工作区。
@@ -148,3 +149,4 @@ The dimensions on the left measure gaps between outer staff lines in sp. They do
 +Stem tips in Engrave|精排中的符干端点
 On an unbeamed note or chord, Ctrl+Up and Ctrl+Down move the free stem tip vertically. Ctrl+Home resets it. Alt+Enter accepts a numeric stem tip Y in sp. The flag follows the tip. Use the beam controls for beamed notes.|选中不带符杠的音符或和弦，按 Ctrl 加上下方向键微调符干末端，按 Ctrl+Home 复位。按 Alt+Enter 可用 sp 输入纵向偏移量。符尾随符干端点移动。连杠音符请使用符杠编辑功能。
 Text labels do not affect the horizontal spacing of music when you run RSP.|执行 RSP 重新计算间距时，文本标记不影响音符或小节线的水平位置。
+

@@ -4,6 +4,15 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
+## R0 alpha 0.1.26 | Development candidate
+
+- Add Ctrl+C / Ctrl+V (CPY / PST) for written passages and selected marks, including attached text. Shift-click toggles independent mark selections. Validate paste before changing the draft and undo as a transaction. Omit incomplete spanning marks when copying a passage.
+- Add House Style text defaults, direct font/style/size and relative-scale controls, tempo/expression templates and LBL staff or group labels.
+- Add undoable SLD, SLU, SLN and SLM slice operations in Assembly. Page breaks and offsets follow slices.
+- Introduce page-attached single-line rich text with PTX, PTD and PXC, including whole-page centering and page export. Book format 3 is used only when page objects exist.
+- Align staff heads in shared columns, allow individual initial keys/meters, increase to 52 rows (A–AZ) and C0–B9 pitch, and remove the former 12 sp inset cap. New structural features use slice format 12; earlier formats are read with their original fixed array layout.
+- Add KBD to diagnose Ctrl shortcuts. UTM's native Mac keyboard and NT4 still need real-machine verification. Multi-staff clipboard ranges, an OS-wide score clipboard, timed staff edges, lyric entry and automatic page headers/footers remain future work.
+
 ## R0 alpha 0.1.25 | Incremental test build
 
 - Check flag clearance against following accidentals and retain the engraved horizontal positions when moving to Assembly. Esc stays in Engrave.
@@ -92,3 +101,4 @@ These builds still displayed 0.1.22c. This section groups the work since the 0.1
 - 616ba72 corrected spacing affected by spanning marks and overlapping glyph outlines in vector output.
 - fcd8f7b added boundary anchors, courtesy changes, key cancellation and additional clefs, and adjusted time signature digits.
 - 0fa8044 through 07abae2 established Windows build and test packaging.
+

@@ -1,6 +1,6 @@
 # Ursus R0 reference manual
 
-R0 Update 1  /  Alpha 0.1.25  /  Windows build 19
+R0 development candidate  /  Alpha 0.1.26  /  See BUILD.txt for the exact build
 
 ## Task index
 
@@ -86,7 +86,7 @@ Use Setup (F2). Page dimensions and margins use millimetres. System offsets use 
 
 ### Define the system
 
-- `SYS 2 10 0` — Two staves, 10 sp of left indent and no extra right indent. The order is staff count, left, right. A system supports 1–26 rows.
+- `SYS 2 10 0` — Two staves, 10 sp of left indent and no extra right indent. The order is staff count, left, right. A system supports 1–52 rows. After Z use AA, AB, through AZ. SYS and EDGE have no former 12 sp cap; the remaining staff span must be positive.
 
 - `BAR 2` — Set the number of bars in this slice, from 1 to 6. Staff letters run from A at the top. Bar numbers restart at 1 in every slice.
 
@@ -124,6 +124,8 @@ Rastral sizes 0 through 8 correspond to 2.300, 1.975, 1.850, 1.750, 1.625, 1.500
 
 ### Change a signature within the slice
 
+`KSC A1 -1` and `TSC AA1 3/4` set a staff-specific initial key or meter. KSG and TSG reset those overrides for the corresponding signature type. Staff-head clefs and first key accidentals share left-aligned columns, with centered meters across rastral sizes.
+
 - `KSC A2 -2` — In Setup, change the key at the start of bar 2 on A. Use \*2 for all staves. KSC \*2 0 cancels the preceding key. KSC \*2 NONE removes the change.
 
 - `TSC *2 3/4` — Change bar 2 onward to 3/4 on every staff. TSC \*2 NONE removes the change.
@@ -147,6 +149,8 @@ Rastral sizes 0 through 8 correspond to 2.300, 1.975, 1.850, 1.750, 1.625, 1.500
 In Input (F3), give the score keyboard focus. A plus sign joins simultaneous keys. Spaces between keystrokes indicate successive presses.
 
 ### Move the caret and set pitch
+
+Pitch entry allows C0 through B9.
 
 A–G selects the nearest occurrence of that letter. Up and Down move by one staff step. Use [ and ] for octaves. A number commits the pitch and advances the caret unless chord mode is active. Each higher number doubles the duration.
 
@@ -211,6 +215,13 @@ Use GRA OFF or Esc before entering the main note. A grace group can contain up t
 ## 7 Selections, beams and stems
 
 ### Select and edit a passage
+
+- `Ctrl+C` / `CPY` — Copy a written event or single-staff span and its fully enclosed attached marks. Incomplete spanning marks and system-edge continuations are omitted. Select the entire tuplet; a partial beam is not copied.
+
+- `Ctrl+V` / `PST` — In Input, paste into empty rhythmic space on a compatible staff or slice. Mark-only selections paste onto corresponding written onsets in Input or Engrave. Pasting cannot overwrite existing music or split an event across a barline. Ctrl+Z undoes it. Relative ticks, written pitches and explicit accidentals are retained; no automatic transposition. The clipboard works across projects in the same running instance.
+
+- Shift-click individual marks to toggle them independently of the horizontal range. Ctrl+C copies the group with relative staff and tick positions. Delete removes and X flips the marked group. Select one object for handle edits.
+
 
 - `Shift+Left` / `Shift+Right` — Extend a range. Drag across notes or Shift-click an endpoint.
 
@@ -331,6 +342,11 @@ Use Alt+Enter to edit the line pattern, dash length, gap and hooks. For a contin
 
 ### Edit and align text
 
+- Select text, choose a font, style or point size and click the corresponding Set button. Scale (%) multiplies each selected run’s size while preserving relative sizes, fonts, bold/italic state and music symbols. Choose a Tempo, cresc., dim. or poco template, then edit it. House Style > Text sets the default font and sizes.
+
+- `LBL A` / `LBL A B` — Create or edit a label vertically centered on one staff or between the outer staff lines of a group. It follows staff layout. Double-click to edit and nudge or drag in Engrave; leave sufficient left indent.
+
+
 - `TXT` / `TXT Allegro` — Select an anchor note. TXT opens the text editor. Add a label directly with TXT followed by plain text. Double-click existing text to edit it.
 
 - `Font and size…` — Highlight part of the text before choosing its font and size. Paste accented characters or Chinese using a font that contains them. The editor includes Flat, Natural, Sharp, Quarter and Eighth buttons. Choose Apply to finish.
@@ -365,6 +381,15 @@ Blue brackets identify the selected endpoints. Selected gaps are highlighted. Ch
 
 ### Move and distribute systems
 
+Select a slice. `SLD` removes it; `SLM 3` moves it to position 3; `SLU` and `SLN` move it earlier or later. File offers removal and relative moves. At least one slice remains. Breaks and Y offsets travel with the moved slice; page assignments are recalculated. Undo and redo include sequence edits.
+
+### Attach text to a page
+
+`PTX` opens the page text editor. Click an object to select, double-click to edit. `PTX CENTER 6` creates a title centered across the full paper at 6 reference sp from the top edge. `PTX 5 6` starts at 5 sp from the left edge and 6 sp from the top, with left-aligned text. Coordinates are relative to the page, not the margins. Drag or use arrows to move; horizontal movement releases auto-centering. `PXC` centers it again; `PTD` or Delete removes it. Page texts remain on numbered pages as slices move, and PgUp/PgDn can reach pages containing only text. Page printing and exports include text, standalone slice exports do not. Undo and redo include page text.
+
+### System placement shortcuts
+
+
 - `Up` / `Down` / `Home` — Nudge vertically. Hold Shift for 1 sp. Home resets the offset.
 
 - `Shift+click` — Select one system and Shift-click the other on the same page. Either order works. Shift+Left/Right extends the selection from the keyboard. Esc clears the range.
@@ -379,7 +404,7 @@ Blue brackets identify the selected endpoints. Selected gaps are highlighted. Ch
 
 ## 12 House style, output and troubleshooting
 
-Use `Ctrl+Shift+S` to save a copy before adding spacers or choosing a specific brace glyph. Slices using either feature require file format 11. Earlier builds cannot open projects containing these slices. Automatic braces alone do not require format 11.
+Use `Ctrl+Shift+S` to save a copy before adding spacers or choosing a specific brace glyph. Slices using either feature require file format 11. Earlier builds cannot open projects containing these slices. Automatic braces alone do not require format 11. Extended staff rows, pitches, initial signatures and staff labels require slice format 12. Page text requires book format 3. Older builds cannot open new-format projects; keep original copies.
 
 ### Prepare a Windows installation
 
@@ -399,7 +424,7 @@ Use Save As before editing an older score. A slice with staff-symbol edits uses 
 
 ### Resolve common problems
 
-Commands appear as notes. Press / on the canvas before typing a command. If a shortcut seems unresponsive, press Esc to leave the command field or finish the active prompt. Use ASM if the computer intercepts a function key.
+Commands appear as notes. Press / on the canvas before typing a command. If a shortcut seems unresponsive, press Esc to leave the command field or finish the active prompt. Use ASM if the computer intercepts a function key. KBD toggles a shortcut monitor reporting the received virtual key, Ctrl state and focus. Compare the same shortcut in Notepad with both keyboards.
 
 Unexpected rests appear in Engrave. F4 temporarily fills unoccupied time, including empty bars. Return to F3 to correct the draft. Insert MBR if the whole-bar rest should be explicit.
 
@@ -434,6 +459,8 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 - [CLC — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
 
 - [CLF — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
+
+- [CPY — 7 Selections, beams and stems](#7-selections-beams-and-stems)
 
 - [CRE — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
 
@@ -489,9 +516,13 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 
 - [INV — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
 
+- [KBD — 12 House style, output and troubleshooting](#12-house-style-output-and-troubleshooting)
+
 - [KSC — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
 
 - [KSG — 4 Clefs, keys and meters](#4-clefs-keys-and-meters)
+
+- [LBL — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
 
 - [LIN — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
 
@@ -519,6 +550,14 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 
 - [PRP — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
 
+- [PST — 7 Selections, beams and stems](#7-selections-beams-and-stems)
+
+- [PTD — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+
+- [PTX — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+
+- [PXC — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+
 - [RAS — 3 Page and staff layout](#3-page-and-staff-layout)
 
 - [RPT — 7 Selections, beams and stems](#7-selections-beams-and-stems)
@@ -535,7 +574,15 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 
 - [SLC — 2 Projects and workspaces](#2-projects-and-workspaces)
 
+- [SLD — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+
+- [SLM — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+
+- [SLN — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+
 - [SLR — 9 Slurs, ties and system edges](#9-slurs-ties-and-system-edges)
+
+- [SLU — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
 
 - [SO — 7 Selections, beams and stems](#7-selections-beams-and-stems)
 
@@ -578,3 +625,4 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 - [VOI — 6 Voices, tuplets and small notes](#6-voices-tuplets-and-small-notes)
 
 [Task index](#task-index)
+

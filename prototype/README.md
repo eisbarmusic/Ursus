@@ -2,7 +2,17 @@
 
 Report the number in Help > About. See BUILD.txt and CHANGELOG.md in the Windows ZIP.
 
-## R0 incremental update
+## R0 development candidate 0.1.26
+
+- Select a written passage on one staff, or Shift-click individual marks. Use Ctrl+C / CPY and Ctrl+V / PST. A passage includes fully enclosed attached marks and complete beams and tuplets. Incomplete spanning marks and system-edge continuations are omitted. Paste music into empty time in Input; paste marks onto corresponding written onsets in Input or Engrave. The clipboard is internal to this running instance and preserves written spellings, explicit accidentals and rich formatting. It does not transpose for a different key. Undo reverses the whole paste. Delete and X operate on the marked group.
+- In Assembly, select a slice and use SLD to remove it, SLM 3 to move it to position 3, SLU to move earlier or SLN to move later. The File menu offers removal and relative moves. Ctrl+Z / Ctrl+Shift+Z undo/redo sequence and placement edits. Each slice carries its existing page break and offset; reflow can change the page assignment. At least one slice must remain.
+- TXT has separate font, style and size controls and a percentage Scale control for mixed runs. House Style > Text sets the default font and text, tempo and expression sizes. Use the template selector for tempo and expressive text. LBL A creates a staff label; LBL A B creates a vertically centered group label. Double-click to edit. Adjust in Engrave; indent the system to leave room for its label.
+- In Assembly, PTX opens a page text editor (or edits the selected text). PTX CENTER 6 creates a title 6 reference sp below the page origin, centered on the whole page; PTX 5 6 creates left-aligned text. Double-click to edit; drag or nudge to move, PXC re-centers, PTD or Delete removes. The text is attached to the numbered page, not a slice. The page can remain after all its slices reflow. Page text prints and exports with the page but not a standalone slice. This is a single-line rich-text prototype.
+- SYS allows 1–52 rows, labeled A–Z, AA–AZ. KSC AA1 -4 and TSC AA1 4/4 set per-staff starting signatures. Staff-head columns align visible clef and key edges, with centered meter columns. SYS and EDGE accept larger nonnegative insets provided the staff span stays positive. Inset staves are excluded from systemic barline endpoints. Pitch range is C0–B9.
+- Staff labels, per-staff initial signatures, extra staff rows or pitches above old limits use slice format 12. Page text uses book format 3. Save copies of old projects; those features cannot be opened in older builds.
+- KBD toggles a key-event monitor in the status strip. Test Ctrl combinations in the score and command field using both keyboards in UTM. The monitor reports the received virtual key, modifiers and focus; host mapping requires a test on the actual VM.
+
+## R0 incremental update 0.1.25
 
 - In Input or Engrave, choose a written note or rest and type `SPR 1.5` to reserve 1.5 local sp immediately before it. `SPR` defaults to 1 sp. Repeat with a new width to resize, or use `SPR 0` to remove. The range is 0 to 50 in tenths of an sp. Simultaneous requests use the widest space in an aligned group. The blue width label is for editing only. No beats are added.
 - In Setup or Engrave layout, use `BRK A B BRACE` for automatic sizing or `BRK A B BRACE2` for a regular brace. Change an existing brace with `BRC A B 1` (small), `2` (regular), `3` (large), `4` (largest) or `AUTO`. This changes the last brace on the specified span. Fonts without alternate braces use their standard glyph.

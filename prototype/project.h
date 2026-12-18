@@ -189,7 +189,7 @@ static int validProject(Project *p,DWORD size){
 static Project *packSlice(DWORD *bytes){
     Score *src=s.preview?&draft:&s;
     /* Leave slices that use only legacy features readable by 22c. */
-    int count=0,version=7,stemOffsets=0,wide=cfg.count>LEGACY_STAVES||cfg.group>LEGACY_GROUPS;
+    int count=0,version=7,stemOffsets=0,wide=cfg.count>LEGACY_STAVES||cfg.group>LEGACY_GROUPS||cfg.left>5000||cfg.right>5000;
     for(int a=0;a<STAVES;a++)
         if(cfg.bass[a]>1||cfg.next[a].clef||cfg.next[a].sig.num||cfg.next[a].sig.key)version=8;
     for(int i=0;i<nmarks;i++)if(marks[i].edge)version=8;
@@ -206,6 +206,7 @@ static Project *packSlice(DWORD *bytes){
     for(int i=0;i<nmarks;i++)if(marks[i].kind==SPACER)version=11;
     for(int i=0;i<cfg.group;i++)if(cfg.layers[i].kind>2)version=11;
     if(wide)version=12;
+    for(int a=0;a<cfg.count;a++)if(cfg.leftInset[a]>5000||cfg.rightInset[a]>5000)version=12;
     for(int j=0;j<nmarks;j++)if(marks[j].kind==STAFFLABEL)version=12;
     for(int a=0;a<cfg.count;a++)if(cfg.change[a][0].num||cfg.change[a][0].key)version=12;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);

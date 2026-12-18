@@ -449,7 +449,11 @@ static void key(int k,int shift){
     else if(k=='R'){s.rest=!s.rest;if(s.rest)s.pitch=center(a);}
     else if(k>='1'&&k<='8')put(16<<(k-'1'),0);
     else{
-        if(k>='A'&&k<='G')s.pitch+=((k-'A'+5-s.pitch+773)%7)-3;
+        if(k>='A'&&k<='G'){
+            s.pitch+=((k-'A'+5-s.pitch+773)%7)-3;
+            if(s.pitch<0)s.pitch+=7;
+            if(s.pitch>MAXPITCH)s.pitch-=7;
+        }
         else if(k==VK_UP)s.pitch++;
         else if(k==VK_DOWN)s.pitch--;
         else if(k==VK_OEM_4)s.pitch-=7;
