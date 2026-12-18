@@ -1,4 +1,4 @@
-/* Assembly owns the packed slices. The score buffers serve as scratch while
+/* Layout owns the packed slices. The score buffers serve as scratch while
    painting a page. Never serialize that scratch as the selected slice. */
 static int editorZoom,assemblyZoom,pageX,pageY,dragSlice=-1,dragY,dragOffset;
 static RECT sliceBox[MAX_SLICES],textBox[MAX_PAGE_TEXT];
@@ -6,13 +6,13 @@ static int pageTextIndex=-1,pageOverride=-1,dragText=-1;
 static POINT textStart;
 static PageText textOrigin;
 
-static int selectedY(int i){return nominalY[i]+MulDiv(placements[i].shift,1,4);}
+static int selectedY(int i){return nominalY[i]+placements[i].shift;}
 static const char *pageMessage;
 static int gapAbove(int i){return selectedY(i)-selectedY(i-1)-systemHeight[i-1];}
 static int inPageRange(int i){
     return rangeSlice>=0&&i>=min(sliceIndex,rangeSlice)&&i<=max(sliceIndex,rangeSlice);
 }
-/* Assembly owns separate history. Painting unpacks slices into the
+/* Layout owns separate history. Painting unpacks slices into the
    notation editor and must never participate in these transactions. */
 typedef struct {Slot slot[MAX_SLICES];Placement place[MAX_SLICES];int count,index,view;PageTexts texts;} PageState;
 static PageState pageHistory[32];
@@ -49,8 +49,8 @@ static int distributeSystems(void){
         y+=systemHeight[i-1];
         /* Round cumulative gaps so the last system never drifts. */
         int pos=y+MulDiv(freeSpace,i-lo,hi-lo);
-        shifts[i]=4*(pos-nominalY[i]);
-        if(magnitude(shifts[i])>60000){pageMessage="Distribution exceeds the offset limit.";return 0;}
+        shifts[i]=pos-nominalY[i];
+        if(magnitude(shifts[i])>MAX_SHIFT){pageMessage="Distribution exceeds the offset limit.";return 0;}
         if(pos!=selectedY(i))changed=1;
     }
     if(changed){
@@ -75,17 +75,17 @@ static void fillSlices(HWND boxList){
     SendMessageA(boxList,WM_SETREDRAW,TRUE,0);InvalidateRect(boxList,NULL,TRUE);
 }
 static void paginate(int count,const SystemSpec *pending){
-    int usable=usableHeight();pageCount=0;
+    int usable=pageSpan();pageCount=0;
     static SystemSpec tmp;
     for(int i=0;i<count;i++){
-        if(pending&&i==count-1){systemHeight[i]=systemRows(pending,1,NULL);continue;}
+        if(pending&&i==count-1){systemHeight[i]=MulDiv(systemRows(pending,1,NULL),specSpace(pending),10);continue;}
         Project *p=slices[i].data;
         readSpec(p,&tmp);
-        systemHeight[i]=systemRows(&tmp,1,NULL);
+        systemHeight[i]=MulDiv(systemRows(&tmp,1,NULL),specSpace(&tmp),10);
     }
     for(int start=0;start<count;){
         int end=start+1,sum=systemHeight[start];
-        while(end<count&&!placements[end].breakBefore&&sum+systemHeight[end]+100*(end-start)<=usable)
+        while(end<count&&!placements[end].breakBefore&&sum+systemHeight[end]+17500*(end-start)<=usable)
             sum+=systemHeight[end++];
         int y=0;
         for(int j=start;j<end;j++){
@@ -104,17 +104,17 @@ static void reflowAppend(const SystemSpec *next){
     for(int i=0;i<n;i++)oldY[i]=nominalY[i];
     paginate(n+1,next);
     for(int i=0;i<n;i++)if(placements[i].shift){
-        int shift=placements[i].shift+4*(oldY[i]-nominalY[i]);
-        placements[i].shift=magnitude(shift)<=60000?shift:0;
+        int shift=placements[i].shift+oldY[i]-nominalY[i];
+        placements[i].shift=magnitude(shift)<=MAX_SHIFT?shift:0;
     }
 }
-/* Repair only completely off-sheet systems, once on entering Assembly.
+/* Repair only completely off-sheet systems, once on entering Layout.
    Repainting must never change an offset or counteract Undo. */
 static void recoverOffPage(void){
     int changed=0;
     for(int i=0;i<sliceCount;i++){
-        int top=physical(paper.top)+selectedY(i);
-        if(!placements[i].shift||(top+systemHeight[i]>0&&top<physical(paper.height)))continue;
+        int top=10*paper.top+selectedY(i);
+        if(!placements[i].shift||(top+systemHeight[i]>0&&top<10*paper.height))continue;
         if(!changed)rememberPage();
         placements[i].shift=0;changed=1;
     }
@@ -167,20 +167,25 @@ static int arrangeSlice(int target,int remove){
 static void loadForPage(int i){
     unpackSlice(slices[i].data);
     painting=slices[i].positions;
-    if(painting&&(painting->width!=plateWidth()||painting->reference!=style.reference))painting=NULL;
+    if(painting&&(painting->width!=plateWidth()||painting->reference!=sliceSpace()))painting=NULL;
     fillPreview(!painting);
 }
 static void renderPacked(int i,int x,int top){
     loadForPage(i);
-    paintSystem(x,top,0);painting=NULL;
+    pageOriginX=MulDiv(x,zoom,10);
+    pageOriginY=MulDiv(top,zoom,10)+MulDiv(selectedY(i),zoom,PAGE_SCALE);
+    paintSystem(0,0,0);painting=NULL;
+    pageOriginX=pageOriginY=0;
 }
 /* Screen-only dimensions. Map the exact staff-line coordinates to
    device space before drawing the fixed-size lettering and arrows. */
 #define DIMENSION_GUTTER 88
 static void gapDimension(int i,int x,int y){
     int gap=gapAbove(i);
-    POINT tips[2]={{x,y+selectedY(i-1)+systemHeight[i-1]},{x,y+selectedY(i)}};
+    POINT tips[2]={{x,y},{x,y}};
     LPtoDP(dc,tips,2);
+    tips[0].y+=MulDiv(selectedY(i-1)+systemHeight[i-1],zoom,PAGE_SCALE);
+    tips[1].y+=MulDiv(selectedY(i),zoom,PAGE_SCALE);
     int state=deviceSpace();
     int a=tips[0].y,b=tips[1].y,mid=(a+b)/2;
     int axis=max(LEFT_PANEL+DIMENSION_GUTTER-8,tips[0].x-max(16,zoom*3));
@@ -193,7 +198,7 @@ static void gapDimension(int i,int x,int y){
     }
     int extra=outside?9:0;
     box(axis,min(a,b)-extra,1,magnitude(b-a)+1+2*extra,ink);
-    char text[32];formatSP(text,gap*4);lstrcatA(text," sp");
+    char text[32];unitText(text,gap,layoutUnit,1);
     SelectObject(dc,ui);SetTextColor(dc,ink);
     /* Keep pale lettering readable on both the page and gray desktop. */
     if(ink==GUIDE_INK){SetBkMode(dc,OPAQUE);SetBkColor(dc,RGB(62,77,94));}
@@ -237,7 +242,7 @@ static void removePageText(HWND win){
 static int pageTextMove(int x,int y,int commit){
     if(pageTextIndex<0)return 0;
     PageText *q=pageTexts.item+pageTextIndex;
-    int start=q->center?paper.width/2-MulDiv(textBox[pageTextIndex].right-textBox[pageTextIndex].left,style.reference,20*max(1,zoom)):q->x;
+    int start=q->center?paper.width/2-MulDiv(textBox[pageTextIndex].right-textBox[pageTextIndex].left,PAGE_SCALE,20*max(1,zoom)):q->x;
     int nx=start,ny=q->y;
     nx=max(0,min(paper.width,nx+x));ny=max(0,min(paper.height,ny+y));
     if((!x||nx==start)&&ny==q->y)return 0;
@@ -245,12 +250,12 @@ static int pageTextMove(int x,int y,int commit){
     if(x){q->center=0;q->x=nx;}q->y=ny;return 1;
 }
 
-static void drawAssembly(int x,int y){
+static void drawLayout(int x,int y){
     pageX=x;pageY=y;pageWarning=0;int prev=-1;
     for(int i=0;i<sliceCount;i++){
         SetRectEmpty(sliceBox+i);
         if(pageOf[i]!=assemblyPage)continue;
-        int top=y+selectedY(i),bottom=top+systemHeight[i];
+        int top=y+pageTicks(selectedY(i)),bottom=y+pageTicks(selectedY(i)+systemHeight[i]);
         int warn=top<y||bottom>y+usableHeight()||(prev>=0&&top<prev);
         prev=bottom;pageWarning|=warn;
         RECT *r=sliceBox+i;SetRect(r,x,top-18,x+usableWidth(),bottom+18);
@@ -258,10 +263,10 @@ static void drawAssembly(int x,int y){
         if(i==sliceIndex||i==rangeSlice||warn){
             COLORREF color=warn?RED:TEAL;
             int w=max(2,14/zoom);
-            box(x-22,top,w,systemHeight[i]+1,color);
+            box(x-22,top,w,bottom-top+1,color);
             box(x-22,top,14,w,color);box(x-22,bottom,14,w,color);
         }
-        renderPacked(i,x,top);pageWarning|=!!overflow;
+        renderPacked(i,x,y);pageWarning|=!!overflow;
     }
     for(int i=1;i<sliceCount;i++)if(pageOf[i]==assemblyPage&&pageOf[i-1]==assemblyPage)
         gapDimension(i,x,y);
@@ -270,18 +275,18 @@ static void drawAssembly(int x,int y){
 static void assemblyStatus(char *b){
     if(pageTextIndex>=0&&pageTextIndex<pageTexts.count){
         PageText *q=pageTexts.item+pageTextIndex;char x[32],y[32];
-        formatSP(x,4*physical(q->center?paper.width/2:q->x));formatSP(y,4*physical(q->y));
-        wsprintfA(b,"ASSEMBLY   Page %d   Text   X %s sp   Y %s sp   %s   Double-click edits",assemblyPage+1,x,y,q->center?"Centered":"Left aligned");
+        unitText(x,10*(q->center?paper.width/2:q->x),layoutUnit,1);unitText(y,10*q->y,layoutUnit,1);
+        wsprintfA(b,"LAYOUT   Page %d   Text   X %s   Y %s   %s   Double-click edits",assemblyPage+1,x,y,q->center?"Centered":"Left aligned");
         if(pageMessage){lstrcatA(b,"   ");lstrcatA(b,pageMessage);}return;
     }
-    if(pageOf[sliceIndex]!=assemblyPage){wsprintfA(b,"ASSEMBLY   Page %d   PTX adds page text   PgUp / PgDn change page",assemblyPage+1);return;}
+    if(pageOf[sliceIndex]!=assemblyPage){wsprintfA(b,"LAYOUT   Page %d   PTX adds page text   PgUp / PgDn change page",assemblyPage+1);return;}
 
-    char gap[24],off[24],w[24],h[24];mmString(w,paper.width);mmString(h,paper.height);
-    int i=sliceIndex;formatSP(off,placements[i].shift);
-    wsprintfA(b,"ASSEMBLY   %s x %s mm    Slice %d    Y offset %s sp",w,h,i+1,off);
+    char gap[24],off[24],w[24],h[24];unitText(w,paper.width*10,layoutUnit,0);unitText(h,paper.height*10,layoutUnit,1);
+    int i=sliceIndex;unitText(off,placements[i].shift,layoutUnit,1);
+    wsprintfA(b,"LAYOUT   %s x %s    Slice %d    Y offset %s",w,h,i+1,off);
     if(i&&pageOf[i]==pageOf[i-1]){
-        formatSP(gap,4*gapAbove(i));
-        wsprintfA(b+lstrlenA(b),"    Gap above %s sp",gap);
+        unitText(gap,gapAbove(i),layoutUnit,1);
+        wsprintfA(b+lstrlenA(b),"    Gap above %s",gap);
     }
     if(rangeSlice>=0)wsprintfA(b+lstrlenA(b),"   Systems %d-%d",min(i,rangeSlice)+1,max(i,rangeSlice)+1);
     if(pageMessage){lstrcatA(b,"   ");lstrcatA(b,pageMessage);}
@@ -292,7 +297,7 @@ static void assemblyMode(HWND win,int enter){
     if(enter==assembly)return;
     rangeSlice=-1;pageTextIndex=pageOverride=dragText=-1;pageMessage=NULL;pageHead=pagePast=pageFuture=0;
     if(enter){
-        if(!storeSlice()){notice="Unable to prepare Assembly.";return;}
+        if(!storeSlice()){notice="Unable to prepare Layout.";return;}
         holdSlices();editorZoom=zoom;assemblyZoom=0;assembly=1;listDirty=1;
         clearEdits();cancelSpan();selected=signStaff=-1;noteFocus=0;
         preparePages();recoverOffPage();
@@ -345,7 +350,7 @@ static void navigateSlice(HWND win,int op){
 }
 static void shiftSlice(HWND win,int value){
     if(pageOf[sliceIndex]!=assemblyPage)return;
-    value=min(60000,max(-60000,value));
+    value=min(MAX_SHIFT,max(-MAX_SHIFT,value));
     if(dragSlice<0&&value!=placements[sliceIndex].shift)rememberPage();
     pageMessage=NULL;placements[sliceIndex].shift=value;
     InvalidateRect(win,NULL,FALSE);
@@ -378,15 +383,16 @@ static INT_PTR CALLBACK sliceProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     return FALSE;
 }
 static void sliceDialog(HWND win){launchPanel(win,sliceProc);}
-static void setMM(HWND w,int id,int value){char buf[24];mmString(buf,value);SetDlgItemTextA(w,id,buf);}
-static int getMM(HWND w,int id){char buf[24];GetDlgItemTextA(w,id,buf,24);return mmValue(buf);}
+static int dialogUnit;
+static void setMM(HWND w,int id,int value){char buf[24];unitText(buf,10*value,dialogUnit,0);SetDlgItemTextA(w,id,buf);}
+static int getMM(HWND w,int id){char buf[24];GetDlgItemTextA(w,id,buf,24);return pageValue(buf,dialogUnit);}
 static void applyPaper(Paper p){
     paper=p;listDirty=1;panX=scrollY=0;follow=1;
     if(assembly){rangeSlice=-1;pagePast=pageFuture=0;pageMessage=NULL;preparePages();}
 }
 static INT_PTR CALLBACK pageProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
-        SetWindowTextA(w,"Ursus - Project page setup");
+        dialogUnit=layoutUnit;SetWindowTextA(w,"Ursus - Page setup");
         SetWindowPos(w,NULL,0,0,382,335,SWP_NOMOVE|SWP_NOZORDER);
         field(w,0,"STATIC","Paper",14,17,75,0);
         HWND list=field(w,50,"COMBOBOX","",98,12,248,CBS_DROPDOWNLIST|WS_VSCROLL);
@@ -405,7 +411,11 @@ static INT_PTR CALLBACK pageProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
             field(w,0,"STATIC",labels[i],x,y+4,68,0);
             field(w,51+i,"EDIT","",x+80,y,78,ES_AUTOHSCROLL);setMM(w,51+i,v[i]);
         }
-        field(w,0,"STATIC","Margins and paper dimensions in mm",14,99,332,0);
+        field(w,0,"STATIC","Layout units",14,99,130,0);
+        HWND unit=field(w,58,"COMBOBOX","",154,94,104,CBS_DROPDOWNLIST|WS_VSCROLL);
+        MoveWindow(unit,154,94,104,145,TRUE);
+        for(int j=0;j<5;j++)SendMessageA(unit,CB_ADDSTRING,0,(LPARAM)units[j]);
+        SendMessageA(unit,CB_SETCURSEL,dialogUnit,0);
         field(w,57,"BUTTON","Rotate",14,204,80,BS_PUSHBUTTON);
         field(w,0,"STATIC","Applies to all slices",107,209,240,0);
         field(w,IDOK,"BUTTON","Apply",158,245,90,BS_DEFPUSHBUTTON);
@@ -414,7 +424,17 @@ static INT_PTR CALLBACK pageProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     }
     if(msg==WM_CLOSE||(msg==WM_COMMAND&&LOWORD(wp)==IDCANCEL)){EndDialog(w,0);return TRUE;}
     if(msg!=WM_COMMAND)return FALSE;
-    if(LOWORD(wp)==50&&HIWORD(wp)==CBN_SELCHANGE){
+    if(LOWORD(wp)==58&&HIWORD(wp)==CBN_SELCHANGE){
+        int v[6];for(int i=0;i<6;i++){
+            v[i]=getMM(w,51+i);
+            if(v[i]<0){
+                SendDlgItemMessageA(w,58,CB_SETCURSEL,dialogUnit,0);
+                SetFocus(GetDlgItem(w,51+i));MessageBeep(MB_ICONEXCLAMATION);return TRUE;
+            }
+        }
+        dialogUnit=SendDlgItemMessageA(w,58,CB_GETCURSEL,0,0);
+        for(int i=0;i<6;i++)setMM(w,51+i,v[i]);
+    }else if(LOWORD(wp)==50&&HIWORD(wp)==CBN_SELCHANGE){
         int i=SendDlgItemMessageA(w,50,CB_GETCURSEL,0,0);
         if(i>=0&&i<NFORMATS){setMM(w,51,formats[i].w);setMM(w,52,formats[i].h);}
     }else if(LOWORD(wp)==57){
@@ -423,13 +443,17 @@ static INT_PTR CALLBACK pageProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     }else if(LOWORD(wp)==IDOK){
         Paper p={getMM(w,51),getMM(w,52),getMM(w,53),getMM(w,55),getMM(w,54),getMM(w,56)};
         if(!validPaper(p)){MessageBoxA(w,"Use positive dimensions up to 1500 mm and leave at least 50 mm inside the margins.","Page setup",MB_OK);return TRUE;}
-        applyPaper(p);EndDialog(w,1);
+        layoutUnit=dialogUnit;applyPaper(p);EndDialog(w,1);
     }else return FALSE;
     return TRUE;
 }
 static void pageDialog(HWND win){launchPanel(win,pageProc);}
 static int pageAction(HWND win,const char *v){
-    if(!lstrcmpA(v,"ASM"))switchWorkspace(win,VK_F11);
+    if(!lstrcmpA(v,"ASM")||!lstrcmpA(v,"LAY"))switchWorkspace(win,VK_F5);
+    else if(lstrlenA(v)>4&&v[0]=='U'&&v[1]=='N'&&v[2]=='T'&&v[3]==' '){
+        int u=unitIndex(v+4);if(u<0){notice="UNT mm, cm, in, pt or pc";pageMessage=notice;return 1;}
+        layoutUnit=u;pageMessage=NULL;
+    }
     else if(!lstrcmpA(v,"NXT"))navigateSlice(win,514);
     else if(!lstrcmpA(v,"PRE"))navigateSlice(win,515);
     else if(!lstrcmpA(v,"NXS"))navigateSlice(win,516);
@@ -445,9 +469,9 @@ static int pageAction(HWND win,const char *v){
         }
         Paper next=paper;
         if(*v=='M'&&count==4){
-            next.left=mmValue(words[0]);next.top=mmValue(words[1]);next.right=mmValue(words[2]);next.bottom=mmValue(words[3]);
+            next.left=pageValue(words[0],layoutUnit);next.top=pageValue(words[1],layoutUnit);next.right=pageValue(words[2],layoutUnit);next.bottom=pageValue(words[3],layoutUnit);
         }else if(*v=='P'&&count==2){
-            next.width=mmValue(words[0]);next.height=mmValue(words[1]);
+            next.width=pageValue(words[0],layoutUnit);next.height=pageValue(words[1],layoutUnit);
         }else{
             next.width=0;
             if(*v=='P'&&count==1)for(int i=0;i<NFORMATS;i++)if(!lstrcmpA(words[0],formats[i].code)){
@@ -455,7 +479,7 @@ static int pageAction(HWND win,const char *v){
             }
         }
         if(!validPaper(next)){
-            if(setup)lstrcpyA(feedback,"PAG A4 or PAG width height. MGN left top right bottom in mm.");
+            if(setup)lstrcpyA(feedback,"PAG A4 or PAG width height. MGN left top right bottom. Units: mm cm in pt pc.");
             else MessageBeep(MB_ICONEXCLAMATION);
             SendMessageA(entry,EM_SETSEL,0,-1);InvalidateRect(win,NULL,FALSE);return 1;
         }
@@ -466,8 +490,8 @@ static int pageAction(HWND win,const char *v){
         }else if(lstrlenA(v)>4&&v[0]=='P'&&v[1]=='T'&&v[2]=='X'&&v[3]==' '){
             char buf[256];lstrcpynA(buf,v+4,256);char *p=buf;while(*p&&*p!=' ')p++;
             if(*p)*p++=0;while(*p==' ')p++;
-            int center=!lstrcmpA(buf,"CENTER"),x=center?paper.width/2:MulDiv(readSp(buf),style.reference,100),y=MulDiv(readSp(p),style.reference,100);
-            if(x<0||y<0||x>paper.width||y>paper.height)pageMessage="PTX CENTER y or PTX x y, positions in sp from page origin.";
+            int center=!lstrcmpA(buf,"CENTER"),x=center?paper.width/2:pageValue(buf,layoutUnit),y=pageValue(p,layoutUnit);
+            if(x<0||y<0||x>paper.width||y>paper.height)pageMessage="PTX CENTER y or PTX x y, from page origin (mm, cm, in, pt, pc).";
             else editPageText(win,-1,x,y,center);
         }else if(!lstrcmpA(v,"PXC")){
             if(pageTextIndex>=0&&!pageTexts.item[pageTextIndex].center){rememberPage();pageTexts.item[pageTextIndex].center=1;}
@@ -482,6 +506,12 @@ static int pageAction(HWND win,const char *v){
         else if(lstrlenA(v)>4&&v[0]=='S'&&v[1]=='L'&&v[2]=='M'&&v[3]==' ')arrangeSlice(decimal(v+4)-1,0);
         else if(!lstrcmpA(v,"DST"))distributeSystems();
         else if(!lstrcmpA(v,"RST"))shiftSlice(win,0);
+        else if(lstrlenA(v)>4&&v[0]=='Y'&&v[1]=='O'&&v[2]=='F'&&v[3]==' '){
+            const char *p=v+4;int neg=*p=='-';if(neg||*p=='+')p++;
+            int um=lengthUM(p,layoutUnit);
+            if(um<0)pageMessage="YOF -2mm or YOF 6pt";
+            else shiftSlice(win,neg?-um:um);
+        }
         else if(*v){MessageBeep(MB_ICONEXCLAMATION);SendMessageA(entry,EM_SETSEL,0,-1);return 1;}
     }else return 0;
     SetWindowTextA(entry,"");if(setup){feedback[0]=0;SetFocus(entry);}else SetFocus(win);
@@ -512,10 +542,10 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         pageTexts.item[dragText]=textOrigin;dragText=-1;InvalidateRect(win,NULL,FALSE);return 1;
     }
     if((msg==WM_MOUSEMOVE||msg==WM_LBUTTONUP)&&dragText>=0){
-        int dx=snapUnit(MulDiv((short)LOWORD(lp)-textStart.x,40,zoom),grid);
-        int dy=snapUnit(MulDiv((short)HIWORD(lp)-textStart.y,40,zoom),grid);
+        int dx=snapUnit(MulDiv((short)LOWORD(lp)-textStart.x,PAGE_SCALE,zoom),pageStep(0));
+        int dy=snapUnit(MulDiv((short)HIWORD(lp)-textStart.y,PAGE_SCALE,zoom),pageStep(0));
         pageTexts.item[dragText]=textOrigin;
-        int changed=pageTextMove(MulDiv(dx,style.reference,400),MulDiv(dy,style.reference,400),msg==WM_LBUTTONUP);
+        int changed=pageTextMove(MulDiv(dx,1,10),MulDiv(dy,1,10),msg==WM_LBUTTONUP);
         if(msg==WM_LBUTTONUP){dragText=-1;ReleaseCapture();if(changed)pageMessage="Page text moved";}
         InvalidateRect(win,NULL,FALSE);return 1;
     }
@@ -523,8 +553,8 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         placements[dragSlice].shift=dragOffset;dragSlice=-1;InvalidateRect(win,NULL,FALSE);return 1;
     }
     if((msg==WM_MOUSEMOVE||msg==WM_LBUTTONUP)&&dragSlice>=0){
-        int d=MulDiv((short)HIWORD(lp)-dragY,40,zoom);
-        shiftSlice(win,dragOffset+snapUnit(d,grid));
+        int d=MulDiv((short)HIWORD(lp)-dragY,PAGE_SCALE,zoom);
+        shiftSlice(win,dragOffset+snapUnit(d,pageStep(0)));
         if(msg==WM_LBUTTONUP){
             int value=placements[dragSlice].shift;
             if(value!=dragOffset){
@@ -544,7 +574,7 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     int ctrl=GetKeyState(VK_CONTROL)<0;
     if(ctrl&&wp=='Z')restorePage(win,GetKeyState(VK_SHIFT)<0);
     else if(pageTextIndex>=0&&(wp>=VK_LEFT&&wp<=VK_DOWN)){
-        int step=MulDiv(GetKeyState(VK_SHIFT)<0?40:grid?grid:4,style.reference,400);
+        int step=MulDiv(pageStep(GetKeyState(VK_SHIFT)<0),1,10);
         pageTextMove((wp==VK_RIGHT?step:wp==VK_LEFT?-step:0),(wp==VK_DOWN?step:wp==VK_UP?-step:0),1);InvalidateRect(win,NULL,FALSE);
     }else if(pageTextIndex>=0&&wp==VK_DELETE)removePageText(win);
     else if(pageTextIndex>=0&&wp==VK_RETURN)editPageText(win,pageTextIndex,0,0,0);
@@ -553,7 +583,7 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     else if(wp=='D'&&!ctrl){distributeSystems();InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_ESCAPE&&rangeSlice>=0){rangeSlice=-1;pageMessage=NULL;InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_UP||wp==VK_DOWN){
-        int d=GetKeyState(VK_SHIFT)<0?40:grid?grid:4;
+        int d=pageStep(GetKeyState(VK_SHIFT)<0);
         shiftSlice(win,placements[sliceIndex].shift+(wp==VK_DOWN?d:-d));
     }else if(wp==VK_HOME)shiftSlice(win,0);
     else if(wp=='B'&&!(lp&(1L<<30)))toggleBreak(win);
@@ -571,7 +601,7 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         }
     }else if(ctrl&&wp=='0'){assemblyZoom=0;panX=scrollY=0;InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_OEM_2||wp==VK_DIVIDE)SetFocus(entry);
-    else if(wp==VK_F1)MessageBoxA(win,"Left / Right   Select slice\nShift+click or Shift+Left/Right   Extend on this page\nD or DST   Distribute gaps between fixed systems\nCtrl+Z / Ctrl+Shift+Z   Undo / redo placement\nUp / Down   Nudge   Shift for 1 sp\nHome   Reset\nB   Toggle page break before slice\nPgUp / PgDn   Change page\nCtrl+wheel   Zoom   Ctrl+0   Fit\nEnter   Engrave selected slice","Assembly",MB_OK);
+    else if(wp==VK_F1)MessageBoxA(win,"Left / Right   Select slice\nShift+click or Shift+Left/Right   Extend on this page\nD or DST   Distribute gaps between fixed systems\nCtrl+Z / Ctrl+Shift+Z   Undo / redo placement\nUp / Down   Nudge   Shift for large step\nUNT mm / cm / in / pt / pc    YOF -2mm   Slice offset\nHome   Reset\nB   Toggle page break before slice\nPgUp / PgDn   Change page\nCtrl+wheel   Zoom   Ctrl+0   Fit\nEnter   Engrave selected slice","Layout",MB_OK);
     else if(wp==VK_F8||(wp>=VK_F2&&wp<=VK_F5)||wp==VK_F11||wp==VK_F12||(ctrl&&(wp=='S'||wp=='O'||wp=='N')))return 0;
     return 1;
 }

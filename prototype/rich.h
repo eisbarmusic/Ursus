@@ -18,7 +18,7 @@ static void richPass(RichLabel *q,int a,int x,int y,RECT *bounds,int draw){
     for(int i=0;i<q->count;i++){
         TextRun *r=&q->run[i];
         int n=(i+1<q->count?q->run[i+1].start:lstrlenW(q->chars))-r->start;
-        int h=max(1,MulDiv(r->twips,254000,1440*(a<0?style.reference:staffSpace(a))));
+        int h=max(1,MulDiv(r->twips,254000,1440*(a<0?PAGE_SCALE:staffSpace(a))));
         HFONT font=CreateFontW(-h,0,0,0,r->flags&1?700:400,r->flags&2,0,0,DEFAULT_CHARSET,0,0,0,0,r->family);
         HGDIOBJ prev=SelectObject(dc,font);
         TEXTMETRICW tm={0};SIZE sz={0};
@@ -330,6 +330,19 @@ static void textDialog(HWND owner){
     InvalidateRect(owner,NULL,FALSE);
 }
 static void staffLabelDialog(HWND owner,int a,int b){
+    if(setup){
+        int i=0;
+        while(i<setupCount&&(setupMarks[i].kind!=STAFFLABEL||setupMarks[i].a!=a||setupMarks[i].code!=b))i++;
+        if(i==MAXMARK){lstrcpyA(feedback,"Mark limit reached.");return;}
+        if(editRichDialog(owner,i==setupCount?NULL:setupMarks+i)){
+            Mark *m=setupMarks+i;
+            if(i==setupCount){
+                ZeroMemory(m,sizeof *m);m->kind=STAFFLABEL;m->a=a;m->code=b;m->side=-1;setupCount++;
+            }
+            m->rich=working;labelsChanged=1;
+        }
+        return;
+    }
     textGroupTop=a;textGroupBottom=b;textDialog(owner);textGroupTop=-1;
 }
 

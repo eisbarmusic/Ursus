@@ -1,6 +1,6 @@
 /* Modal native dialog. Hidden page controls retain uncommitted text. */
 enum {HS_LIST=301,HS_OPEN,HS_SAVE,HS_RESET,HS_APPLY,HS_NAME,HS_HELP,HS_GROUP,HS_INPUT=400,HS_LABEL=500,HS_UNIT=600,HS_FONT=700,HS_FONT_LABEL};
-static const WCHAR *sections[]={L"Staff and plate",L"Spacing",L"Stems and beams",L"Slurs and taper",L"Ties",L"Grace and cue",L"Text"};
+static const WCHAR *sections[]={L"Staff and plate",L"Spacing",L"Stems and beams",L"Slurs and taper",L"Ties",L"Grace and cue",L"Text",L"Brackets"};
 static const WCHAR *hints[]={
  L"Explicit staff sizes and plate widths set in Setup take precedence over these defaults.",
  L"The minimum gap is used when space is tight. Even tuplets keep their first and last notes aligned.",
@@ -8,7 +8,8 @@ static const WCHAR *hints[]={
  L"Tip and center thickness control the shared S-shaped taper of slurs and ties. Lift affects slurs only.",
  L"Inset moves both ends inward. Offset moves the tips away from the pitch. Lift controls the arch.",
  L"Cue graces multiply both sizes. The gap runs between notehead edges. Duration spacing applies only within a grace group.",
- L"Point sizes apply to newly entered text and templates. Existing text keeps its own formatting."
+ L"Point sizes apply to newly entered text and templates. Existing text keeps its own formatting.",
+ L"Overlap moves the hooks inward. Extra gap moves the bracket outward. Subbracket gap is measured between shafts."
 };
 static WCHAR draftPath[MAX_PATH];
 static int filling,modified,stylePage;
@@ -25,7 +26,7 @@ static void hsName(HWND w){
     SetDlgItemTextW(w,HS_NAME,buf);
 }
 static void hsPage(HWND w,int page){
-    if(page<0||page>=7)return;
+    if(page<0||page>=8)return;
     stylePage=page;
     SendDlgItemMessageW(w,HS_LIST,LB_SETCURSEL,page,0);
     SetDlgItemTextW(w,HS_GROUP,sections[page]);
@@ -121,10 +122,10 @@ static void hsBuild(HWND w){
     hsItem(w,HS_OPEN,L"BUTTON",L"&Open...",WS_TABSTOP,334,9,83,24);
     hsItem(w,HS_SAVE,L"BUTTON",L"&Save As...",WS_TABSTOP,423,9,94,24);
     HWND list=hsItem(w,HS_LIST,L"LISTBOX",L"",WS_TABSTOP|WS_BORDER|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,12,46,132,230);
-    for(int i=0;i<7;i++)SendMessageW(list,LB_ADDSTRING,0,(LPARAM)sections[i]);
+    for(int i=0;i<8;i++)SendMessageW(list,LB_ADDSTRING,0,(LPARAM)sections[i]);
     hsItem(w,HS_GROUP,L"BUTTON",L"",BS_GROUPBOX,154,40,363,236);
     hsItem(w,HS_HELP,L"STATIC",L"",0,168,220,334,48);
-    int rows[7]={0};
+    int rows[8]={0};
     for(int i=0;i<FIELD_COUNT;i++){
         const StyleField *f=fields+i;
         int y=62+31*rows[f->page]++;

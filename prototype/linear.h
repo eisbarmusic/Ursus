@@ -23,9 +23,12 @@ static void drawLinear(int i,int x,int end,int origin){
         y=(pitchCenter(a,m->t)-nearPitch(l,1))*5-8;
         z=(pitchCenter(a,m->t)-nearPitch(l,0))*5+8;
     }else if(m->kind!=LIN){
-        if(!l->n||!r->n)return;
-        y=(pitchCenter(a,m->t)-nearPitch(l,m->side<0))*5;
-        z=(pitchCenter(a,m->end)-nearPitch(r,m->side<0))*5;
+        if(m->code>0&&m->code<524288){
+            y=(m->code/1024-256)*5;z=(m->code%1024-256)*5;
+        }else{
+            if(l->n)y=(pitchCenter(a,m->t)-nearPitch(l,m->side<0))*5;
+            if(r->n)z=(pitchCenter(a,m->end)-nearPitch(r,m->side<0))*5;
+        }
         int inset=min(11,max(0,(end-x-4)/2));
         if(m->edge>=0)x+=inset;
         if(m->edge<=0)end-=inset;

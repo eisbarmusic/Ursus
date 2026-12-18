@@ -91,7 +91,7 @@ static void writeSpec(Project *p,const SystemSpec *c){
 typedef struct {int a,t;Event e;} Onset;
 /* Versions 1 and 2 have the same fixed onset prefix. */
 #define OLD_ONSET ((unsigned)FIELD_OFFSET(Onset,e.signX))
-static unsigned onsetSize(unsigned version){return version<3?OLD_ONSET:version==3?FIELD_OFFSET(Onset,e.countGrace):version<6?FIELD_OFFSET(Onset,e.restSteps):version==6?FIELD_OFFSET(Onset,e.barRest):version<13?FIELD_OFFSET(Onset,e.cross):sizeof(Onset);}
+static unsigned onsetSize(unsigned version){return version<3?OLD_ONSET:version==3?FIELD_OFFSET(Onset,e.countGrace):version<6?FIELD_OFFSET(Onset,e.restSteps):version==6?FIELD_OFFSET(Onset,e.barRest):version<13?FIELD_OFFSET(Onset,e.cross):version<15?FIELD_OFFSET(Onset,e.slot):version<16?FIELD_OFFSET(Onset,e.innerOffset):version<17?FIELD_OFFSET(Onset,e.tremDelta):sizeof(Onset);}
 static unsigned markSize(unsigned version){return version==1?OLD_MARK_SIZE:version<4?FIELD_OFFSET(Mark,cue):version==4?FIELD_OFFSET(Mark,hidden):version<7?FIELD_OFFSET(Mark,line):version<8?FIELD_OFFSET(Mark,edge):sizeof(Mark);}
 static DWORD checksum(Project *p,DWORD size){
     DWORD h=2166136261u;
@@ -102,7 +102,7 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     static SystemSpec spec;SystemSpec *c=&spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>13)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>17)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
        checksum(p,size)!=p->checksum)return 0;
@@ -116,7 +116,8 @@ static int validProject(Project *p,DWORD size){
     if(p->version>=6&&(!validPairs(c)||(unsigned)c->pageHeight>5000||(unsigned)c->pageTop>5001))return 0;
     for(int j=0;j<c->group;j++){
         Group g=c->layers[j];
-        if(g.top<0||g.bottom<=g.top||g.bottom>=c->count||g.kind<1||g.kind>(p->version>=11?6:2))return 0;
+        if(g.top<0||g.bottom<=g.top||g.bottom>=c->count||g.kind<1||g.kind>(p->version>=14?SUBBRACKET:p->version>=11?6:2))return 0;
+        if(g.kind==SUBBRACKET&&bracketParent(c,j,g.top,g.bottom)<0)return 0;
     }
     for(int a=0;a<STAVES;a++){
         if((unsigned)c->bass[a]>=(p->version<8?2:C_COUNT))return 0;
@@ -139,6 +140,8 @@ static int validProject(Project *p,DWORD size){
         Onset record={0};unsigned bytes=onsetSize(p->version);
         CopyMemory(&record,o+i*bytes,bytes);
         int a=record.a,t=record.t;Event *e=&record.e;
+        for(int k=0;k<4;k++)if(e->tremDelta[k] < -480||e->tremDelta[k]>480)return 0;
+        if(e->cut>8||e->trem < -4||e->trem>4||e->innerHide>1||e->innerMode>2)return 0;
         if(e->cross < -1||e->cross>1||e->bracketMode>2||e->hideNumber>1)return 0;
         if(a<0||a>=c->count||a<prev||t<0||t>=barStart(c,a,c->bars)||(a==prev&&t<next)||
            t+e->dur>barStart(c,a,barAt(c,a,t)+1)||e->n>MAXNOTES||e->dots>4||
@@ -146,6 +149,7 @@ static int validProject(Project *p,DWORD size){
            (e->actual&&(!e->written||!e->normal||e->index>=e->actual))||
            (e->beamEnd&&(e->beamEnd<=t||e->beamEnd>=barStart(c,a,c->bars)))||
            (!e->dur&&((!e->clef&&!e->countGrace)||e->n||e->beamEnd)))return 0;
+        if(!slotValid(e,t,barStart(c,a,barAt(c,a,t)+1))||(e->slot.unit&&slotStart(t,e)<barStart(c,a,barAt(c,a,t))))return 0;
         if(p->version>=10&&(e->stemY < -320||e->stemY>320))return 0;
         if((unsigned)e->barRest>1||e->xOffset < -3200||e->xOffset>3200)return 0;
         if(e->barRest&&(e->n||e->written!=WHOLE||t!=barStart(c,a,barAt(c,a,t))||
@@ -190,7 +194,7 @@ static int validProject(Project *p,DWORD size){
 static Project *packSlice(DWORD *bytes){
     Score *src=s.preview?&draft:&s;
     /* Leave slices that use only legacy features readable by 22c. */
-    int count=0,version=7,stemOffsets=0,extended=0,wide=cfg.count>LEGACY_STAVES||cfg.group>LEGACY_GROUPS||cfg.left>5000||cfg.right>5000;
+    int count=0,version=7,stemOffsets=0,tips=0,details=0,extended=0,flexible=0,wide=cfg.count>LEGACY_STAVES||cfg.group>LEGACY_GROUPS||cfg.left>5000||cfg.right>5000;
     for(int a=0;a<STAVES;a++)
         if(cfg.bass[a]>1||cfg.next[a].clef||cfg.next[a].sig.num||cfg.next[a].sig.key)version=8;
     for(int i=0;i<nmarks;i++)if(marks[i].edge)version=8;
@@ -199,6 +203,10 @@ static Project *packSlice(DWORD *bytes){
         if(e->clef>2)version=8;
         if(e->cross||e->numberX||e->numberY||e->bracketX||e->bracketY||e->hideNumber||e->bracketMode)extended=1;
         if(e->stemY)stemOffsets=1;
+        if(e->slot.unit)flexible=1;
+        for(int k=0;k<4;k++)if(e->tremDelta[k])tips=1;
+        if(e->cut||e->trem||e->innerMode||e->innerHide)details=1;
+        for(int k=0;k<4;k++)if(e->fine[k]||e->innerOffset[k])details=1;
         for(int j=0;j<e->n;j++)if(e->p[j]>60)wide=1;
         for(int j=0;j<e->countGrace;j++)if(e->grace[j].pitch>60)wide=1;
         if(e->dur||e->clef||e->countGrace)count++;
@@ -212,6 +220,10 @@ static Project *packSlice(DWORD *bytes){
     for(int j=0;j<nmarks;j++)if(marks[j].kind==STAFFLABEL)version=12;
     for(int a=0;a<cfg.count;a++)if(cfg.change[a][0].num||cfg.change[a][0].key)version=12;
     if(extended)version=13;
+    for(int i=0;i<cfg.group;i++)if(cfg.layers[i].kind==SUBBRACKET)version=14;
+    if(flexible)version=15;
+    if(details)version=16;
+    if(tips)version=17;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;writeSpec(p,&cfg);
@@ -250,6 +262,7 @@ static void unpackSlice(Project *p){
         for(int i=0;i<nmarks;i++){
             ZeroMemory(marks+i,sizeof(Mark));
             CopyMemory(marks+i,(o+p->count*onsetSize(p->version))+i*markSize(p->version),markSize(p->version));
+            freezeLineHeight(marks+i);
             if(p->version>=2)continue;
             for(int j=0;j<5;j++){marks[i].delta[j].x*=4;marks[i].delta[j].y*=4;}
         }
@@ -274,11 +287,11 @@ static Positions *freezePositions(void){
         Event *e=&s.notes[a][t];
         if(e->dur||e->clef||e->countGrace||t==endOf(a))count++;
     }
-    Positions *p=GlobalAlloc(GPTR,sizeof *p+count*sizeof(PlacedOnset));
+    Positions *p=GlobalAlloc(GPTR,sizeof *p+(count+2*nmarks)*sizeof(PlacedOnset));
     if(!p)return NULL;
     /* Resolve the same frozen constraints as the editor at origin zero.
        Never call captureSpacing here. Uncommitted offsets stay graphical. */
-    p->width=plateWidth();p->reference=style.reference;
+    p->width=plateWidth();p->reference=sliceSpace();
     layout(cfg.left+systemHeadWidth(),p->width-cfg.right);
     p->extra=overflow;
     for(int a=0;a<cfg.count;a++){
@@ -289,6 +302,11 @@ static Positions *freezePositions(void){
             if(e->dur||e->clef||e->countGrace||t==endOf(a))
                 p->onset[p->count++]=(PlacedOnset){xpos[a][t],t,a,onsetGap[a][t]};
         }
+    }
+    for(int i=0;i<nmarks;i++)if(byTime(marks[i].kind)){
+        int a=marks[i].a,t=marks[i].t,u=marks[i].end;
+        p->onset[p->count++]=(PlacedOnset){rhythmX[a][t],t,a+STAVES,0};
+        p->onset[p->count++]=(PlacedOnset){rhythmX[a][u],u,a+STAVES,0};
     }
     return p;
 }
@@ -303,6 +321,7 @@ static int restorePositions(int origin){
     }
     for(int i=0;i<p->count;i++){
         PlacedOnset q=p->onset[i];
+        if(q.staff>=STAVES){rhythmX[q.staff-STAVES][q.tick]=origin+q.x;continue;}
         xpos[q.staff][q.tick]=origin+q.x;onsetGap[q.staff][q.tick]=q.gap;
     }
     return 1;
@@ -358,7 +377,8 @@ static int saveProject(const WCHAR *path){
         size+=4+slices[i].bytes;
     }
     Book *p=GlobalAlloc(GPTR,size);if(!p)return 0;
-    p->magic=BOOK_MAGIC;p->version=pageTexts.count?3:2;p->count=sliceCount;p->current=sliceIndex;
+    p->magic=BOOK_MAGIC;p->version=pageTexts.count?3:2;
+    for(int i=0;i<sliceCount;i++)if(placements[i].shift)p->version=pageTexts.count?5:4;p->count=sliceCount;p->current=sliceIndex;
     lstrcpynW(p->styleFile,*missingStyle?missingStyle:activeStylePath,MAX_PATH);
     PageData *pages=(PageData *)(p+1);pages->sheet=paper;
     CopyMemory(pages->placement,placements,sizeof placements);
@@ -420,15 +440,15 @@ static int openProject(const WCHAR *path){
     PageData *pages=NULL;PageTexts *texts=NULL;
     if(multi){
         count=book->count;current=book->current;off=sizeof(Book);
-        ok=size>=sizeof(Book)&&book->version>=1&&book->version<=3&&book->hash==checksum((Project *)book,size)&&count>0&&count<=MAX_SLICES&&
+        ok=size>=sizeof(Book)&&book->version>=1&&book->version<=5&&book->hash==checksum((Project *)book,size)&&count>0&&count<=MAX_SLICES&&
            current>=0&&current<count&&!book->styleFile[MAX_PATH-1];
         if(ok&&book->version>=2){
             off+=sizeof(PageData);pages=(PageData *)(book+1);
             ok=off<=size&&validPaper(pages->sheet);
             for(int j=0;ok&&j<count;j++)if((unsigned)pages->placement[j].breakBefore>1||
-                pages->placement[j].shift < -60000||pages->placement[j].shift>60000)ok=0;
+                pages->placement[j].shift < -(book->version>=4?MAX_SHIFT:60000)||pages->placement[j].shift>(book->version>=4?MAX_SHIFT:60000))ok=0;
         }
-        if(ok&&book->version==3){texts=(PageTexts *)(data+off);off+=sizeof(PageTexts);ok=off<=size&&validPageTexts(texts);}
+        if(ok&&(book->version==3||book->version==5)){texts=(PageTexts *)(data+off);off+=sizeof(PageTexts);ok=off<=size&&validPageTexts(texts);}
     }
     static Slot incoming[MAX_SLICES];ZeroMemory(incoming,sizeof incoming);
     int built=0;
@@ -454,6 +474,8 @@ static int openProject(const WCHAR *path){
         sliceCount=count;sliceIndex=current;appending=0;
         unpackSlice(slices[current].data);resetView();
         loadProjectStyle(path,multi?book->styleFile:NULL);
+        if(pages&&book->version<4)for(int i=0;i<count;i++)
+            placements[i].shift=MulDiv(placements[i].shift,style.reference,40);
     }else{
         ok=0;for(int i=0;i<built;i++)GlobalFree(incoming[i].data);
     }

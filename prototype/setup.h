@@ -2,6 +2,8 @@ static void textDialog(HWND owner);
 static void staffLabelDialog(HWND owner,int a,int b);
 /* Setup edits a copy of the layout. The music remains untouched until acceptance. */
 static int savedScroll,topIndex,target;
+static Mark setupMarks[MAXMARK];
+static int setupCount,labelsChanged;
 static HWND entry;
 static int whichBar,whichStaff,initialOverride;
 static SystemSpec saved,pending;
@@ -53,6 +55,8 @@ static void ask(int step,const char *hint){
 static void ready(void){ask(COMMAND,setup==ENGRAVE_LAYOUT?"Engrave layout":setup==EDIT_SYSTEM?"Edit system":"New system");}
 static void openSetup(HWND win,int mode){
     if(!setup){
+        setupCount=mode==NEW_SYSTEM?0:nmarks;labelsChanged=0;
+        CopyMemory(setupMarks,marks,setupCount*sizeof(Mark));
         cancelSpan();savedPaper=paper;saved=cfg;savedScroll=scrollY;setup=mode;
         if(mode==NEW_SYSTEM){paper=defaultPaper;appending=0;cfg=initial;scrollY=0;}
     }
@@ -127,6 +131,11 @@ static void finishSetup(HWND win,int apply){
         if(mode==ENGRAVE_LAYOUT)s.aligned=1;
         notice="Layout applied   /   Shift+F5 to edit again";
     }
+    if(apply&&labelsChanged){
+        nmarks=setupCount;CopyMemory(marks,setupMarks,nmarks*sizeof(Mark));
+        selected=-1;clearMarked();past=future=0;
+    }
+    labelsChanged=0;
     setup=appending=0;follow=1;listDirty=1;
     SetWindowTextA(entry,"");ready();SetFocus(win);
     InvalidateRect(win,NULL,FALSE);
@@ -274,10 +283,10 @@ static const char *answer(HWND win,char *v){
         if(!lstrcmpA(v,"ALL"))whichStaff=-1;
         else if(staff>=0&&staff<cfg.count)whichStaff=staff;
         else return "Choose a staff or ALL.";
-        ask(RSIZE,"0-8 or 1.75mm");return NULL;
+        ask(RSIZE,"0-8, DEFAULT or 1.75mm");return NULL;
     }else if(stage==RSIZE){
         int size=parseSize(v);
-        if(!size)return "Enter 0-8 or 0.5mm to 3.5mm per sp.";
+        if(!size&&lstrcmpA(v,"DEFAULT"))return "Enter 0-8, DEFAULT or 0.5mm to 3.5mm per sp.";
         for(int a=0;a<cfg.count;a++)if(whichStaff<0||whichStaff==a)pending.ras[a]=size;
     }else if(stage==KLOC||stage==TLOC||stage==CLOC){
         if(!*v)return "Enter A2 or *2.";
@@ -320,7 +329,11 @@ static const char *answer(HWND win,char *v){
         pending.count=n;
         for(int i=n-1;i<STAVES;i++)pending.join[i]=pending.pair[i]=0;
         int keep=0;
-        for(int j=0;j<cfg.group;j++)if(cfg.layers[j].bottom<n)pending.layers[keep++]=cfg.layers[j];
+        for(int j=0;j<cfg.group;j++){
+            Group g=cfg.layers[j];if(g.bottom>=n)continue;
+            if(g.kind==SUBBRACKET&&bracketParent(&pending,keep,g.top,g.bottom)<0)continue;
+            pending.layers[keep++]=g;
+        }
         pending.group=keep;
         ask(LEFT_SP,"Left margin sp");return NULL;
     }else if(stage==LEFT_SP||stage==RIGHT_SP){
@@ -374,20 +387,24 @@ static const char *answer(HWND win,char *v){
     }else if(stage==BOTTOM){
         if(staff<=topIndex||staff>=cfg.count)return "Choose a lower staff.";
         target=staff;
-        ask(TYPE,changeBrace?"AUTO / 1 small / 2 regular / 3 large / 4 largest":"BRACE / BRACE1-4 / BRACKET");return NULL;
+        ask(TYPE,changeBrace?"AUTO / 1 small / 2 regular / 3 large / 4 largest":"Enter: bracket / BRC: brace / SBK: subbracket");return NULL;
     }else if(stage==TYPE){
         if(changeBrace){
             int kind=!lstrcmpA(v,"AUTO")?1:n>=1&&n<=4?n+2:0;
             if(!kind)return "Enter AUTO or 1 to 4.";
             int i=pending.group;
             while(i>0){Group *g=pending.layers+ --i;
-                if(g->top==topIndex&&g->bottom==target&&g->kind!=2){g->kind=kind;kind=0;break;}
+                if(g->top==topIndex&&g->bottom==target&&g->kind!=2&&g->kind!=SUBBRACKET){g->kind=kind;kind=0;break;}
             }
             if(kind)return "No brace on this span. Create one with BRK.";
         }else{
-            const char *names[]={"BRACE","BRACKET","BRACE1","BRACE2","BRACE3","BRACE4"};
-            int j=0;while(j<6&&lstrcmpA(v,names[j]))j++;
-            if(j==6)return "Enter BRACE, BRACE1 to BRACE4, or BRACKET.";
+            const char *names[]={"BRACE","BRACKET","BRACE1","BRACE2","BRACE3","BRACE4","SBK"};
+            int j=0;while(j<7&&lstrcmpA(v,names[j]))j++;
+            if(!*v)j=1;
+            if(!lstrcmpA(v,"BRC"))j=0;
+            if(j==7)return "Enter BRC, SBK or leave blank for a bracket.";
+            if(j+1==SUBBRACKET&&bracketParent(&pending,pending.group,topIndex,target)<0)
+                return "Add a regular bracket spanning these staves first.";
             pending.layers[pending.group++]=(Group){topIndex,target,j+1};
         }
     }else if(stage==EDGE){
@@ -420,12 +437,14 @@ static const char *answer(HWND win,char *v){
     for(int a=0;a<pending.count;a++)if(barStart(&pending,a,pending.bars)>LIMIT)
         return "System exceeds eight whole notes. Reduce bars or meter.";
     for(int a=0;a<pending.count;a++)if(pending.left+pending.right+pending.leftInset[a]+pending.rightInset[a]>=
-        (pending.plate?min(pending.plate,usableWidth()):usableWidth()))return "Margins must leave a positive staff width.";
+        (pending.plate?min(pending.plate,sheetWidth(&pending)):sheetWidth(&pending)))return "Margins must leave a positive staff width.";
+    for(int i=0;i<setupCount;i++)if(setupMarks[i].a>=pending.count||(setupMarks[i].kind==STAFFLABEL&&setupMarks[i].code>=pending.count))return "Remove affected marks or labels before removing their staves.";
     if(setup==EDIT_SYSTEM){
-        for(int i=0;i<nmarks;i++)if(marks[i].a>=pending.count||(marks[i].kind==STAFFLABEL&&marks[i].code>=pending.count))return "Remove affected marks or labels before removing their staves.";
         for(int a=0;a<saved.count;a++)for(int i=0;i<barStart(&saved,a,saved.bars);i++){
             int d=s.notes[a][i].dur;
             if(!d&&s.notes[a][i].countGrace)d=1;
+            if(s.notes[a][i].slot.unit&&a<pending.count&&slotStop(i,&s.notes[a][i])>barStart(&pending,a,barAt(&pending,a,i)+1))
+                return "That change would split a tuplet.";
             if(s.notes[a][i].barRest&&a<pending.count&&
                 (i!=barStart(&pending,a,barAt(&pending,a,i))||i+d!=barStart(&pending,a,barAt(&pending,a,i)+1)))
                 return "Remove centered rests before changing their bar boundaries.";
@@ -441,6 +460,7 @@ static const char *answer(HWND win,char *v){
 static void houseDialog(HWND owner);
 static void properties(HWND win);
 static int moveLabels(int align,int dx,int dy);
+static void pointDialog(HWND win,int category);
 static void executeLine(HWND win){
     char value[256];
     GetWindowTextA(entry,value,sizeof value);
@@ -453,7 +473,15 @@ static void executeLine(HWND win){
         SendMessageA(win,WM_KEYDOWN,*value=='E'?VK_F4:*value=='H'?VK_F12:VK_SPACE,0);return;
     }
     if(!lstrcmpA(value,"HST")){SetWindowTextA(entry,"");houseDialog(win);if(!setup)SetFocus(win);return;}
+    if(setup&&stage==COMMAND&&value[0]=='L'&&value[1]=='B'&&value[2]=='L'&&(!value[3]||value[3]==' ')){
+        const char *p=value+3;while(*p==' ')p++;
+        if(!*p){SetWindowTextA(entry,"LBL ");SendMessageA(entry,EM_SETSEL,-1,-1);ask(COMMAND,"LBL A or LBL A B for a group");return;}
+        int a=staffPrefix(p,&p),b=a;while(*p==' ')p++;if(*p)b=staffNumber(p);
+        if(a<0||b<a||b>=cfg.count){lstrcpyA(feedback,"Use LBL A or LBL A B for a group.");return;}
+        ready();SetWindowTextA(entry,"");staffLabelDialog(win,a,b);SetFocus(entry);InvalidateRect(win,NULL,FALSE);return;
+    }
     if(!setup){
+        if(!lstrcmpA(value,"MRK")){SetWindowTextA(entry,"");pointDialog(win,0);return;}
         if(!lstrcmpA(value,"RSP")||(!s.preview&&!lstrcmpA(value,"MBR"))){
             if(*value=='R')key(VK_SPACE,0);else barRest();
             SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
@@ -505,6 +533,7 @@ static void executeLine(HWND win){
         }
         static SystemSpec before;before=cfg;
         err=answer(win,token);
+        if(!err&&!*p&&startingStage==COMMAND&&stage==TYPE&&!changeBrace)err=answer(win,"");
         if(!err&&*p&&stage==COMMAND){cfg=before;err="Extra argument. Use one command per line.";}
     }while(*p&&!err);
     if(err){

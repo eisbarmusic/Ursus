@@ -10,12 +10,15 @@ static int outputMusic(HDC dest,int single,int printing,int dx,int dy){
     signStaff=editA=-1;assembly=1;noteFocus=0;
     if(single){
         if(wasAssembly)loadForPage(sliceIndex);
+        renderSlice=!printing;
+        if(printing&&wasAssembly){dx=MulDiv(dx,PAGE_SCALE,sliceSpace());dy=MulDiv(dy,PAGE_SCALE,sliceSpace());}
+        if(printing&&!wasAssembly)renderSlice=1;
         int height=systemRows(&cfg,1,NULL);
-        if(!printing)startVector(vectorMode,MulDiv(plateWidth()+200,style.reference,100),MulDiv(height+240,style.reference,100));
-        paintSystem(printing?dx:100,printing?dy:120,0);painting=NULL;
+        if(!printing)startVector(vectorMode,MulDiv(plateWidth()+200,deviceRef(),100),MulDiv(height+240,deviceRef(),100));
+        paintSystem(printing?dx:100,printing?dy:120,0);painting=NULL;renderSlice=0;
     }else{
         if(!printing)startVector(vectorMode,paper.width,paper.height);
-        for(int i=0;i<sliceCount;i++)if(pageOf[i]==assemblyPage)renderPacked(i,dx,dy+selectedY(i));
+        for(int i=0;i<sliceCount;i++)if(pageOf[i]==assemblyPage)renderPacked(i,dx,dy);
         renderPageText(dx,dy,0);
     }
     if(!printing)finishVector();
@@ -71,7 +74,7 @@ static void printScore(HWND win,int single){
     else if(pick(&d)&&d.hDC){
         HDC dest=d.hDC;int prev=zoom;
         int dpi=GetDeviceCaps(dest,LOGPIXELSX);
-        zoom=max(1,MulDiv(dpi,style.reference,25400));
+        zoom=max(1,MulDiv(dpi,deviceRef(),25400));
         int x=physical(paper.left)-MulDiv(GetDeviceCaps(dest,PHYSICALOFFSETX),10,zoom);
         int y=physical(paper.top)-MulDiv(GetDeviceCaps(dest,PHYSICALOFFSETY),10,zoom);
         DOCINFOW doc={sizeof doc,single?L"Ursus slice":L"Ursus page"};

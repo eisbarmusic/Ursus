@@ -50,7 +50,7 @@ static void statusLine(char *b,int width){
             cfg.left/10,cfg.left%10,cfg.right/10,cfg.right%10,plateWidth()/10,plateWidth()%10);
         char pw[24],ph[24];mmString(pw,paper.width);mmString(ph,paper.height);
         wsprintfA(b+lstrlenA(b),"   Page %s x %s mm",pw,ph);
-        if(width>850)wsprintfA(b+lstrlenA(b),"   %d.%03d mm/sp   F1 Help",style.reference/1000,style.reference%1000);
+        if(width>850)wsprintfA(b+lstrlenA(b),"   %d.%03d mm/sp   F1 Help",sliceSpace()/1000,sliceSpace()%1000);
         return;
     }
     char pos[96],x[24],y[24],spacing[24];address(pos);
@@ -111,7 +111,7 @@ static void statusLine(char *b,int width){
                 formatSP(y,s.notes[s.staff][s.t].stemY);
                 wsprintfA(b+lstrlenA(b),"   Stem Y %s sp",y);
             }
-            int physical=MulDiv(plateWidth(),style.reference,1000);
+            int physical=MulDiv(plateWidth(),sliceSpace(),1000);
             wsprintfA(b+lstrlenA(b),"   %s   Plate %d.%d sp / %d.%d mm",
                 noteFocus?"Notes":"Beams",plateWidth()/10,plateWidth()%10,physical/10,physical%10);
         }

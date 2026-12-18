@@ -1,6 +1,6 @@
 # Ursus R0 reference manual
 
-R0 development candidate  /  Alpha 0.1.26  /  See BUILD.txt for the exact build
+R0 Update 2  /  Alpha 0.1.26  /  See BUILD.txt for the exact build
 
 ## Task index
 
@@ -22,7 +22,7 @@ R0 development candidate  /  Alpha 0.1.26  /  See BUILD.txt for the exact build
 
 - [10 Marks, dynamics and text](#10-marks-dynamics-and-text) — Apply articulations, draw hairpins and lines, format or align labels.
 
-- [11 Assembly and page breaks](#11-assembly-and-page-breaks) — Measure gaps, distribute systems, recover off-page slices and set page breaks.
+- [11 Layout and page breaks](#11-layout-and-page-breaks) — Measure gaps, distribute systems, recover off-page slices and set page breaks.
 
 - [12 House style, output and troubleshooting](#12-house-style-output-and-troubleshooting) — Manage fonts and styles, print a slice, export a page or diagnose a problem.
 
@@ -30,11 +30,20 @@ R0 development candidate  /  Alpha 0.1.26  /  See BUILD.txt for the exact build
 
 ## 2 Projects and workspaces
 
-A slice is one system of music. Setup defines the staves and bars, Input records the music, Engrave adjusts its appearance, and Assembly places slices on pages. One staff space (sp) is the distance between adjacent staff lines.
+A slice is one system of music. Setup defines the staves and bars, Input records the music, Engrave adjusts its appearance, and Layout places slices on pages. One staff space (sp) is the distance between adjacent staff lines.
+Global sp follows the largest staff space in the slice. Each staff retains its own space for notation. `RAS A DEFAULT` restores the style default. In HST, Brackets controls overlap, outward clearance, layer spacing, subbracket gap and brace gap.
+
+### Beam breaks, tremolos and tuplet editing
+
+- In Input or Engrave, put the caret on the first note of a new subgroup. `BSB` breaks every shared secondary stroke immediately before that note. `BSB 1` breaks only the innermost shared stroke. `BSB 0` reconnects. The primary beam stays intact.
+- `TRM 3` adds three tremolo strokes to a note or chord. `TR2 3` uses the caret note and its next neighbour, or select both. Use equal adjacent unbeamed eighths, quarters or halves. Each displays their combined value. Metrical time is unchanged. Both commands accept 1–4 strokes, default 3, or 0 to remove. Thickness and gap follow the beam settings.
+- Run RSP after adding TR2 in Engrave. Spacing reserves room for 2 sp of clearance from each stem. Click either end of the stroke group to reveal handles. Drag or nudge with arrows. Shift mirrors horizontal changes and moves both ends together vertically. Tab switches ends, Home resets the selected end, Delete removes the tremolo. In severely crowded systems or after manual note shifts, widen the pair and respace if necessary. Edited ends use slice format 17.
+- In Engrave, click a tuplet number or bracket and drag or use arrows. Tab switches parts. Home resets placement, H toggles visibility, Delete hides and Esc deselects. Select a nested member and use `TUN IN SHOW` or `TUB IN SHOW` to restore its number or bracket. Omit IN for the outer group.
+- F5 opens Layout. `UNT mm` chooses millimetres (default). Other units are cm, in, pt and pc. Explicit suffixes override the current unit. `YOF -2mm` places the selected slice 2 mm above its nominal position.
 
 ### Switch workspaces
 
-Use the right end of the toolbar in any workspace to zoom with − or +. Click the percentage to choose a preset or Fit Page. In Assembly the slice list is on the left. The right palette groups sequence, placement, page text and output commands. F8 toggles the palette.
+Use the right end of the toolbar in any workspace to zoom with − or +. Click the percentage to choose a preset or Fit Page. In Layout the slice list is on the left. The right palette groups sequence, placement, page text and output commands. F8 toggles the palette.
 
 - `F2 · SET` — Setup defines the system, signatures and page.
 
@@ -44,7 +53,7 @@ Use the right end of the toolbar in any workspace to zoom with − or +. Click t
 
 - `F4 · ENG` — Engrave aligns the music, merges paired rows and enables graphical adjustments.
 
-- `F5 · ASM` — Assembly places slices on pages. F11 also works.
+- `F5 · LAY / ASM` — Layout places slices on pages. F11 also works.
 
 - `F1` / `F8` / `F12` — Open help, toggle the palette or show command history. HIS also opens history.
 
@@ -102,7 +111,7 @@ Rastral sizes 0 through 8 correspond to 2.300, 1.975, 1.850, 1.750, 1.625, 1.500
 
 ### Group staves and join barlines
 
-- `BRK A B BRACE` — Brace A through B. Use BRACKET for a square bracket. Repeat to layer groups. BRK POP removes the last group. BRK NONE clears them.
+- `BRK A B` — Regular bracket. Use `BRK A B BRC` for a brace. To add a subgroup to an existing bracket from A to D, enter `BRK B C SBK`. The hooks connect to the most recently added enclosing regular bracket. In prompted entry, press Enter for the regular type. The older BRACE and BRACKET names still work. Repeat to layer groups. BRK POP removes the last group. BRK NONE clears them.
 
 - `BRK A B BRACE2` — Create a brace using the regular glyph. Choose `BRACE1` for small, `BRACE2` for regular, `BRACE3` for large or `BRACE4` for largest. Plain `BRACE` chooses by span.
 
@@ -192,13 +201,16 @@ A red gap retains its duration. Two eighth notes can fill a missing quarter. Lon
 
 In Setup, VOI A B pairs adjacent rows. Enter both parts separately, switching with Shift+Up or Shift+Down. F4 merges them with opposite stem directions. F3 separates them for editing. HR followed by a duration enters a hidden rest.
 
-- `VOI A OFF` / `VOI NONE` — Unpair the rows starting at A, or clear all pairs. Pairing changes the display in Engrave and Assembly. Each row keeps its own events.
+- `VOI A OFF` / `VOI NONE` — Unpair the rows starting at A, or clear all pairs. Pairing changes the display in Engrave and Layout. Each row keeps its own events.
 
 In Engrave, the upper or lower half of the blue highlight identifies the active voice. Select a rest and press Up or Down to move it by half a staff space. H hides or shows it. A hidden rest still occupies time.
 
 ### Fit equal notes into a different duration
 
-- `TUP 3:2` — Run before the first note. Enter three equal written durations in the time normally taken by two. For an eighth-note triplet, use 5 for each note. Finish the group before moving away.
+-  `TUP 5 3 2` or `TUP 5 3:2` — Create three eighth rests in one quarter. The first number uses the regular duration keys 1–8. The ratio uses single digits. The group must fit in the current bar. The caret stays at the start.
+- Enter pitches and durations normally. A quarter (6) followed by an eighth (5) fills this triplet. Shorter durations leave rests. Right skips a rest. R and a duration commits a rest. Delete restores a replaceable rest.
+- At a remaining eighth rest enter `TUP 4 3 2` for a nested sixteenth triplet. One nested level is supported. TUN and TUB adjust the outer group. `TUP DEL` removes the innermost unused group at the caret. Use Ctrl+Z to undo.
+- `TUP 3:2` — Legacy equal durations. Run before the first note. Enter three equal written durations in the time normally taken by two. For an eighth-note triplet, use 5 for each note. Finish the group before moving away.
 
 - `TUP 5:4` / `TUP OFF` — The first number is the count to enter. The second is the normal count. Use OFF to end tuplet entry. It does not erase notes.
 
@@ -220,7 +232,7 @@ Use GRA OFF or Esc before entering the main note. A grace group can contain up t
 
 - `Ctrl+C` / `CPY` — Copy a written event or single-staff span and its fully enclosed attached marks. Incomplete spanning marks and system-edge continuations are omitted. Select the entire tuplet; a partial beam is not copied.
 
-- `Ctrl+V` / `PST` — In Input, paste into empty rhythmic space on a compatible staff or slice. Mark-only selections paste onto corresponding written onsets in Input or Engrave. Pasting cannot overwrite existing music or split an event across a barline. Ctrl+Z undoes it. Relative ticks, written pitches and explicit accidentals are retained; no automatic transposition. The clipboard works across projects in the same running instance.
+- `Ctrl+V` / `PST` — In Input, paste into empty rhythmic space on a compatible staff or slice. In Input or Engrave, mark-only selections paste relative to the destination. Use PST B to retain the original times on staff B, even between onsets. Note attachments still require compatible events. Pasting cannot overwrite existing music or split an event across a barline. Ctrl+Z undoes it. Relative ticks, written pitches and explicit accidentals are retained; no automatic transposition. The clipboard works across projects in the same running instance.
 
 - Shift-click individual marks to toggle them independently of the horizontal range. Ctrl+C copies the group with relative staff and tick positions. Delete removes and X flips the marked group. Select one object for handle edits.
 
@@ -268,7 +280,7 @@ Spacing checks whether an accidental overlaps the flag of the preceding unbeamed
 - `SPR 2` — Select the spacer or return to its onset and specify a new width. This replaces the previous width.
 - `SPR 0` — Remove the spacer. You can also select its blue label and press Delete.
 
-The label is an editing guide. It disappears in Assembly, print and export. The spacer still reserves room when you use Space or RSP. It consumes no beats.
+The label is an editing guide. It disappears in Layout, print and export. The spacer still reserves room when you use Space or RSP. It consumes no beats.
 
 - `Shift+F5` / `DONE` — Edit the current system or layout. In Engrave adjust GAP, EDGE or TOP. Apply with DONE or cancel with Esc. Use F2 for structural changes.
 
@@ -320,6 +332,16 @@ Marks > System continuations provides the same choices. If you started a curve b
 
 ## 10 Marks, dynamics and text
 
+### Point marks and rhythmic anchors
+
+- Select a note or range and choose Marks > Add point mark (MRK). Pick a category, preview a glyph, then double-click it or choose Add. The list filters a catalog of standalone marks by the active music font. Articulations and ornaments have separate lists. DBW adds a down bow and UBW an up bow.
+- Delete or Backspace removes attached point marks and slurs and ties ending or starting on the deleted event. Removing a chord member removes its ties. Ctrl+Z restores the edit together.
+- Dynamics, score text, hairpins, generic lines, glissandi and portamenti retain their rhythmic anchors and manual offsets after note deletion. To remove these marks explicitly, select them and press Delete.
+- Shift-click marks, press Ctrl+C, then enter PST B to copy to staff B at the original times. Ctrl+V instead places the earliest mark at the destination. In Engrave, use Space to align staves. Mark offsets are preserved. Different staff sizes or spacing can change physical distances.
+- Click a palette heading to collapse or expand the group. Settings last for the session.
+- Startup.wav next to Ursus.exe plays once at launch. To disable playback set StartupSound=0 in the [Audio] section of Ursus.ini. The splash closes independently.
+
+
 ### Attach a mark
 
 Select a note or a range on one staff. Enter the command with /. Use F7 to select an existing mark, X to flip it and Delete to remove it. H or HID toggles visibility. Ctrl+F7 can reach hidden marks at an onset.
@@ -348,7 +370,7 @@ House Style > Text defaults to Times New Roman. Select one Latin letter or place
 
 - Select text, choose a font, style or point size and click the corresponding Set button. Scale (%) multiplies each selected run’s size while preserving relative sizes, fonts, bold/italic state and music symbols. Choose a Tempo, cresc., dim. or poco template, then edit it. House Style > Text sets the default font and sizes.
 
-- `LBL A` / `LBL A B` — Create or edit a label vertically centered on one staff or between the outer staff lines of a group. It follows staff layout. Double-click to edit and nudge or drag in Engrave; leave sufficient left indent.
+- `LBL A` / `LBL A B` — In Setup, choose Staff heads > Staff label, type the first and last staff letters separated by a space and press Enter. Type the name and click Apply, then enter INP. Reuse LBL with the same letters to edit. In Engrave the arrow keys or dragging adjust X and Y relative to the automatic position. Home resets both offsets. The label is vertically centered on one staff or between the outer staff lines of a group. It follows staff layout. Double-click to edit and nudge or drag in Engrave; leave sufficient left indent.
 
 
 - `TXT` / `TXT Allegro` — Select an anchor note. TXT opens the text editor. Add a label directly with TXT followed by plain text. Double-click existing text to edit it.
@@ -359,15 +381,15 @@ House Style > Text defaults to Times New Roman. Select one Latin letter or place
 
 [Task index](#task-index)
 
-## 11 Assembly and page breaks
+## 11 Layout and page breaks
 
-Open Assembly with F5, F11 or ASM. The slice list shows page assignments. Each page starts with equal clear gaps between systems. The page layout accounts for paired voices and differing staff sizes.
+Open Layout with F5, F11 or ASM. The slice list shows page assignments. Each page starts with equal clear gaps between systems. The page layout accounts for paired voices and differing staff sizes.
 
 ### Keep spacing and recover missing slices
 
-Go directly from Engrave to Assembly to preserve the current horizontal placement. If you want manual offsets to affect surrounding music, run `RSP` first. A slice without a saved layout for this session, a changed page width or reference staff size, or a reopened project can require fresh spacing.
+Go directly from Engrave to Layout to preserve the current horizontal placement. If you want manual offsets to affect surrounding music, run `RSP` first. A slice without a saved layout for this session, a changed page width or reference staff size, or a reopened project can require fresh spacing.
 
-Appending a slice keeps manually positioned systems at their page heights. Other systems redistribute automatically. On entering Assembly, Ursus resets fully off-page systems to their nominal positions. Press `Ctrl+Z` immediately to undo that recovery. For a partially visible or overlapping system, select it in the list and press `Home` or enter `RST`.
+Appending a slice keeps manually positioned systems at their page heights. Other systems redistribute automatically. On entering Layout, Ursus resets fully off-page systems to their nominal positions. Press `Ctrl+Z` immediately to undo that recovery. For a partially visible or overlapping system, select it in the list and press `Home` or enter `RST`.
 
 ### Navigate the page
 
@@ -379,7 +401,7 @@ Appending a slice keeps manually positioned systems at their page heights. Other
 
 ### Read the dimensions
 
-The left dimension lines run from the bottom staff line of the upper system to the top staff line of the lower one. Values use reference sp. These are staff-line distances. A slur, lyric or dynamic can still extend into a gap. A negative value indicates overlap.
+The left dimension lines run from the bottom staff line of the upper system to the top staff line of the lower one. Values use the active Layout unit. These are staff-line distances. A slur, lyric or dynamic can still extend into a gap. A negative value indicates overlap.
 
 Blue brackets identify the selected endpoints. Selected gaps are highlighted. Check any red overlap or page-fit warning before export. Dimensions and selection guides do not print.
 
@@ -389,20 +411,20 @@ Select a slice. `SLD` removes it; `SLM 3` moves it to position 3; `SLU` and `SLN
 
 ### Attach text to a page
 
-`PTX` opens the page text editor. Click an object to select, double-click to edit. `PTX CENTER 6` creates a title centered across the full paper at 6 reference sp from the top edge. `PTX 5 6` starts at 5 sp from the left edge and 6 sp from the top, with left-aligned text. Coordinates are relative to the page, not the margins. Drag or use arrows to move; horizontal movement releases auto-centering. `PXC` centers it again; `PTD` or Delete removes it. Page texts remain on numbered pages as slices move, and PgUp/PgDn can reach pages containing only text. Page printing and exports include text, standalone slice exports do not. Undo and redo include page text.
+`PTX` opens the page text editor. Click an object to select, double-click to edit. `PTX CENTER 6mm` creates a title centered across the full paper at 6 mm from the top edge. `PTX 5mm 6mm` starts at 5 mm from the left edge and 6 mm from the top, with left-aligned text. Coordinates are relative to the page, not the margins. Drag or use arrows to move; horizontal movement releases auto-centering. `PXC` centers it again; `PTD` or Delete removes it. Page texts remain on numbered pages as slices move, and PgUp/PgDn can reach pages containing only text. Page printing and exports include text, standalone slice exports do not. Undo and redo include page text.
 
 ### System placement shortcuts
 
 
-- `Up` / `Down` / `Home` — Nudge vertically. Hold Shift for 1 sp. Home resets the offset.
+- `Up` / `Down` / `Home` — Nudge vertically. Hold Shift for a larger step. Home resets the offset.
 
 - `Shift+click` — Select one system and Shift-click the other on the same page. Either order works. Shift+Left/Right extends the selection from the keyboard. Esc clears the range.
 
-- `D` / `DST` — Click Distribute or use D or DST. The endpoints stay fixed. At least one system must lie between them. All intervening gaps become equal to within 0.1 sp. If there is too little room, move the endpoints apart first.
+- `D` / `DST` — Click Distribute or use D or DST. The endpoints stay fixed. At least one system must lie between them. All intervening gaps become equal to within 0.01 mm. If there is too little room, move the endpoints apart first.
 
 - `B` / `PBK` / `RST` — Toggle a page break before the slice. RST clears its offset.
 
-- `Ctrl+Z` / `Ctrl+Shift+Z` — Undo or redo placements and page breaks. Leaving Assembly or changing paper settings clears this history.
+- `Ctrl+Z` / `Ctrl+Shift+Z` — Undo or redo placements and page breaks. Leaving Layout or changing paper settings clears this history.
 
 [Task index](#task-index)
 
@@ -420,11 +442,11 @@ Use Save As before editing an older score. A slice with staff-symbol edits uses 
 
 ### Print and export from File
 
-- `Export current page` — In Assembly, choose the desired page and export it. Repeat for other pages. Use a .pdf, .svg or .eps filename extension.
+- `Export current page` — In Layout, choose the desired page and export it. Repeat for other pages. Use a .pdf, .svg or .eps filename extension.
 
 - `Export selected slice` — Finish Setup, select the slice and export one system. The file includes a small border for braces and marks.
 
-- `Ctrl+P` — In Assembly, print the current page. In Input or Engrave, print the selected slice. File also offers Print selected slice. Match the printer paper and orientation to the project.
+- `Ctrl+P` — In Layout, print the current page. In Input or Engrave, print the selected slice. File also offers Print selected slice. Match the printer paper and orientation to the project.
 
 ### Resolve common problems
 
@@ -478,7 +500,7 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 
 - [DONE — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
 
-- [DST — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [DST — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
 - [DYN — 10 Marks, dynamics and text](#10-marks-dynamics-and-text)
 
@@ -544,7 +566,7 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 
 - [PAG — 3 Page and staff layout](#3-page-and-staff-layout)
 
-- [PBK — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [PBK — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
 - [PLT — 3 Page and staff layout](#3-page-and-staff-layout)
 
@@ -556,11 +578,11 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 
 - [PST — 7 Selections, beams and stems](#7-selections-beams-and-stems)
 
-- [PTD — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [PTD — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
-- [PTX — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [PTX — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
-- [PXC — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [PXC — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
 - [RAS — 3 Page and staff layout](#3-page-and-staff-layout)
 
@@ -568,7 +590,7 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 
 - [RSP — 8 Spacing and graphical offsets](#8-spacing-and-graphical-offsets)
 
-- [RST — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [RST — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
 - [SBL — 3 Page and staff layout](#3-page-and-staff-layout)
 
@@ -578,15 +600,15 @@ For a reproducible fault, include the build number from Help > About, Windows ve
 
 - [SLC — 2 Projects and workspaces](#2-projects-and-workspaces)
 
-- [SLD — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [SLD — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
-- [SLM — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [SLM — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
-- [SLN — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [SLN — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
 - [SLR — 9 Slurs, ties and system edges](#9-slurs-ties-and-system-edges)
 
-- [SLU — 11 Assembly and page breaks](#11-assembly-and-page-breaks)
+- [SLU — 11 Layout and page breaks](#11-layout-and-page-breaks)
 
 - [SO — 7 Selections, beams and stems](#7-selections-beams-and-stems)
 

@@ -70,7 +70,8 @@ jobs:
           Copy-Item CHANGELOG.md,BUILD.txt,docs/manuals/manual.txt,docs/manuals/Ursus-R0-*.md test-build
           Copy-Item prototype/Ursus-22c.exe test-build/Ursus.exe
           Copy-Item prototype/Fonts,examples test-build -Recurse
-          Copy-Item prototype/HouseStyle.ini,prototype/README.md test-build
+          Copy-Item prototype/HouseStyle.ini,prototype/README.md,prototype/Ursus.ini test-build
+          if (Test-Path prototype/Startup.wav) { Copy-Item prototype/Startup.wav test-build }
       - uses: actions/upload-artifact@v4
         with:
           name: Ursus-Windows-${{ github.run_number }}
@@ -102,13 +103,13 @@ jobs:
             Ursus-R0-Windows.zip
             Ursus-R0-Windows.zip.sha256
           retention-days: 7
-  publish-r0-update-1:
+  publish-r0-update-2:
     needs: windows
     if: >-
       github.repository == 'eisbarmusic/Ursus' &&
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.before == '1a70e46990f3c4a54450676d76648defbc2d03f1' &&
-      github.event.head_commit.message == 'Publish Ursus R0 Update 1 (alpha 0.1.25, build 19) and revise both reference manuals'
+      github.event.before == 'afbcb723d5cd72f49a12d550289fe3aa9e763e6c' &&
+      github.event.head_commit.message == 'Publish Ursus R0 Update 2 (alpha 0.1.26)'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -120,69 +121,47 @@ jobs:
           sparse-checkout: docs/manuals
       - uses: actions/download-artifact@v4
         with:
-          name: R0-package-19
-          run-id: 50057998249
-          github-token: ${{ github.token }}
+          name: R0-package-${{ github.run_number }}
           path: package
-      - name: Verify and publish the original tested build and updated manuals
+      - name: Append the verified Windows package to R0
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE: 863071d685477c139747cbb7222ecfab37ab3838
-          EXPECTED: ce7d033e9138e8f6dd45cd659b179822a9eb73b3aa5765d30f26ecd841ef2f87
         run: |
           set -euo pipefail
-          repo="$GITHUB_REPOSITORY"
-          tag=R0-update-1
-          zip=Ursus-R0-Update-1-Windows-0.1.25-19.zip
-          api="repos/$repo"
-          test "$(gh api "$api/actions/runs/50057998249" --jq .head_sha)" = "$SOURCE"
-          test "$(gh api "$api/git/ref/tags/R0" --jq .object.sha)" = "4d0a4f0a0e7881a42064b09d2f8eaa3bc82ff151"
-          gh api "$api/releases/tags/R0" > previous.json
-          jq -e '.draft == false and .prerelease == true and any(.assets[]; .name == "Ursus-R0-Windows.zip")' previous.json
+          export GH_REPO="$GITHUB_REPOSITORY"
+          gh release view R0 --json isDraft,isPrerelease,body > prior.json
+          jq -e '.isDraft == false and .isPrerelease == true' prior.json
+          (cd package && sha256sum -c Ursus-R0-Windows.zip.sha256)
+          tag=R0-update-2
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" > tag.json 2>/dev/null; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > tag.json
+          fi
+          test "$(jq -r .object.sha tag.json)" = "$GITHUB_SHA"
           mkdir assets
-          mv package/Ursus-R0-Windows.zip "assets/$zip"
-          (cd assets && echo "$EXPECTED  $zip" > "$zip.sha256" && sha256sum -c "$zip.sha256")
+          prefix=Ursus-R0-Update-2
+          zip="$prefix-Windows-0.1.26-$GITHUB_RUN_NUMBER.zip"
+          cp package/Ursus-R0-Windows.zip "assets/$zip"
+          (cd assets && sha256sum "$zip" > "$zip.sha256")
           for lang in English Chinese; do
-            cp "docs/manuals/Ursus-R0-$lang.md" "assets/Ursus-R0-Update-1-$lang.md"
+            cp "docs/manuals/Ursus-R0-$lang.md" "assets/$prefix-$lang.md"
           done
-          if ! gh api "$api/git/ref/tags/$tag" > tag.json 2>/dev/null; then
-            gh api --method POST "$api/git/refs" -f ref="refs/tags/$tag" -f sha="$SOURCE" > tag.json
-          fi
-          test "$(jq -r .object.sha tag.json)" = "$SOURCE"
-          cat > notes.md <<'NOTES'
-          ## R0 Update 1 · Alpha 0.1.25 · Windows build 19
-
-          Download **Ursus-R0-Update-1-Windows-0.1.25-19.zip** and extract the whole folder. Keep Fonts beside Ursus.exe. The updated reference manuals supersede the guide bundled with build 19.
-
-          [English manual](https://github.com/eisbarmusic/Ursus/blob/main/docs/manuals/Ursus-R0-English.md) · [中文操作手册](https://github.com/eisbarmusic/Ursus/blob/main/docs/manuals/Ursus-R0-Chinese.md) · [Build 19 source](https://github.com/eisbarmusic/Ursus/tree/R0-update-1)
-
-          - Assembly preserves engraved positions during the session and recovers systems that are entirely off the page. Ctrl+Z undoes recovery.
-          - Esc stays in Engrave. F3 returns to Input.
-          - SPR 1.5 reserves 1.5 sp before a note or rest. SPR 0 removes it. BRC A B 1 through 4 selects a brace glyph. BRC A B AUTO restores automatic choice.
-          - Improved flag clearance, adaptive slur and tie outlines, and finer brace geometry in vector exports.
-
-          Save a copy before adding spacers or manually choosing a brace glyph. These features require slice format 11. Earlier builds cannot open projects containing those slices.
-
-          NOTES
-          if jq -e '.immutable == true' previous.json >/dev/null; then
-            release="$tag"
-            gh release create "$tag" assets/* --verify-tag --prerelease --repo "$repo" --title "Ursus R0 Update 1 · Alpha 0.1.25" --notes-file notes.md
-          else
-            release=R0
-            echo '## Original R0 · Alpha 0.1.23 · Windows build 14' >> notes.md
-            echo >> notes.md
-            jq -r '.body // ""' previous.json >> notes.md
-            for file in assets/*; do
-              name=$(basename "$file")
-              if jq -e --arg name "$name" 'any(.assets[]; .name == $name)' previous.json >/dev/null; then
-                gh release download R0 --repo "$repo" --pattern "$name" --dir existing
-                cmp "$file" "existing/$name"
-              else
-                gh release upload R0 "$file" --repo "$repo"
-              fi
-            done
-            gh release edit R0 --repo "$repo" --title "Ursus R0 · Windows alpha" --notes-file notes.md
-          fi
-          gh release download "$release" --repo "$repo" --pattern 'Ursus-R0-Update-1-*' --dir check
+          for file in assets/*; do
+            name=$(basename "$file")
+            if gh release download R0 --pattern "$name" --dir existing 2>/dev/null; then
+              cmp "$file" "existing/$name"
+            else
+              gh release upload R0 "$file"
+            fi
+          done
+          gh release download R0 --pattern "$prefix-*" --dir check
           for file in assets/*; do cmp "$file" "check/$(basename "$file")"; done
-          gh release view "$release" --repo "$repo" --json url,isDraft,isPrerelease,assets --jq '{url,isDraft,isPrerelease,files:[.assets[].name]}'
+          if ! jq -r .body prior.json | grep -F "$zip" >/dev/null; then
+            echo "## R0 Update 2 · Alpha 0.1.26 · Windows build $GITHUB_RUN_NUMBER" > notes.md
+            echo >> notes.md
+            echo "Download **$zip**. Extract the entire folder. Includes English and Chinese manuals. Back up projects before saving in the new format." >> notes.md
+            echo >> notes.md
+            echo "Editable tremolos and tuplets, secondary beam breaks, Layout units, bracket settings and more. [Changelog](https://github.com/$GH_REPO/blob/$tag/CHANGELOG.md)" >> notes.md
+            echo >> notes.md
+            jq -r .body prior.json >> notes.md
+            gh release edit R0 --notes-file notes.md
+          fi

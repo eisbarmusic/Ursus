@@ -1,4 +1,5 @@
 /* Align events within connected groups, or across the system after Space. */
+static int rhythmX[STAVES][LIMIT+1];
 static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][7],signGap[STAVES];
 static int weight(int d){
     int w=100;
@@ -163,12 +164,12 @@ static int flagClearance(int a,int prev,int t){
 static int evenGroup(int a,int t){
     if(s.preview&&voice(a))return 0;
     Event *e=&s.notes[a][t];
-    if(!evenTuplets||!s.aligned||e->actual<3||e->index||!e->written)return 0;
+    if((e->slot.unit&&(e->slot.pos||e->slot.n||e->written!=e->slot.unit))||!evenTuplets||!s.aligned||e->actual<3||e->index||!e->written)return 0;
     int u=t;
     for(int j=0;j<e->actual;j++){
         if(u>=endOf(a))return 0;
         Event *q=&s.notes[a][u];
-        if(!q->dur||q->actual!=e->actual||q->normal!=e->normal||q->index!=j||
+        if(q->slot.n||!q->dur||q->actual!=e->actual||q->normal!=e->normal||q->index!=j||
            q->written!=e->written||(j&&(q->clef||q->countGrace||spacerAt(a,u))))return 0;
         if(j+1==e->actual)return u;
         u+=q->dur;
@@ -180,6 +181,7 @@ typedef struct {short left,right,tuck;} Clearance;
 static Clearance manual[STAVES][LIMIT+1];
 static unsigned char onsetGap[STAVES][LIMIT+1];
 static int overflow;
+static int tremPair(int a,int t);
 static void layout(int left,int right){
     overflow=0;
     /* All staves continue through the same post-rule strip, even when
@@ -324,6 +326,17 @@ static void layout(int left,int right){
                 }
                 prev=t;
             }
+            /* Share the pair minimum over intervening onsets on other staves. */
+            for(int k=a;k<=last;k++)for(int i=0;i<endOf(k);i++){
+                Event *e=s.notes[k]+i;
+                if(e->trem>=0||!tremPair(k,i))continue;
+                int end=i+e->dur,sum=0,n=0;
+                for(int j=i;j<end;j++)if(boundary[j]){sum+=floorWidth[j];n++;}
+                int missing=scaled(k,70)-sum;
+                if(missing>0)for(int j=i;j<end;j++)if(boundary[j]){
+                    int add=missing/n--;floorWidth[j]+=add;missing-=add;
+                }
+            }
             int available=stop-start-fixed;
             int minimum=0;
             for(int t=0;t<limit;t++)if(boundary[t])minimum+=floorWidth[t];
@@ -415,6 +428,7 @@ static void layout(int left,int right){
                 }
                 t=u;
             }
+        for(int k=a;k<=last;k++)CopyMemory(rhythmX[k],xpos[k],(limit+1)*sizeof(int));
         for(int k=a;k<=last;k++)if(merged(k))
             for(int i=0;i<endOf(k);i++)if(s.notes[k][i].n)
                 xpos[k][i]+=scaled(k,voiceShift(k,i));
@@ -428,7 +442,7 @@ static void layout(int left,int right){
                 xpos[k][t]=(l+r+reserve[t])/2;
             }
             if(s.preview)for(int t=0;t<endOf(k);t++)if(s.notes[k][t].xOffset)
-                xpos[k][t]+=MulDiv(s.notes[k][t].xOffset,staffSpace(k),4*style.reference);
+                xpos[k][t]+=MulDiv(s.notes[k][t].xOffset,staffSpace(k),4*sliceSpace());
         }
         a=last+1;
     }
@@ -438,9 +452,14 @@ static void addressAt(char *buf,int a,int t){
     for(int i=1;i<=b;i++)if(cfg.change[a][i].den)unit=WHOLE/cfg.change[a][i].den;
     int offset=t-barStart(&cfg,a,b),d=unit;
     int p=previous(a,t);
-    if(p>=0){
+    if(t<endOf(a)&&s.notes[a][t].slot.unit){
+        Event *e=&s.notes[a][t];TupleSlot q=e->slot;
+        int sub=q.n?q.n:1,den=e->actual*sub;
+        offset=(slotStart(t,e)-barStart(&cfg,a,b))*den+(q.pos*sub+q.inside*q.m)*e->normal;
+        d*=den;
+    }else if(p>=0){
         Event *e=&s.notes[a][p];
-        if(e->actual&&e->index+1<e->actual&&p+e->dur==t){
+        if(!e->slot.unit&&e->actual&&e->index+1<e->actual&&p+e->dur==t){
             int i=e->index+1;
             offset=(offset-tupletTime(i,e->written,e->actual,e->normal))*e->actual+i*e->written*e->normal;
             d*=e->actual;

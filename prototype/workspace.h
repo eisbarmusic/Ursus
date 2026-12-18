@@ -80,7 +80,11 @@ static ToolButton buttons[]={
     {736,"marcato","Marcato","MAR"},
     {737,"fermata","Fermata","FER"},
     {738,"trill","Trill","TR"},
-    {812,"ornaments","Ornaments","More"},
+    {930,"point","Add point mark","MRK"},
+    {931,"articulations","Articulations","..."},
+    {932,"ornaments","Ornaments","..."},
+    {933,"bowing","Bowing / strings","..."},
+    {934,"holds","Fermatas","..."},
     {618,"voices","Voices","VOI"},
     {514,"append","Append","NXT"},
     {515,"previous","Previous","PRE"},
@@ -118,24 +122,31 @@ static ToolButton buttons[]={
 typedef struct {const char *title;int modes;int ids[9];} ToolGroup;
 static const ToolGroup groups[]={
     {"Common",0,{510,511,800,801}},
-    {"System",1,{600,606,618,613,612,619,620}},
+    {"Page and system",1,{619,612,600,606,620}},
     {"Slices",1,{860,514,515,516}},
-    {"Staff heads",1,{602,603,604,605,924,513}},
-    {"Staff layout",1,{601,611,608,609}},
+    {"Staff heads",1,{602,603,604,605,924,915,513}},
+    {"Staff layout",1,{613,618,608,609,601,611}},
     {"Changes",1,{614,615,616,617}},
     {"Duration",2,{56,55,54,53,52,51,50,49}},
     {"Pitch & rhythm",2,{189,48,187,190,82,9,501,810}},
-    {"Clef & spacing",2,{705,706,707,32,832,517,518,850}},
-    {"Edit",6,{910,911,724,915,923,513,925}},
-    {"Beams & stems",6,{700,701,833,702,703,704,723,830}},
-    {"Lines & curves",4,{720,721,722,730,731,811,725}},
-    {"Linear marks",4,{852,853,854,855}},
-    {"Articulations",4,{732,733,734,735,736,737,738,812}},
+    {"Rests",2,{517,850}},
+    {"Clef changes",2,{705,706,707}},
+    {"Selection",6,{910,911,830,723,518}},
+    {"Passage",2,{832,32}},
+    {"Beams and stems",6,{700,701,833,702,703,704}},
+    {"Point marks",6,{930,931,932,933,934}},
+    {"Phrasing",4,{720,721,722}},
+    {"Expression",4,{811,730,731}},
+    {"Lines",4,{852,853,854,855}},
+    {"Text",6,{724}},
+    {"Mark editing",4,{831,725}},
     {"Sequence",8,{913,914,919,912}},
     {"Placement",8,{DISTRIBUTE,920,921,619}},
     {"Page text",8,{922,916,917,918}},
     {"Output",8,{870,872}},
-    {"Layout",4,{608,609,851,765,766,831,518,620}},
+    {"Spacing",4,{851,923,608,609,620}},
+    {"Guides",4,{765,766}},
+    {"Preferences",6,{513,925}},
 };
 static ToolButton *findButton(int id){
     for(int i=0;i<COUNT_OF(buttons);i++)if(buttons[i].id==id)return buttons+i;
@@ -166,7 +177,7 @@ static void initTools(void){
 #define PITCH_X 25
 static HWND modes[4];
 static int shownMode,shownWidth,shownPalette;
-static int groupY[COUNT_OF(groups)];
+static int groupY[COUNT_OF(groups)],folded[COUNT_OF(groups)];
 #define ROW 20
 static HWND paletteScroll;
 static int firstRow[9],shownHeight,shownRow,scrollWidth;
@@ -203,7 +214,7 @@ static void paletteLabel(char *out,ToolButton *b){
 static int createControls(HWND win,HINSTANCE inst){
     paletteScroll=CreateWindowA("SCROLLBAR","",WS_CHILD|SBS_VERT,0,0,1,1,win,NULL,inst,NULL);
     if(!paletteScroll)return 0;
-    static const char *names[]={"Setup   F2","Input   F3","Engrave   F4","Assembly F5"};
+    static const char *names[]={"Setup   F2","Input   F3","Engrave   F4","Layout F5"};
     sliceList=CreateWindowExA(WS_EX_CLIENTEDGE,"LISTBOX","",WS_CHILD|WS_VSCROLL|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,
          0,0,1,1,win,(HMENU)861,inst,NULL);
     if(!sliceList)return 0;
@@ -250,7 +261,7 @@ static void syncControls(HWND win,int w){
     if(pathChanged||mode!=shownMode){
         const WCHAR *leaf=projectPath;
         for(const WCHAR *p=projectPath;*p;p++)if(*p=='\\'||*p=='/')leaf=p+1;
-        static const WCHAR *titles[]={L"Setup",L"Input",L"Engrave",L"Assembly"};
+        static const WCHAR *titles[]={L"Setup",L"Input",L"Engrave",L"Layout"};
         WCHAR title[MAX_PATH+40];
         wsprintfW(title,L"Ursus - %s - %s",titles[tab],*leaf?leaf:L"Untitled");
         SetWindowTextW(win,title);pathChanged=0;
@@ -258,7 +269,7 @@ static void syncControls(HWND win,int w){
     if(mode!=shownMode||shownWidth!=w||shownPalette!=showPalette||shownHeight!=height||shownRow!=firstRow[mode]){
         int trail=w-110,tabWidth=max(32,min(89,(trail-121)/4));
         for(int i=0;i<4;i++){
-            static const char *compact[]={"F2","F3","F4","F5"},*full[]={"Setup   F2","Input   F3","Engrave   F4","Assembly F5"};
+            static const char *compact[]={"F2","F3","F4","F5"},*full[]={"Setup   F2","Input   F3","Engrave   F4","Layout F5"};
             SetWindowTextA(modes[i],tabWidth<82?compact[i]:full[i]);
             MoveWindow(modes[i],121+i*tabWidth,3,tabWidth-1,24,TRUE);
         }
@@ -267,7 +278,7 @@ static void syncControls(HWND win,int w){
         else ShowWindow(sliceList,SW_HIDE);
         int rows=0;
         for(int i=1;i<COUNT_OF(groups);i++)if(groups[i].modes&mode){
-            rows++;for(int j=0;groups[i].ids[j];j++)rows++;
+            rows++;if(!folded[i])for(int j=0;groups[i].ids[j];j++)rows++;
         }
         shownHeight=height;
         shownRow=firstRow[mode]=min(firstRow[mode],max(0,rows-page));
@@ -287,7 +298,7 @@ static void syncControls(HWND win,int w){
             const ToolGroup *g=groups+i;
             if(!(g->modes&mode))continue;
             groupY[i]=row>=0&&row<page?TOPBAR+6+row*ROW:-1;
-            row++;
+            row++;if(folded[i])continue;
             for(int j=0;g->ids[j];j++,row++)
                 if(row>=0&&row<page)placeTool(g->ids[j],w-DOCK+5,TOPBAR+3+row*ROW);
         }
@@ -366,9 +377,9 @@ static void chrome(int w,int h){
         const ToolGroup *g=groups+i;
         if(!(g->modes&mode))continue;
         int y=groupY[i];if(y<0)continue;SIZE sz;
-        label(x+5,y,ui,text,g->title);
+        label(x+5,y,ui,text,folded[i]?"+":"-");label(x+17,y,ui,text,g->title);
         GetTextExtentPoint32A(dc,g->title,lstrlenA(g->title),&sz);
-        RECT line={x+9+sz.cx,y+6,w-scrollWidth-5,y+8};DrawEdge(dc,&line,EDGE_ETCHED,BF_TOP);
+        RECT line={x+21+sz.cx,y+6,w-scrollWidth-5,y+8};DrawEdge(dc,&line,EDGE_ETCHED,BF_TOP);
     }
 }
 static void switchWorkspace(HWND win,int k){

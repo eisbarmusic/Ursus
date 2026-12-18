@@ -106,7 +106,10 @@ static int projected(int width,int span,int delta){
 static int beamThickness(int span,int delta){return projected(style.beam,span,delta);}
 /* All joins below use device coordinates. Each uninterrupted beam level
    has exactly two endpoints, even if the group contains inner stems. */
-typedef struct {int x,y,w,levels;} StemJoin;
+typedef struct {int x,y,w,levels,cut;} StemJoin;
+static int connected(StemJoin l,StemJoin r){
+    return max(1,min(l.levels,r.levels)-r.cut);
+}
 static StemJoin joins[LIMIT+1];
 static int joinCount;
 static int deviceScale(int n,int denominator){
@@ -136,7 +139,7 @@ static void finishBeams(void){
     if(vectorMode)beginGeometry(-1);
     for(int i=0;i<joinCount;i++){
         StemJoin q=joins[i];
-        int prev=i?joins[i-1].levels:0,next=i+1<joinCount?joins[i+1].levels:0;
+        int prev=i?connected(joins[i-1],q):0,next=i+1<joinCount?connected(q,joins[i+1]):0;
         int inner=style.french?max(0,min(q.levels,min(prev,next))-1):0;
         int end=start+inner*step+MulDiv(q.x+q.w/2-left,delta,span);
         int top=min(end,q.y),height=max(1,magnitude(end-q.y));
@@ -146,7 +149,7 @@ static void finishBeams(void){
             if(j>=prev)from[j]=q.x;
             if(j<next)continue;
             int x=from[j],right=q.x+q.w;
-            if(j>=prev){if(next)right+=hook;else x-=hook;}
+            if(j>=prev){if(next&&(!joins[i+1].cut||!prev))right+=hook;else x-=hook;}
             int y=start+j*step-thick/2;
             strip(x,right,y+MulDiv(x-left,delta,span),y+MulDiv(right-left,delta,span),thick);
         }

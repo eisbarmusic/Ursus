@@ -91,7 +91,7 @@ static void captureSpacing(void){
         Mark *m=marks+i;
         /* Text and spans follow their anchors. Their graphical offsets
            never feed back into spacing. Arpeggios need local clearance. */
-        if(m->hidden||m->kind==SPACER||m->kind==STAFFLABEL||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
+        if(m->hidden||m->kind==SPACER||m->kind==STAFFLABEL||m->kind==DYNAMIC||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
            m->kind==POR||m->kind==LIN)continue;
         int t=m->t;
         Event *e=&s.notes[m->a][t];
@@ -129,7 +129,27 @@ static int stemPointsUp(int a,int t){
     int owner=beamOwner(a,t);
     return groupStemsUp(a,owner>=0?owner:t);
 }
+static int byTime(int k){
+    return k==DYNAMIC||k==WORDS||k==CRESC||k==DIMIN||k==LIN||k==GLI||k==POR;
+}
+static int pinnedOnset(int a,int t){
+    for(int i=0;i<nmarks;i++)if(marks[i].a==a&&!byTime(marks[i].kind)&&
+        (marks[i].t==t||marks[i].end==t))return 1;
+    return 0;
+}
 #include "batch.h"
+static int deleting(int a,int t,int pitch){
+    int saved=0;
+    for(int i=nmarks-1;i>=0;i--){
+        Mark *m=marks+i;
+        if(m->a!=a||byTime(m->kind)||m->kind==STAFFLABEL||(m->t!=t&&m->end!=t))continue;
+        if(pitch>=0&&(m->kind!=TIE||m->pitch!=pitch))continue;
+        if(!saved&&!saveBatch(a))return 0;
+        saved=1;marks[i]=marks[--nmarks];
+    }
+    if(saved){clearMarked();selected=-1;}else saveAt(a,t);
+    return 1;
+}
 typedef struct {int tick;Event event;} ClipEvent;
 static ClipEvent clipEvents[LIMIT+1];
 static Mark clipMarks[MAXMARK];
@@ -151,6 +171,12 @@ static void copySelection(void){
         if(spanEdge){notice="Copy real onsets, not system edges.";return;}
         for(int t=l;t<=r;t++){
             Event *e=&src->notes[a][t];
+            if(e->slot.unit){
+                if(slotStart(t,e)<l||slotStop(t,e)>r+src->notes[a][r].dur){
+                    notice="Select the whole outer tuplet.";return;
+                }
+                continue;
+            }
             if(e->actual&&((e->index&&t-tupletTime(e->index,e->written,e->actual,e->normal)<l)||
                 (e->index+1<e->actual&&t+tupletTime(e->actual-1,e->written,e->actual,e->normal)-tupletTime(e->index,e->written,e->actual,e->normal)>r))){
                 notice="Select the complete tuplet before copying.";return;
@@ -168,15 +194,13 @@ static void copySelection(void){
         Mark *m=marks+i;
         if(hasMarks?isMarked(i):m->a==a&&m->t>=l&&m->t<=r){
             if(!hasMarks&&m->kind==STAFFLABEL)continue;
-            if(!hasMarks&&(m->edge||m->end>r||!clipOnset(m->t-l)||!clipOnset(m->end-l))){skipped++;continue;}
+            if(!hasMarks&&(m->edge||m->end>r||(!byTime(m->kind)&&(!clipOnset(m->t-l)||!clipOnset(m->end-l))))){skipped++;continue;}
             clipMarks[clipMarkCount++]=*m;
         }
     }
     notice=skipped?"Copied; incomplete spanning marks omitted":"Copied selection";
 }
-static int pasteSelection(void){
-    int a=s.staff,t=s.t;
-    if(selected>=0){a=marks[selected].a;t=marks[selected].t;}
+static int pasteAt(int a,int t){
     Score *src=s.preview?&draft:&s;
     if(!clipEventCount&&!clipMarkCount){notice="Clipboard is empty.";return 0;}
     if(s.preview&&clipEventCount){notice="Return to Input to paste musical events.";return 0;}
@@ -192,7 +216,7 @@ static int pasteSelection(void){
         for(int j=0;j<clipEventCount;j++){
             int u=t+clipEvents[j].tick;Event *e=&clipEvents[j].event;
             int b=barAt(&cfg,a,u),end=barStart(&cfg,a,b+1);
-            if(u+e->dur>end||(e->barRest&&(u!=barStart(&cfg,a,b)||u+e->dur!=end))){
+            if((e->slot.unit&&slotStop(u,e)>end)||u+e->dur>end||(e->barRest&&(u!=barStart(&cfg,a,b)||u+e->dur!=end))){
                 notice="Passage does not fit destination bar boundaries.";return 0;
             }
         }
@@ -201,8 +225,12 @@ static int pasteSelection(void){
         Mark *m=clipMarks+j;int dest=a+m->a-clipStaff,l=t+m->t-clipTick,r=t+m->end-clipTick;
         if(m->kind==STAFFLABEL){if(dest<0||m->code+a-clipStaff>=cfg.count){notice="Staff label group does not fit.";return 0;}continue;}
         if(dest<0||dest>=cfg.count||l<0||r>=endOf(dest)){notice="Mark lies outside destination staff or system.";return 0;}
+        if(byTime(m->kind))continue;
         if(clipEventCount&&dest==a){if(!clipOnset(l-t)||!clipOnset(r-t)){notice="Copied mark lacks an onset.";return 0;}}
         else if(!src->notes[dest][l].dur||!src->notes[dest][r].dur){notice="Paste marks onto corresponding written onsets.";return 0;}
+        if(!clipEventCount&&(m->kind<=TIE||m->kind==ARP)&&(!src->notes[dest][l].n||!src->notes[dest][r].n)){
+            notice="Choose pitched notes for these marks.";return 0;
+        }
         if(m->kind==TIE&&!clipEventCount){
             int left=0,right=0;Event *ev=&src->notes[dest][l],*er=&src->notes[dest][r];
             for(int k=0;k<ev->n;k++)if(ev->p[k]==m->pitch)left=1;
@@ -224,7 +252,7 @@ static int pasteSelection(void){
     }
     clearMarked();selected=-1;cancelSpan();s.chord=s.rest=s.pendingSign=0;s.staff=a;
     if(clipEventCount){s.t=t+clipLength;s.aligned=0;}
-    else{selectMark(first);for(int i=first;i<nmarks;i++)marked[i]=1;}
+    else{s.t=nearestOnset(a,t);selectMark(first);for(int i=first;i<nmarks;i++)marked[i]=1;}
     notice="Pasted   Ctrl+Z to undo";return 1;
 }
 
@@ -246,6 +274,20 @@ static int hasPitch(Event *e,int p){
     for(int j=0;j<e->n;j++)if(e->p[j]==p)return 1;
     return 0;
 }
+static int nearPitch(Event *e,int up);
+static int pasteSelection(void){
+    return selected>=0?pasteAt(marks[selected].a,marks[selected].t):pasteAt(s.staff,s.t);
+}
+/* Preserve both endpoint heights, in staff steps. A zero code denotes
+   an older pitch-relative line. The file record already has this field. */
+static void freezeLineHeight(Mark *m){
+    if((m->kind!=GLI&&m->kind!=POR)||m->code)return;
+    int a=m->a,t=m->t,end=m->end;
+    if(!s.notes[a][t].n||!s.notes[a][end].n)return;
+    int u=pitchCenter(a,t)-nearPitch(&s.notes[a][t],m->side<0);
+    int v=pitchCenter(a,end)-nearPitch(&s.notes[a][end],m->side<0);
+    m->code=(u+256)*1024+v+256;
+}
 static int addMark(int kind,int a,int t,int end,int code,const char *text){
     if(nmarks>=MAXMARK||t>=endOf(a)||!s.notes[a][t].dur){
         notice="Choose an onset with room for another mark.";return 0;
@@ -257,6 +299,7 @@ static int addMark(int kind,int a,int t,int end,int code,const char *text){
     if((kind==SLUR||kind==FLAT)&&stemPointsUp(a,t)&&stemPointsUp(a,end))m->side=1;
     if(voice(a)&&(kind==SLUR||kind==FLAT||kind==ART||kind==ORNAMENT))m->side=-voice(a);
     if(linear(kind))m->line=lineDefaults(kind);
+    freezeLineHeight(m);
     if(text)lstrcpynA(m->text,text,sizeof m->text);
     if(kind==WORDS&&text&&*text){
         RichLabel *q=&m->rich;
@@ -359,7 +402,103 @@ typedef struct {const char *name;int kind,code;} Symbol;
 static const Symbol symbols[]={
  {"ACC",ART,0xe4a0},{"STA",ART,0xe4a2},{"TEN",ART,0xe4a4},{"STI",ART,0xe4a6},
  {"MAR",ART,0xe4ac},{"FER",ART,0xe4c0},{"TR",ORNAMENT,0xe566},{"TURN",ORNAMENT,0xe567},
- {"MOR",ORNAMENT,0xe56d},{"INV",ORNAMENT,0xe568}
+ {"MOR",ORNAMENT,0xe56d},{"INV",ORNAMENT,0xe568},
+ {"DBW",ART,0xe610},{"UBW",ART,0xe612},{"HAR",ART,0xe614},{"MUT",ART,0xe616},{"UMT",ART,0xe617},
+ {"WED",ART,0xe4a8},{"STR",ART,0xe4aa},{"MST",ART,0xe4ae},{"TST",ART,0xe4b2},
+ {"SFR",ART,0xe4c4},{"LFR",ART,0xe4c6},{"VFR",ART,0xe4c8},
+ {"TRN",ORNAMENT,0xe569},{"TRS",ORNAMENT,0xe56a},{"SHT",ORNAMENT,0xe56c},
+ {"M4B0",ART,0xE4B0},
+ {"M4B4",ART,0xE4B4},
+ {"M4B6",ART,0xE4B6},
+ {"M4B8",ART,0xE4B8},
+ {"M4BA",ART,0xE4BA},
+ {"M4BC",ART,0xE4BC},
+ {"M4C2",ART,0xE4C2},
+ {"M4CA",ART,0xE4CA},
+ {"M4CC",ART,0xE4CC},
+ {"M4CE",ART,0xE4CE},
+ {"M4CF",ART,0xE4CF},
+ {"M4D0",ART,0xE4D0},
+ {"M4D1",ART,0xE4D1},
+ {"M4D2",ART,0xE4D2},
+ {"M4D3",ART,0xE4D3},
+ {"M4D4",ART,0xE4D4},
+ {"M4D5",ART,0xE4D5},
+ {"M4D6",ART,0xE4D6},
+ {"M4D7",ART,0xE4D7},
+ {"M56B",ORNAMENT,0xE56B},
+ {"M56E",ORNAMENT,0xE56E},
+ {"M56F",ORNAMENT,0xE56F},
+ {"M570",ORNAMENT,0xE570},
+ {"M571",ORNAMENT,0xE571},
+ {"M572",ORNAMENT,0xE572},
+ {"M573",ORNAMENT,0xE573},
+ {"M574",ORNAMENT,0xE574},
+ {"M581",ORNAMENT,0xE581},
+ {"M582",ORNAMENT,0xE582},
+ {"M584",ORNAMENT,0xE584},
+ {"M587",ORNAMENT,0xE587},
+ {"M588",ORNAMENT,0xE588},
+ {"M589",ORNAMENT,0xE589},
+ {"M5E4",ART,0xE5E4},
+ {"M5E5",ART,0xE5E5},
+ {"M5E6",ART,0xE5E6},
+ {"M5E7",ART,0xE5E7},
+ {"M5E8",ART,0xE5E8},
+ {"M5EF",ART,0xE5EF},
+ {"M5F0",ART,0xE5F0},
+ {"M5F2",ART,0xE5F2},
+ {"M5FB",ART,0xE5FB},
+ {"M5FC",ART,0xE5FC},
+ {"M5FD",ART,0xE5FD},
+ {"M5FE",ART,0xE5FE},
+ {"M5FF",ART,0xE5FF},
+ {"M600",ART,0xE600},
+ {"M601",ART,0xE601},
+ {"M602",ART,0xE602},
+ {"M603",ART,0xE603},
+ {"M604",ART,0xE604},
+ {"M605",ART,0xE605},
+ {"M606",ART,0xE606},
+ {"M60A",ART,0xE60A},
+ {"M60B",ART,0xE60B},
+ {"M615",ART,0xE615},
+ {"M618",ART,0xE618},
+ {"M619",ART,0xE619},
+ {"M61A",ART,0xE61A},
+ {"M61B",ART,0xE61B},
+ {"M61C",ART,0xE61C},
+ {"M61D",ART,0xE61D},
+ {"M61E",ART,0xE61E},
+ {"M61F",ART,0xE61F},
+ {"M620",ART,0xE620},
+ {"M622",ART,0xE622},
+ {"M624",ART,0xE624},
+ {"M626",ART,0xE626},
+ {"M627",ART,0xE627},
+ {"M628",ART,0xE628},
+ {"M629",ART,0xE629},
+ {"M62A",ART,0xE62A},
+ {"M631",ART,0xE631},
+ {"M632",ART,0xE632},
+ {"M633",ART,0xE633},
+ {"M636",ART,0xE636},
+ {"M637",ART,0xE637},
+ {"M638",ART,0xE638},
+ {"M639",ART,0xE639},
+ {"M63A",ART,0xE63A},
+ {"M640",ART,0xE640},
+ {"M641",ART,0xE641},
+ {"M642",ART,0xE642},
+ {"M643",ART,0xE643},
+ {"M644",ART,0xE644},
+ {"M645",ART,0xE645},
+ {"M646",ART,0xE646},
+ {"M647",ART,0xE647},
+ {"M648",ART,0xE648},
+ {"M649",ART,0xE649},
+ {"M64A",ART,0xE64A},
+ {"M64B",ART,0xE64B}
 };
 static void removeMark(void){
     if(selected<0){notice="Click a mark or press F7 first.";return;}
@@ -425,7 +564,51 @@ static int boundaryMark(const char *v){
     return 1;
 }
 static int readSp(const char *p);
+static int strokes(Event *e){
+    int n=0;for(int d=written(e);d>0&&d<WHOLE/4;d*=2)n++;
+    return n;
+}
+static int tremPair(int a,int t){
+    if(t<0||t>=endOf(a))return 0;
+    Event *e=s.notes[a]+t;
+    if(!e->n||!e->dur||t+e->dur>=endOf(a)||written(e)>WHOLE/2||written(e)<WHOLE/8)return 0;
+    Event *r=e+e->dur;
+    return r->n&&r->dur==e->dur&&written(e)==written(r)&&r->dots==e->dots&&
+        beamOwner(a,t)<0&&beamOwner(a,t+e->dur)<0;
+}
+static int strokeCommand(const char *v){
+    int a=s.staff,t=rangeStart(a,s.t),cut=(v[0]=='B'&&v[1]=='S'&&v[2]=='B'),pair=(v[0]=='T'&&v[1]=='R'&&v[2]=='2');
+    if(!cut&&!pair&&!(v[0]=='T'&&v[1]=='R'&&v[2]=='M'))return 0;
+    if(v[3]&&v[3]!=' ')return 0;
+    int n=v[3]?(v[4]&&!v[5]?v[4]-'0':-1):cut?0:3;
+    if(ranged()&&!cut)t=min(anchor,s.t);
+    Event *e=s.notes[a]+t;
+    if(!e->n||n<0||n>(cut?8:4)){notice="Select a note. BSB [count], TRM or TR2 [0-4].";return 1;}
+    int p=previous(a,t);
+    if(cut){
+        if(p<0||beamOwner(a,t)<0||beamOwner(a,t)>=t){notice="Choose a note within a beam, after its first note.";return 1;}
+        int shared=min(strokes(e),strokes(s.notes[a]+p));
+        if(!v[3])n=shared-1;
+        if(n>=shared||(!v[3]&&n<1)){notice="Leave at least the primary beam connected.";return 1;}
+        if(e->cut==n||!saveBatch(a))return 1;
+        e->cut=n;notice=n?"Secondary beams broken before caret.":"Beam connection restored.";
+    }else{
+        if(p>=0&&s.notes[a][p].trem<0&&t==p+s.notes[a][p].dur&&tremPair(a,p)){
+            if(n&&!pair){notice="Remove the pair with TR2 0 first.";return 1;}
+            t=p;e=s.notes[a]+t;
+        }
+        if(n&&pair&&(!tremPair(a,t)||e[e->dur].trem||(ranged()&&max(anchor,s.t)!=t+e->dur))){
+            notice="TR2 needs two adjacent equal unbeamed notes, eighth through half.";return 1;
+        }
+        if(!saveBatch(a))return 1;
+        if(!n||!pair||e->trem>=0)ZeroMemory(e->tremDelta,sizeof e->tremDelta);
+        e->trem=pair?-n:n;notice=n?"Tremolo applied.":"Tremolo removed.";
+    }
+    if(s.preview)draft.notes[a][t]=*e;
+    return 1;
+}
 static int markCommand(const char *v,const char *original){
+    if(strokeCommand(v))return 1;
     if(!lstrcmpA(v,"XST UP")||!lstrcmpA(v,"XST DOWN")||!lstrcmpA(v,"XST HOME")){
         int a=s.staff,d=v[4]=='U'?-1:v[4]=='D'?1:0,b=a+d;
         int l=ranged()?min(anchor,s.t):rangeStart(a,s.t),r=ranged()?max(anchor,s.t):l;
@@ -450,10 +633,14 @@ static int markCommand(const char *v,const char *original){
         int a=s.staff,t=rangeStart(a,s.t),num=v[2]=='N';
         Event *e=&s.notes[a][t];
         if(!s.preview||!e->actual){notice="Engrave: select a tuplet member.";return 1;}
-        t-=tupletTime(e->index,e->written,e->actual,e->normal);
-        if(t<0||!s.notes[a][t].actual||s.notes[a][t].index){notice="Incomplete tuplet.";return 1;}
+        int inner=v[4]=='I'&&v[5]=='N'&&v[6]==' ';
+        if(inner){
+            if(!e->slot.n){notice="Choose a nested tuplet.";return 1;}
+            t=slotStart(t,e)+slotTick(e,-e->slot.inside);
+        }else if(e->slot.unit)t=slotStart(t,e);else t-=tupletTime(e->index,e->written,e->actual,e->normal);
+        if(t<0||!s.notes[a][t].actual||(!inner&&s.notes[a][t].index)){notice="Incomplete tuplet.";return 1;}
         e=&s.notes[a][t];
-        const char *arg=v+4;
+        const char *arg=v+(inner?7:4);
         signed char *x=num?&e->numberX:&e->bracketX,*y=num?&e->numberY:&e->bracketY;
         unsigned char *mode=num?&e->hideNumber:&e->bracketMode;
         int dx=(!lstrcmpA(arg,"RIGHT")-!lstrcmpA(arg,"LEFT"))*5;
@@ -461,13 +648,25 @@ static int markCommand(const char *v,const char *original){
         int reset=!lstrcmpA(arg,"RESET"),hide=!lstrcmpA(arg,"HIDE"),show=!lstrcmpA(arg,"SHOW");
         if(!(dx||dy||reset||hide||show)){notice="TUN / TUB   SHOW HIDE LEFT RIGHT UP DOWN RESET";return 1;}
         if(!saveBatch(a))return 1;
-        if(reset)*x=*y=*mode=0;
+        if(inner){
+            int k=num?0:2;mode=num?&e->innerHide:&e->innerMode;
+            if(reset)e->innerOffset[k]=e->innerOffset[k+1]=*mode=0;
+            else if(hide||show)*mode=hide?1:num?0:2;
+            else for(int i=0;i<2;i++)e->innerOffset[k+i]=max(-480,min(480,e->innerOffset[k+i]+4*(i?dy:dx)));
+        }else if(reset){*x=*y=*mode=0;e->fine[num?0:2]=e->fine[num?1:3]=0;}
         else if(hide||show)*mode=hide?1:num?0:2;
         else {*x=(signed char)max(-120,min(120,*x+dx));*y=(signed char)max(-120,min(120,*y+dy));}
         draft.notes[a][t]=*e;notice="Tuplet updated.";return 1;
     }
     if(!lstrcmpA(v,"CPY")){copySelection();return 1;}
     if(!lstrcmpA(v,"PST")){pasteSelection();return 1;}
+    if(v[0]=='P'&&v[1]=='S'&&v[2]=='T'&&v[3]==' '){
+        int a=staffNumber(v+4);
+        if(a<0||a>=cfg.count)notice="PST followed by a destination staff, e.g. PST B";
+        else if(clipEventCount||!clipMarkCount)notice="Copy marks alone to paste at their original times.";
+        else pasteAt(a,clipTick);
+        return 1;
+    }
     if(v[0]=='S'&&v[1]=='P'&&v[2]=='R'&&(!v[3]||v[3]==' ')){
         int width=v[3]?readSp(v+4):10;
         if(width<0||width>500){notice="SPR 0 to 50 sp, in tenths";return 1;}

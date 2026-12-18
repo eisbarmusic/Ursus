@@ -4,7 +4,31 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
-## R0 alpha 0.1.26 | Development candidate
+## R0 Update 2 | Alpha 0.1.26
+
+- TR2 reserves 2 sp at each stem. Drag either end in Engrave or use arrows. Shift mirrors X and links Y. Tab switches ends and Home resets one end. Run RSP to refit existing music. Edited endpoints require slice format 17.
+
+### Local update after 95421ee
+
+- Drag tuplet numbers and brackets independently in Engrave, including nested tuplets. Home resets the selected offset. Delete hides it. TUN IN and TUB IN target nested groups.
+- BSB breaks shared secondary strokes before the caret. BSB n breaks the innermost n. BSB 0 reconnects.
+- TRM and TR2 draw single-note and alternating tremolos with beam thickness and gap. Use adjacent equal unbeamed eighths through halves for TR2.
+- Global sp follows the largest active staff. HST adds bracket spacing controls. Layout replaces Assembly, retains ASM and adds LAY, UNT and YOF. Page movement defaults to millimetres.
+- Extended notation edits may write slice format 16. Physical placements may write book format 4 or 5. Keep copies for earlier builds. Windows self-tests cover mouse and keyboard edits, persistence, units and vector export. NT4 and UTM remain unverified.
+
+### Local update after 1b880ae
+
+- TUP 5 3 2 and TUP 5 3:2 reserve replaceable rests. Mixed durations, one nested level, and TUP DEL are supported. The older ratio-only workflow is still available.
+- Setup includes LBL for staff and group names. Engrave retains offsets when the default center moves. BRK defaults to bracket, BRC chooses brace, and SBK hooks a subgroup to an enclosing bracket.
+- Updated the splash artwork, aligned the monospaced build label beside the copyright and raised the startup sound by 4 dB.
+- Subbrackets require slice format 14. Duration-first tuplets require format 15. Files without these features retain earlier formats. Tests cover bracket syntax, label offsets, mixed and nested timing, undo, save and reopen, PDF and SVG. Check playback and legacy font substitution on NT 4.0.
+
+### Local changes since Windows build 33
+
+- The optional Startup.wav plays independently from the splash. Set StartupSound=0 under [Audio] in Ursus.ini to disable it.
+- Removing an event also removes attached point marks and endpoint curves. Time-based dynamics, score text, hairpins and lines survive. PST B transfers copied marks to staff B at the original ticks.
+- MRK previews standalone glyphs by category. UBW and DBW add up and down bows. Palette headings collapse and related menu actions are grouped together.
+- The slice format is unchanged. Earlier builds may omit marks between onsets. Tests cover mark deletion and undo, mixed rhythms, saving, SVG output, Assembly coordinates and the picker. Audible playback and NT 4.0 require manual checks.
 
 ### Cross-staff prototype since build 31
 

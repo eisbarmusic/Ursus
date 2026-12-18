@@ -259,10 +259,28 @@ static int nudgeStem(int key){
     draft.notes[a][t].stemY=e->stemY=v;
     notice="Stem tip   Ctrl+Home to reset";return 1;
 }
+/* Tremolos use the same perpendicular thickness and clear gap as beams. */
+static void tremHandle(int a,int t,int part,int x,int y,int limit);
+static void tremLines(int left,int right,int y,int count,int scale,int tilt){
+    int w=right-left;if(w<1)return;
+    int thick=max(1,projected(deviceScale(style.beam*scale,100),w,tilt));
+    int step=max(thick+1,projected(deviceScale((style.beam+penStyle.gap)*scale,100),w,tilt));
+    int state=deviceSpace();
+    y-=(step*(count-1)+thick+tilt)/2;
+    if(vectorMode)beginGeometry(-1);
+    for(int i=0;i<count;i++,y+=step)strip(left,right,y,y+tilt,thick);
+    if(vectorMode)endGeometry(-1);
+    RestoreDC(dc,state);
+}
 static void event(int a,int t,int x,int y,Event *e){
+    static int tx,ty,tu,tt;
+    int prev=e->n&&t?previous(a,t):-1;
+    int pairEnd=0;
+    int first=e->trem<0&&tremPair(a,t);
+    int second=prev>=0&&s.notes[a][prev].trem<0&&prev+s.notes[a][prev].dur==t&&tremPair(a,prev);
     int lo=10000,hi=-10000,level=0;
     for(int d=written(e);d<WHOLE;d*=2)level++;
-    level=min(level,11);
+    level=min(level,11)-(first||second);
     if(!e->n){
         y+=restY(a,e);
         if(e->hidden&&s.preview)return;
@@ -297,6 +315,7 @@ static void event(int a,int t,int x,int y,Event *e){
     for(int i=1;i<=MAXNOTES;i++)depths[i]+=depths[i-1];
     int dotRows[MAXNOTES],joined=t<=beamLast;
     int up=joined?(target==a?beamUp:!beamUp):stemUp(a,e,lo+hi>2*y);
+    if(second)up=tu;
     int leftmost=left,rightmost=left;
     for(int i=0;i<e->n;i++){
         int v=heads[i].x=left+chordShift(e,i,up)*(width-1);
@@ -331,13 +350,45 @@ static void event(int a,int t,int x,int y,Event *e){
             drawDots(rightmost+width+5,row,e->dots);
         }
     }
+    if(first||second||e->trem>0){
+        int scale=e->cue?cuePercent:100,dir=up?-1:1;
+        int edge=up?lo:hi;
+        if(first||second){
+            int u=first?t+e->dur:prev;
+            Event *other=s.notes[a]+u;
+            for(int j=0;j<other->n;j++){
+                int z=y+5*(pitchCenter(a,u)-other->p[j]);
+                edge=up?min(edge,z):max(edge,z);
+            }
+            pairEnd=edge+dir*(stemLength(e)+6);
+        }
+        POINT pt={level?left+(up?width-1:0):x,edge+dir*(level?stemLength(e)*2/3:23)};
+        LPtoDP(dc,&pt,1);
+        int half=max(1,deviceScale(7*scale,100));
+        if(first){tt=t;tx=pt.x;ty=pt.y;tu=up;}
+        else if(second){
+            Event *owner=s.notes[a]+tt;
+            int gap=max(1,deviceScale(20,1)),shaft=max(1,deviceScale(scale,100));
+            int l=tx+gap+(level?shaft:0),r=pt.x-gap;
+            int room=r-l-max(1,deviceScale(5,1));
+            if(room<0){/* Overfull system: keep the symbol visible until RSP. */
+                l=tx+(pt.x-tx)/3;r=pt.x-(pt.x-tx)/3;room=0;
+            }
+            int dx=min(room,max(0,deviceScale(owner->tremDelta[0],4)));
+            int dr=min(room-dx,max(0,-deviceScale(owner->tremDelta[2],4)));
+            int yl=ty+deviceScale(owner->tremDelta[1],4),yr=pt.y+deviceScale(owner->tremDelta[3],4);
+            tremLines(l+dx,r-dr,(yl+yr)/2,-owner->trem,scale,yr-yl);
+            tremHandle(a,tt,0,l+dx,yl,MulDiv(room,40,max(1,deviceScale(10,1))));
+            tremHandle(a,tt,1,r-dr,yr,MulDiv(room,40,max(1,deviceScale(10,1))));
+        }else tremLines(pt.x-half,pt.x+half,pt.y,e->trem,scale,-half/2);
+    }
     if(level){
         int stem=left+(up?width-1:0);
         int length=stemLength(e);
-        int outer=up?lo-length:hi+length;
+        int outer=(first||second)?pairEnd:up?lo-length:hi+length;
         StemJoin q=headJoin(left,up?hi:lo,width,up,e->cue?cuePercent*100:10000,head);
         if(joined){
-            q.levels=level-2;joins[joinCount++]=q;
+            q.cut=e->cut;q.levels=level-2;joins[joinCount++]=q;
             if(t==beamLast)finishBeams();
         }else singleStem(q,outer,stem,level>=3?0xe240+2*(level-3)+!up:0,stemOffset(length,up,e->stemY));
     }
@@ -374,7 +425,9 @@ static void drawBrace(int right,int bottom,int height,int kind){
     for(int i=0;i<n;i++){
         pts[i].x=right*scale-MulDiv(r-pts[i].x,style.brace*scale,r-l);
         pts[i].y=bottom*scale-MulDiv(b-pts[i].y,height*scale,b-t);
-        if(!vectorMode){pts[i].x=MulDiv(pts[i].x,1,10);pts[i].y=MulDiv(pts[i].y,1,10);}
+        int factor=vectorMode?100:1;
+        pts[i].x=pageOriginX*factor+MulDiv(pts[i].x,sliceSpace(),10*deviceRef()/(vectorMode?10:1));
+        pts[i].y=pageOriginY*factor+MulDiv(pts[i].y,sliceSpace(),10*deviceRef()/(vectorMode?10:1));
     }
     if(vectorMode){fineGeometry(pts,types,n);return;}
     int fitState=deviceSpace();

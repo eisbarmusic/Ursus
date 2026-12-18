@@ -47,6 +47,15 @@ typedef struct {
     int pair[STAVES]; /* true on the upper row of a two-row pair */
     Courtesy next[STAVES]; /* virtual bar n+1, never counted by barStart */
 } SystemSpec;
+enum {SUBBRACKET=7};
+/* A subgroup hooks onto the last enclosing regular bracket. */
+static int bracketParent(const SystemSpec *c,int before,int top,int bottom){
+    while(before>0){
+        const Group *g=&c->layers[--before];
+        if(g->kind==2&&g->top<=top&&g->bottom>=bottom)return before;
+    }
+    return -1;
+}
 static int validPairs(const SystemSpec *c){
     for(int a=0;a<STAVES;a++)if(c->pair[a]){
         if(c->pair[a]!=1||a+1>=c->count||c->pair[a+1])return 0;
@@ -74,7 +83,7 @@ enum {INPUT_MODE,NEW_SYSTEM,EDIT_SYSTEM,ENGRAVE_LAYOUT};
 static int merged(int a);
 #include "style.h"
 #include "paper.h"
-static int plateWidth(void){return cfg.plate?min(cfg.plate,usableWidth()):usableWidth();}
+static int plateWidth(void){int width=sheetWidth(&cfg);return cfg.plate?min(cfg.plate,width):width;}
 static int setup,scrollY,scrollMax,follow=1;
 #define UNIT (WHOLE/cfg.den)
 #define BAR (cfg.num*UNIT)
@@ -100,6 +109,10 @@ static int endOf(int a){return barStart(&cfg,a,cfg.bars);}
 typedef struct {unsigned char pitch,level,sign,slash,cue;} Grace;
 static int graceMode,cueMode;
 typedef struct {
+    unsigned short unit,pos,sub,inside;
+    unsigned char n,m,vacant,reserved;
+} TupleSlot;
+typedef struct {
     unsigned short dur,beamEnd,written;
     signed char adjustL,adjustR;
     unsigned char actual,normal,index;
@@ -113,7 +126,13 @@ typedef struct {
     int restSteps,hidden;
     int barRest,xOffset; /* X in local fortieths */
     signed char cross,numberX,numberY,bracketX,bracketY;
-    unsigned char hideNumber,bracketMode;
+    unsigned char hideNumber,bracketMode,padding;
+    TupleSlot slot;
+    short innerOffset[4];
+    signed char fine[4];
+    unsigned char innerHide,innerMode,cut;
+    signed char trem; /* Positive single, negative alternating pair start. */
+    short tremDelta[4]; /* left and right endpoint XY in local 1/40 sp */
 } Event;
 typedef struct {
     Event notes[STAVES][LIMIT+1];
@@ -147,7 +166,8 @@ static int chordShift(Event *e,int i,int up){
     return count%2?(up?1:-1):0;
 }
 static int editA=-1,editT,editSide,editL,editR;
-static void clearEdits(void){editA=-1;tupletN=tupletD=0;}
+static int tupleStaff=-1,tupleTick,tupleInner,tuplePart,tupleDrag;
+static void clearEdits(void){tupleStaff=-1;editA=-1;tupletN=tupletD=0;}
 static int anchor=-1,selecting,spanEdge,stemMode;
 static int clefAt(int a,int t){
     if(merged(a))a--;
@@ -182,6 +202,7 @@ static int tail(int a){
     return 0;
 }
 static void resetMarks(void);
+static int deleting(int a,int t,int pitch);
 static void reset(void){
     for(int i=0;i<64;i++)freeBatch(i);
     staffEdits.count=staffFrozen.count=0;dropStaffChoice();
@@ -262,15 +283,23 @@ static void barRest(void){
     notice="Centered bar rest";
 }
 static void captureSpacing(void);
+#include "tuplet.h"
 static void dot(DWORD now){
     int a=s.staff,t=s.chord&&s.notes[a][s.t].dur?s.t:previous(a,s.t);
     if(t<0){notice="Enter a duration first.";return;}
     Event *e=&s.notes[a][t];
     if(e->barRest){notice="Bar rests follow the meter.";return;}
-    if(e->actual){notice="Use equal values inside a tuplet.";return;}
+    if(e->actual&&!e->slot.unit){notice="Use equal values inside a legacy tuplet.";return;}
     if(t!=s.t&&t+e->dur!=s.t){notice="Point just after the event.";return;}
     if(e->dots>=4||(e->dots&&(dotStaff!=a||dotOnset!=t||now-dotTime>GetDoubleClickTime())))return;
     int dots=e->dots+1,length=e->dur+e->dur/((1<<dots)-1)/2;
+    if(e->slot.unit){
+        int added=e->written/((1<<dots)-1)/2;
+        Event first=*e;first.dots=dots;
+        if(!added||!reshapeTuple(a,t,first,e->written+added,0,0,0)){notice="No room for this dot in the tuplet.";return;}
+        if(!s.chord)s.t=t+e->dur;
+        dotTime=now;dotStaff=a;dotOnset=t;return;
+    }
     if(length>capacity(a,t)){notice="Not enough room for a dot.";return;}
     saveAt(a,t);e->dots=dots;e->dur=e->written=length;
     if(!s.chord)s.t=t+length;
@@ -310,9 +339,32 @@ static void put(int d,int repeat){
         d=written(prior);
     }else if(e->n&&s.chord&&e->dots&&d*(2*(1<<e->dots)-1)/(1<<e->dots)==written(e))s.dots=e->dots;
     int nominal=repeat?d:d*(2*(1<<s.dots)-1)/(1<<s.dots);
+    if(e->slot.unit){
+        Event first=*e;
+        if(!e->slot.vacant&&(!e->n||!s.chord||s.rest||repeat||nominal!=e->written)){
+            notice="Delete the entered event first, or add a chord member of the same duration.";return;
+        }
+        if(repeat){
+            first.n=prior->n;first.dots=prior->dots;first.hidden=prior->hidden;first.cue=prior->cue;
+            CopyMemory(first.p,prior->p,sizeof first.p);CopyMemory(first.accidental,prior->accidental,sizeof first.accidental);
+        }else{
+            if(!s.rest){
+                int j=0;while(j<first.n&&first.p[j]!=s.pitch)j++;
+                if(j>=MAXNOTES){notice="Eight notes per chord.";return;}
+                if(j==first.n)first.n++;
+                first.p[j]=s.pitch;first.accidental[j]=s.pendingSign;
+            }
+            first.dots=s.dots;first.hidden=s.rest==2;first.cue=cueMode;
+        }
+        first.slot.vacant=0;first.stem=stemMode;
+        if(!reshapeTuple(a,t,first,nominal,0,0,0)){notice="Duration exceeds unused tuplet space.";return;}
+        tupletN=tupletD=s.pendingSign=s.rest=s.dots=0;
+        if(!s.chord)s.t+=e->dur;
+        return;
+    }
     int length=nominal,n=tupletN,m=tupletD,index=0;
     if(e->actual){n=e->actual;m=e->normal;index=e->index;}
-    else if(prior&&prev+prior->dur==t&&prior->index+1<prior->actual){
+    else if(prior&&!prior->slot.unit&&prev+prior->dur==t&&prior->index+1<prior->actual){
         n=prior->actual;m=prior->normal;index=prior->index+1;
     }
     if(n){
@@ -332,6 +384,7 @@ static void put(int d,int repeat){
     save();
     if(repeat){
         Event target=*e;int clef=e->clef;*e=*prior;
+        ZeroMemory(&e->slot,sizeof e->slot);
         e->countGrace=target.countGrace;CopyMemory(e->grace,target.grace,sizeof e->grace);e->clef=clef;e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
     }else if(!s.rest){
         if(j==e->n)e->n++;
@@ -346,6 +399,7 @@ static void put(int d,int repeat){
 static void eraseEvent(Event *e){
     e->countGrace=e->cue=e->hidden=e->stemY=e->restSteps=0;
     if(e->actual){
+        if(e->slot.unit)e->slot.vacant=1;
         e->n=0;e->beamEnd=0;
         ZeroMemory(e->accidental,sizeof e->accidental);ZeroMemory(e->signX,sizeof e->signX);
     }else{int clef=e->clef;ZeroMemory(e,sizeof *e);e->clef=clef;}
@@ -368,7 +422,7 @@ static void fillPreview(int space){
         if(!e->dur){
             int p=previous(a,t);
             Event *q=p<0?NULL:&s.notes[a][p];
-            if(q&&q->actual>q->index+1&&p+q->dur==t){
+            if(q&&!q->slot.unit&&q->actual>q->index+1&&p+q->dur==t){
                 int j=q->index+1;
                 int len=tupletTime(j+1,q->written,q->actual,q->normal)-tupletTime(j,q->written,q->actual,q->normal);
                 if(len<=capacity(a,t)){
@@ -425,7 +479,7 @@ static void key(int k,int shift){
         if(removeChange(a,t))return;
         int p=previous(a,t);
         if(p>=0){
-            saveAt(a,p);eraseEvent(&s.notes[a][p]);
+            if(!deleting(a,p,-1))return;eraseEvent(&s.notes[a][p]);
             s.t=p;s.chord=s.rest=s.aligned=0;
         }
         return;
@@ -443,10 +497,10 @@ static void key(int k,int shift){
     }else if(k==VK_DELETE&&e->dur){
         if(shift){
             for(int i=0;i<e->n;i++)if(e->p[i]==s.pitch&&e->n>1){
-                save();e->p[i]=e->p[--e->n];e->accidental[i]=e->accidental[e->n];e->signX[i]=e->signX[e->n];e->signX[e->n]=0;s.aligned=0;return;
+                if(!deleting(a,t,s.pitch))return;e->p[i]=e->p[--e->n];e->accidental[i]=e->accidental[e->n];e->signX[i]=e->signX[e->n];e->signX[e->n]=0;s.aligned=0;return;
             }
             notice="Point at a member of a chord";
-        }else{save();eraseEvent(e);s.aligned=0;}
+        }else{if(!deleting(a,t,-1))return;eraseEvent(e);s.aligned=0;}
     }else if(k=='R'&&shift)put(0,1);
     else if(k=='R'){s.rest=!s.rest;if(s.rest)s.pitch=center(a);}
     else if(k>='1'&&k<='8')put(16<<(k-'1'),0);

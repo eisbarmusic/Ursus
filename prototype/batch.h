@@ -45,6 +45,7 @@ static int applyRange(int op){
             Mark *m=marks+i;
             if(m->a!=a||m->kind==STAFFLABEL)continue;
             int left=m->t>=l&&m->t<=r,right=m->end>=l&&m->end<=r;
+            if(op==DROP_EVENTS&&byTime(m->kind))continue;
             if(op==DROP_EVENTS?!(left||right):!(left&&right))continue;
             if(op==DROP_EVENTS||op==DROP_MARKS)marks[i]=marks[--nmarks];
             else mirrorMark(m);

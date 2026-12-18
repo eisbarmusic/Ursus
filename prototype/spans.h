@@ -44,10 +44,15 @@ static int inputCommand(const char *v){
     if(!lstrcmpA(v,"BEM"))startFromTail();
     int a=s.staff,t=s.t;
     Event *e=&s.notes[a][t];
+    if(!lstrcmpA(v,"TUP DEL")){removeTuple();return 1;}
     if(!lstrcmpA(v,"TUP OFF")){tupletN=tupletD=0;notice="Tuplet entry cancelled";}
     else if(!lstrcmpA(v,"TUP")||(v[0]=='T'&&v[1]=='U'&&v[2]=='P'&&v[3]==' ')){
+        if(lstrlenA(v)==9&&v[4]>='1'&&v[4]<='8'&&v[5]==' '&&v[6]>='2'&&v[6]<='9'&&
+           (v[7]==':'||v[7]==' ')&&v[8]>='1'&&v[8]<='9'&&v[6]!=v[8]){
+            makeTuple(16<<(v[4]-'1'),v[6]-'0',v[8]-'0');return 1;
+        }
         if(lstrlenA(v)!=7||v[4]<'2'||v[4]>'9'||v[5]!=':'||v[6]<'1'||v[6]>'9'||v[4]==v[6]){
-            notice="Use TUP 3:2 or TUP 5:4, then enter equal values.";return 1;
+            notice="TUP 5 3 2 or TUP 5 3:2 for an eighth-note triplet.";return 1;
         }
         tupletN=v[4]-'0';tupletD=v[6]-'0';notice="Tuplet ready. Enter the first duration.";
     }else if(!lstrcmpA(v,"CHD")){if(s.chord)s.t+=e->dur;s.chord=!s.chord;}
@@ -57,7 +62,10 @@ static int inputCommand(const char *v){
         else notice="Start on an eighth note or shorter.";
     }else if(!lstrcmpA(v,"UNB")){
         int owner=beamOwner(a,t);
-        if(owner>=0){if(!saveBatch(a))return 1;s.notes[a][owner].beamEnd=0;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];}
+        if(owner>=0){if(!saveBatch(a))return 1;for(int i=owner;i<=s.notes[a][owner].beamEnd;i++){
+            s.notes[a][i].cut=0;if(s.preview)draft.notes[a][i].cut=0;
+        }
+        s.notes[a][owner].beamEnd=0;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];}
         cancelSpan();notice="Beam selection cleared";
     }else if(!lstrcmpA(v,"SU")||!lstrcmpA(v,"SD")||!lstrcmpA(v,"SO")){
         int direction=v[1]=='U'?1:v[1]=='D'?-1:0;

@@ -16,7 +16,7 @@ static void drawGuides(int w,int h){
     }
 }
 /* Mark shifts use fortieths of the local staff space. */
-static int dragUnits(int a,int pixels){return MulDiv(pixels,40*style.reference,zoom*staffSpace(a));}
+static int dragUnits(int a,int pixels){return MulDiv(pixels,40*sliceSpace(),zoom*staffSpace(a));}
 static int dragDelta(int a,int pixels){
     int raw=dragUnits(a,pixels);
     return grid?MulDiv(raw,1,grid)*grid:raw;
@@ -107,8 +107,8 @@ static void ribbon(POINT *p,int flat,int cue,int staff){
     if(vectorMode){
         POINT origin={0,0};LPtoDP(dc,&origin,1);
         for(int i=0;i<2*n;i++){
-            band[i].x=origin.x*100+MulDiv(band[i].x,staffSpace(staff),2*style.reference);
-            band[i].y=origin.y*100+MulDiv(band[i].y,staffSpace(staff),2*style.reference);
+            band[i].x=origin.x*100+MulDiv(band[i].x,staffSpace(staff),2*deviceRef());
+            band[i].y=origin.y*100+MulDiv(band[i].y,staffSpace(staff),2*deviceRef());
         }
         fineGeometry(band,NULL,2*n);return;
     }
@@ -149,15 +149,22 @@ static int tieHead(int a,int t,int pitch){
     return 0;
 }
 #include "linear.h"
+static int pointGlyph(int code,int side){
+    if(side<0)return code;
+    if(code==0xe631)return 0xe630;
+    if((code>=0xe4a0&&code<=0xe4cc&&!(code&1))||code==0xe5f0||code==0xe5f2||code==0xe620)return code+1;
+    return code;
+}
 static void renderMarks(int a,int staffLeft){
     int origin=staffLeft*4;
     for(int i=0;i<nmarks;i++){
         Mark *m=&marks[i];
         if(m->hidden||m->kind==STAFFLABEL||m->a!=a||m->end>=endOf(a))continue;
         Event *l=&s.notes[a][m->t],*r=&s.notes[a][m->end];
-        if(!l->dur||!r->dur)continue;
+        if(!byTime(m->kind)&&(!l->dur||!r->dur))continue;
         POINT *p=grips[i];
         int side=m->side,x=staffX(a,m->t),end=staffX(a,m->end);
+        if(byTime(m->kind)){x=local(a,rhythmX[a][m->t]);end=local(a,rhythmX[a][m->end]);}
         if(m->edge<0)x=MulDiv(incomingX[a],1,4);
         if(m->edge>0)end=MulDiv(outgoingX[a],1,4);
         int pitch=l->n?nearPitch(l,side<0):pitchCenter(a,m->t);
@@ -259,7 +266,7 @@ static void renderMarks(int a,int staffLeft){
                 }
                 SetRect(&bounds[i],x-6,v-12,start,v+12);
                 LPtoDP(dc,(POINT *)&bounds[i],2);
-            }else centered(x,v,m->code+(m->kind==ART&&side>0),INK);
+            }else centered(x,v,pointGlyph(m->code,side),INK);
             RestoreDC(dc,state);
         }
         markVisible[i]=1;
@@ -394,11 +401,12 @@ static void moveOnGrid(int dx,int dy,int mirror){
     Mark *m=marks+selected;
     int j=handle==5?1:!handle&&m->kind<=TIE?2:!handle&&(wedge(m->kind)||linear(m->kind))?1:handle;
     POINT pos=bases[selected][j];
+    if(m->kind==STAFFLABEL)pos=(POINT){0,0};
     pos.x+=m->delta[0].x;pos.y+=m->delta[0].y;
     if(j){pos.x+=m->delta[j].x;pos.y+=m->delta[j].y;}
     if(grid&&(dx||dy)){
-        dx=snapUnit(pos.x+dx,grid)-pos.x;
-        dy=snapUnit(pos.y+dy,grid)-pos.y;
+        if(dx||m->kind!=STAFFLABEL)dx=snapUnit(pos.x+dx,grid)-pos.x;
+        if(dy||m->kind!=STAFFLABEL)dy=snapUnit(pos.y+dy,grid)-pos.y;
     }
     nudgeMark(dx,dy,mirror);
 }

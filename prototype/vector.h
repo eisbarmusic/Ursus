@@ -24,11 +24,11 @@ static void startVector(int type,int width,int height){
     char b[512],w[32],h[32],scale[32];
     int x=MulDiv(width,7200,254),y=MulDiv(height,7200,254);
     wsprintfA(w,"%d.%03d",x/1000,x%1000);wsprintfA(h,"%d.%03d",y/1000,y%1000);
-    wsprintfA(scale,"0.%06d",MulDiv(style.reference,7200,254));
+    wsprintfA(scale,"0.%06d",MulDiv(deviceRef(),7200,254));
     if(type==OUT_SVG){
         char mmw[24],mmh[24];mmString(mmw,width);mmString(mmh,height);
         wsprintfA(b,"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"%smm\" height=\"%smm\" viewBox=\"0 0 %d %d\">\n",
-            mmw,mmh,MulDiv(width,1000,style.reference),MulDiv(height,1000,style.reference));emit(b);
+            mmw,mmh,MulDiv(width,1000,deviceRef()),MulDiv(height,1000,deviceRef()));emit(b);
     }else if(type==OUT_EPS){
         emit("%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: ");
         wsprintfA(b,"0 0 %d %d\n",(x+999)/1000,(y+999)/1000);emit(b);

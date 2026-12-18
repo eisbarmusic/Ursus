@@ -3,9 +3,20 @@ static const int rastral[]={2300,1975,1850,1750,1625,1500,1375,1200,925};
 static struct {
     int reference,plate,normalGap,tightGap,stem,beam,brace,hook,small,zoom,french;
 } style={1750,900,4,3,35,5,11,2,75,10};
+/* The default applies only to rows without a rastral override. */
+static int specSpace(const SystemSpec *spec){
+    int size=0;
+    for(int i=0;i<spec->count;i++){
+        int u=spec->ras[i]?spec->ras[i]:style.reference;
+        size=max(size,u);
+    }
+    return size?size:style.reference;
+}
+static int sliceSpace(void){return specSpace(&cfg);}
+static int layerGap=2,braceGap=1,subGap=10,labelGap=10,bracketGap=0;
 static int staffSpace(int a){if(merged(a))a--;return cfg.ras[a]?cfg.ras[a]:style.reference;}
-static int scaled(int a,int v){return MulDiv(v,staffSpace(a),style.reference);}
-static int local(int a,int v){return MulDiv(v,style.reference,staffSpace(a));}
+static int scaled(int a,int v){return MulDiv(v,staffSpace(a),sliceSpace());}
+static int local(int a,int v){return MulDiv(v,sliceSpace(),staffSpace(a));}
 static struct {int gap,snap,tip,belly,lift,tieInset,tieOffset,tieLift;} penStyle;
 static int incomingGap=50,outgoingGap=75; /* hundredths of local sp */
 static int gracePercent=65,cuePercent=75,graceGap=10;
@@ -18,11 +29,11 @@ typedef struct {
     int page;const WCHAR *key,*label;int kind,minVal,maxVal,initial,*live;
 } StyleField;
 static const StyleField fields[]={
- {0,L"ReferenceRastral",L"Reference rastral",HS_RAS,0,8,3,&referenceIndex},
+ {0,L"ReferenceRastral",L"Default rastral",HS_RAS,0,8,3,&referenceIndex},
  {0,L"PlateWidth",L"Default plate width",HS_SP,300,5000,900,&style.plate},
  {0,L"ChangeClefPercent",L"Change clef size",HS_INT,50,100,75,&style.small},
  {0,L"BraceWidth",L"Brace width",HS_SP,6,25,14,&style.brace},
- {0,L"BracketOverlap",L"Bracket overlap",HS_SP,0,10,7,&style.hook},
+ {7,L"BracketOverlap",L"Bracket overlap",HS_SP,0,10,7,&style.hook},
  {1,L"AccidentalGap",L"Normal accidental gap",HS_SP,1,15,4,&style.normalGap},
  {1,L"MinimumAccidentalGap",L"Minimum gap",HS_SP,0,15,3,&style.tightGap},
  {1,L"EvenTuplets",L"Space inner tuplet notes evenly",HS_CHECK,0,1,1,&evenTuplets},
@@ -44,7 +55,12 @@ static const StyleField fields[]={
  {1,L"OutgoingGap",L"Before right edge",HS_FINE,0,500,75,&outgoingGap},
  {6,L"TextSize",L"Text size",HS_INT,1,500,10,&textSize},
  {6,L"TempoSize",L"Tempo size",HS_INT,1,500,12,&tempoSize},
- {6,L"ExpressionSize",L"Expression size",HS_INT,1,500,10,&expressionSize}
+ {6,L"ExpressionSize",L"Expression size",HS_INT,1,500,10,&expressionSize},
+ {7,L"BracketGap",L"Bracket extra gap",HS_SP,0,100,0,&bracketGap},
+ {7,L"BracketLayerGap",L"Outer layer gap",HS_SP,0,100,2,&layerGap},
+ {7,L"SubbracketGap",L"Subbracket gap",HS_SP,0,100,10,&subGap},
+ {7,L"BraceGap",L"Brace gap",HS_SP,0,100,1,&braceGap},
+ {0,L"StaffLabelGap",L"Staff label gap",HS_SP,0,200,10,&labelGap}
 };
 #define FIELD_COUNT ((int)(sizeof fields/sizeof fields[0]))
 typedef struct {int v[FIELD_COUNT];WCHAR family[LF_FACESIZE];} StyleValues;

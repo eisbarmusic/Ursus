@@ -25,7 +25,7 @@ static int patternCommand(const char *v){
     }
     int a=s.staff,l=min(s.t,anchor),r=rangeEnd(a,l,max(s.t,anchor));
     Event *row=s.notes[a];
-    if(r<l||!row[l].dur||!row[r].dur||row[l].index||row[r].index+1<row[r].actual||
+    if(r<l||!row[l].dur||!row[r].dur||(row[l].slot.unit?slotStart(l,row+l)!=l:row[l].index)||(row[r].slot.unit?slotStop(r,row+r)!=r+row[r].dur:row[r].index+1<row[r].actual)||
        (beamOwner(a,l)>=0&&beamOwner(a,l)<l)){notice="Select complete events, beams and tuplets.";return 1;}
     int end=r+row[r].dur,len=end-l,first=l,n=0;
     for(int t=l;t<end;t+=row[t].dur){
@@ -56,7 +56,7 @@ static int patternCommand(const char *v){
     for(int i=1;i<=count;i++)for(int t=l;t<end;t+=row[t].dur){
         int at=t+i*len,bar=barAt(&cfg,a,at),stop=barStart(&cfg,a,bar+1);
         if((row[t].barRest&&(at!=barStart(&cfg,a,bar)||at+row[t].dur!=stop))||at+row[t].dur>stop||
-           (row[t].actual&&!row[t].index&&at+row[t].normal*row[t].written>stop)){
+           (row[t].slot.unit?slotStop(at,row+t)>stop:row[t].actual&&!row[t].index&&at+row[t].normal*row[t].written>stop)){
             notice="A repeat would split an event, tuplet or beam.";return 1;
         }
     }
