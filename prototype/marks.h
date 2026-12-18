@@ -11,6 +11,30 @@ static int validLine(LineStyle q){
 #define RUNS 24
 typedef struct {int start,twips,flags;WCHAR family[LF_FACESIZE];} TextRun;
 typedef struct {int count;WCHAR chars[256];TextRun run[RUNS];} RichLabel;
+#define MAX_PAGE_TEXT 64
+typedef struct {int page,x,y,center;RichLabel rich;} PageText;
+typedef struct {int count;PageText item[MAX_PAGE_TEXT];} PageTexts;
+static PageTexts pageTexts;
+static int validRich(const RichLabel *q){
+    if(q->count<0||q->count>RUNS||q->chars[255])return 0;
+    int n=lstrlenW(q->chars);
+    for(int j=0;j<q->count;j++){
+        const TextRun *r=q->run+j;
+        if(r->start<0||r->start>=n||r->family[LF_FACESIZE-1]||r->twips<20||r->twips>10000||
+           (j?r->start<=q->run[j-1].start:r->start!=0))return 0;
+    }
+    return 1;
+}
+static int validPageTexts(const PageTexts *p){
+    if((unsigned)p->count>MAX_PAGE_TEXT)return 0;
+    for(int j=0;j<p->count;j++){
+        const PageText *t=p->item+j;
+        if((unsigned)t->page>=MAX_SLICES||(unsigned)t->x>150000||(unsigned)t->y>150000||
+           (unsigned)t->center>1||!t->rich.count||!validRich(&t->rich))return 0;
+    }
+    return 1;
+}
+
 typedef struct {
     int kind,a,t,end,pitch,side,code;
     POINT delta[5];
@@ -234,6 +258,13 @@ static int addMark(int kind,int a,int t,int end,int code,const char *text){
     if(voice(a)&&(kind==SLUR||kind==FLAT||kind==ART||kind==ORNAMENT))m->side=-voice(a);
     if(linear(kind))m->line=lineDefaults(kind);
     if(text)lstrcpynA(m->text,text,sizeof m->text);
+    if(kind==WORDS&&text&&*text){
+        RichLabel *q=&m->rich;
+        if(MultiByteToWideChar(CP_ACP,0,m->text,-1,q->chars,256)){
+            q->count=1;q->run[0].twips=textSize*20;lstrcpyW(q->run[0].family,textFamily);
+        }
+    }
+
     return nmarks++;
 }
 /* A written accidental carries through the bar for this octave. An

@@ -655,6 +655,8 @@ static HMENU menus(void){
     AppendMenuA(file,MF_STRING,912,"Remove slice (Assembly)\tSLD");
     AppendMenuA(file,MF_STRING,913,"Move slice earlier (Assembly)\tSLU");
     AppendMenuA(file,MF_STRING,914,"Move slice later (Assembly)\tSLN");
+    AppendMenuA(file,MF_STRING,916,"Page text / edit... (Assembly)\tPTX");
+    AppendMenuA(file,MF_STRING,917,"Center page text (Assembly)\tPXC");
     AppendMenuA(edit,MF_STRING,517,"Hidden rest entry\tHR");
     AppendMenuA(edit,MF_STRING,518,"Hide / show rest or mark\tH");
     AppendMenuA(file,MF_STRING,512,"&New draft\tCtrl+N");
@@ -1006,6 +1008,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(!lp&&(wp==514||wp==515||wp==516||wp==860)){navigateSlice(win,wp);return 0;}
         if(!lp&&wp==619){pageDialog(win);return 0;}
         if(!lp&&wp>=912&&wp<=914){if(assembly)arrangeSlice(sliceIndex+(wp==913?-1:wp==914?1:0),wp==912);InvalidateRect(win,NULL,FALSE);return 0;}
+        if(!lp&&(wp==916||wp==917)){if(assembly){if(wp==916)editPageText(win,pageTextIndex,paper.width/2,paper.top/2,1);else if(pageTextIndex>=0){rememberPage();pageTexts.item[pageTextIndex].center=1;InvalidateRect(win,NULL,FALSE);}}return 0;}
         if(!lp&&wp==915){if(!setup&&!assembly){SetWindowTextA(entry,"LBL ");SetFocus(entry);SendMessageA(entry,EM_SETSEL,4,4);}return 0;}
         if(!lp&&(wp==910||wp==911)){if(!setup&&!assembly){if(wp==910)copySelection();else pasteSelection();}InvalidateRect(win,NULL,FALSE);return 0;}
         if(!lp&&assembly&&(wp==512||wp==MARY_SAMPLE||wp==513))assemblyMode(win,0);
@@ -2328,7 +2331,7 @@ static int test(HWND win){
     s.pitch=28;key('5',0);s.pitch=30;key('5',0);
     a[0].beamEnd=256;
     s.t=0;line(win,"TXT Allegro");
-    marks[0].rich.count=1;marks[0].rich.chars[0]=L'A';
+    marks[0].rich.count=1;marks[0].rich.chars[0]=L'A';marks[0].rich.chars[1]=0;
     marks[0].rich.run[0].twips=240;lstrcpyW(marks[0].rich.run[0].family,L"Times New Roman");
     selected=-1;s.t=256;anchor=0;copySelection();
     CHECK(clipEventCount==2&&clipMarkCount==1&&clipLength==512);
@@ -2337,6 +2340,12 @@ static int test(HWND win){
     s.t=512;CHECK(!pasteSelection());restore(0);CHECK(!a[512].dur&&nmarks==1);restore(1);CHECK(a[512].dur&&nmarks==2);
     selectMark(0);marked[1]=1;copySelection();CHECK(clipMarkCount==2&&!clipEventCount);
     selected=-1;s.t=1024;CHECK(!pasteSelection()); /* destination has no event */
+    /* Shared staff-head columns with a smaller staff and different keys. */
+    clearSlices();cfg=initial;cfg.count=3;cfg.ras[0]=1200;cfg.keySig=-4;cfg.bass[2]=C_BA;
+    cfg.change[0][0].key=7;reset();preview();
+    CHECK(systemHeadWidth()>headMeterX&&headMeterX>headKeyX&&headKeyX>headClefX);
+    CHECK(initialKey(0)==-1&&initialKey(1)==-4);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     /* Staff count, named addresses, extended pitch and versioned round trip. */
     clearSlices();cfg=initial;reset();editSetup(win);
     line(win,"SYS 28 20 3");CHECK(cfg.count==28&&cfg.left==200);
@@ -2372,6 +2381,21 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
     assemblyMode(win,0);CHECK(openProject(path)&&DeleteFileW(path)&&sliceCount==2);
     CHECK(goSlice(0)&&a[0].p[0]==30);CHECK(goSlice(1)&&a[0].p[0]==28);
+    assemblyMode(win,1);
+    PageText *tx=pageTexts.item;pageTexts.count=1;ZeroMemory(tx,sizeof *tx);
+    tx->page=assemblyPage;tx->center=1;tx->x=paper.width/2;tx->y=1000;
+    tx->rich=working;pageTextIndex=0;CHECK(validPageTexts(&pageTexts));
+    CHECK(pageTextMove(0,100,1)&&tx->y==1100&&tx->center);
+    restorePage(win,0);CHECK(tx->y==1000&&tx->center);
+    restorePage(win,1);CHECK(tx->y==1100&&tx->center);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    assemblyMode(win,0);CHECK(openProject(path)&&DeleteFileW(path)&&pageTexts.count==1&&tx->y==1100);
+    assemblyMode(win,1);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,0)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,0)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,0)&&DeleteFileW(path));
+    assemblyMode(win,0);
+
     clearSlices();
     return 0;
 }

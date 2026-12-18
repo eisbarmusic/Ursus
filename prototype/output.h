@@ -16,6 +16,7 @@ static int outputMusic(HDC dest,int single,int printing,int dx,int dy){
     }else{
         if(!printing)startVector(vectorMode,paper.width,paper.height);
         for(int i=0;i<sliceCount;i++)if(pageOf[i]==assemblyPage)renderPacked(i,dx,dy+selectedY(i));
+        renderPageText(dx,dy,0);
     }
     if(!printing)finishVector();
     RestoreDC(dest,state);dc=oldDC;printingScore=0;zoom=oldZoom;assembly=wasAssembly;
@@ -84,6 +85,7 @@ static void printScore(HWND win,int single){
     if(d.hDevMode)GlobalFree(d.hDevMode);if(d.hDevNames)GlobalFree(d.hDevNames);
     if(lib)FreeLibrary(lib);
 }
+
 
 
 

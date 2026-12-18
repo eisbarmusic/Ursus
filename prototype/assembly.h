@@ -1,7 +1,11 @@
 /* Assembly owns the packed slices. The score buffers serve as scratch while
    painting a page. Never serialize that scratch as the selected slice. */
 static int editorZoom,assemblyZoom,pageX,pageY,dragSlice=-1,dragY,dragOffset;
-static RECT sliceBox[MAX_SLICES];
+static RECT sliceBox[MAX_SLICES],textBox[MAX_PAGE_TEXT];
+static int pageTextIndex=-1,pageOverride=-1,dragText=-1;
+static POINT textStart;
+static PageText textOrigin;
+
 static int selectedY(int i){return nominalY[i]+MulDiv(placements[i].shift,1,4);}
 static const char *pageMessage;
 static int gapAbove(int i){return selectedY(i)-selectedY(i-1)-systemHeight[i-1];}
@@ -10,7 +14,7 @@ static int inPageRange(int i){
 }
 /* Assembly owns separate history. Painting unpacks slices into the
    notation editor and must never participate in these transactions. */
-typedef struct {Slot slot[MAX_SLICES];Placement place[MAX_SLICES];int count,index;} PageState;
+typedef struct {Slot slot[MAX_SLICES];Placement place[MAX_SLICES];int count,index,view;PageTexts texts;} PageState;
 static PageState pageHistory[32];
 static Slot heldSlices[MAX_SLICES];
 static int heldCount;
@@ -27,7 +31,7 @@ static void releaseSlices(void){
 }
 static void capturePage(PageState *q){
     CopyMemory(q->slot,slices,sizeof slices);CopyMemory(q->place,placements,sizeof placements);
-    q->count=sliceCount;q->index=sliceIndex;
+    q->count=sliceCount;q->index=sliceIndex;q->view=pageOverride;q->texts=pageTexts;
 }
 static int pageHead;
 static void rememberPage(void){
@@ -118,7 +122,9 @@ static void recoverOffPage(void){
 }
 static void preparePages(void){
     paginate(sliceCount,NULL);
-    assemblyPage=pageOf[sliceIndex];
+    for(int j=0;j<pageTexts.count;j++)pageCount=max(pageCount,pageTexts.item[j].page+1);
+    if(pageOverride>=pageCount)pageOverride=-1;
+    assemblyPage=pageOverride>=0?pageOverride:pageOf[sliceIndex];
     if(rangeSlice>=sliceCount||(rangeSlice>=0&&pageOf[rangeSlice]!=assemblyPage))rangeSlice=-1;
     if(listDirty&&sliceList){fillSlices(sliceList);listDirty=0;}
 }
@@ -128,18 +134,20 @@ static void restorePage(HWND win,int redo){
     static PageState old;PageState *q=pageHistory+pageHead;
     Project *active=slices[sliceIndex].data;
     capturePage(&old);
-    sliceCount=q->count;sliceIndex=q->index;
+    int changedOrder=sliceCount!=q->count;
+    for(int i=0;!changedOrder&&i<sliceCount;i++)if(slices[i].data!=q->slot[i].data)changedOrder=1;
+    sliceCount=q->count;sliceIndex=q->index;pageOverride=q->view;pageTexts=q->texts;pageTextIndex=-1;
     CopyMemory(slices,q->slot,sizeof slices);CopyMemory(placements,q->place,sizeof placements);
     *q=old;
     for(int i=0;i<sliceCount;i++)if(slices[i].data==active){sliceIndex=i;break;}
-    rangeSlice=-1;
+    if(changedOrder)rangeSlice=-1;
     if(redo){pageHead=(pageHead+1)%32;pagePast++;pageFuture--;}
     else{pagePast--;pageFuture++;}
     pageMessage=redo?"Redo":"Undo";listDirty=1;preparePages();InvalidateRect(win,NULL,FALSE);
 }
 static int arrangeSlice(int target,int remove){
     int i=sliceIndex;
-    if(!assembly||target<0||target>=sliceCount||(!remove&&target==i))return 0;
+    if(!assembly||pageOf[i]!=assemblyPage||target<0||target>=sliceCount||(!remove&&target==i))return 0;
     if(remove&&sliceCount==1){pageMessage="Keep at least one slice.";return 0;}
     rememberPage();
     Slot slot=slices[i];Placement place=placements[i];
@@ -152,7 +160,7 @@ static int arrangeSlice(int target,int remove){
         for(int j=i;j!=target;j+=step){slices[j]=slices[j+step];placements[j]=placements[j+step];}
         slices[target]=slot;placements[target]=place;sliceIndex=target;
     }
-    rangeSlice=-1;listDirty=1;preparePages();
+    rangeSlice=-1;pageOverride=pageTextIndex=-1;listDirty=1;preparePages();
     pageMessage=remove?"Slice removed   Ctrl+Z to undo":"Slice reordered   Ctrl+Z to undo";
     return 1;
 }
@@ -194,6 +202,49 @@ static void gapDimension(int i,int x,int y){
     RestoreDC(dc,state);
 }
 static int pageWarning;
+static void renderPageText(int marginX,int marginY,int screen){
+    int state=SaveDC(dc);
+    SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
+    int ox=marginX-physical(paper.left),oy=marginY-physical(paper.top);
+    for(int i=0;i<pageTexts.count;i++){
+        PageText *q=pageTexts.item+i;RECT *r=textBox+i;
+        SetRectEmpty(r);if(q->page!=assemblyPage)continue;
+        int x=ox+physical(q->center?paper.width/2:q->x),y=oy+physical(q->y);
+        drawRichCentered(&q->rich,-1,x,y,r,q->center?0:-1);
+        if(screen&&i==pageTextIndex){
+            int st=deviceSpace();
+            RECT frame=*r;InflateRect(&frame,3,3);FrameRect(dc,&frame,GetSysColorBrush(COLOR_HIGHLIGHT));RestoreDC(dc,st);
+        }
+    }
+    RestoreDC(dc,state);
+}
+static int editPageText(HWND win,int index,int x,int y,int center){
+    if(index<0&&pageTexts.count>=MAX_PAGE_TEXT){pageMessage="Page text limit reached.";return 0;}
+    static Mark temp;ZeroMemory(&temp,sizeof temp);
+    if(index>=0)temp.rich=pageTexts.item[index].rich;
+    if(!editRichDialog(win,index<0?NULL:&temp))return 0;
+    rememberPage();
+    if(index<0){index=pageTexts.count++;PageText *q=pageTexts.item+index;ZeroMemory(q,sizeof *q);q->page=assemblyPage;q->x=x;q->y=y;q->center=center;}
+    pageTexts.item[index].rich=working;pageTextIndex=index;rangeSlice=-1;
+    pageMessage="Page text applied   Ctrl+Z to undo";InvalidateRect(win,NULL,FALSE);return 1;
+}
+static void removePageText(HWND win){
+    if(pageTextIndex<0)return;
+    rememberPage();int i=pageTextIndex;
+    for(;i+1<pageTexts.count;i++)pageTexts.item[i]=pageTexts.item[i+1];
+    pageTexts.count--;pageTextIndex=-1;preparePages();InvalidateRect(win,NULL,FALSE);
+}
+static int pageTextMove(int x,int y,int commit){
+    if(pageTextIndex<0)return 0;
+    PageText *q=pageTexts.item+pageTextIndex;
+    int start=q->center?paper.width/2-MulDiv(textBox[pageTextIndex].right-textBox[pageTextIndex].left,style.reference,20*max(1,zoom)):q->x;
+    int nx=start,ny=q->y;
+    nx=max(0,min(paper.width,nx+x));ny=max(0,min(paper.height,ny+y));
+    if((!x||nx==start)&&ny==q->y)return 0;
+    if(commit)rememberPage();
+    if(x){q->center=0;q->x=nx;}q->y=ny;return 1;
+}
+
 static void drawAssembly(int x,int y){
     pageX=x;pageY=y;pageWarning=0;int prev=-1;
     for(int i=0;i<sliceCount;i++){
@@ -214,8 +265,16 @@ static void drawAssembly(int x,int y){
     }
     for(int i=1;i<sliceCount;i++)if(pageOf[i]==assemblyPage&&pageOf[i-1]==assemblyPage)
         gapDimension(i,x,y);
+    renderPageText(x,y,1);
 }
 static void assemblyStatus(char *b){
+    if(pageTextIndex>=0&&pageTextIndex<pageTexts.count){
+        PageText *q=pageTexts.item+pageTextIndex;char x[32],y[32];
+        formatSP(x,4*physical(q->center?paper.width/2:q->x));formatSP(y,4*physical(q->y));
+        wsprintfA(b,"ASSEMBLY   Page %d   Text   X %s sp   Y %s sp   %s   Double-click edits",assemblyPage+1,x,y,q->center?"Centered":"Left aligned");return;
+    }
+    if(pageOf[sliceIndex]!=assemblyPage){wsprintfA(b,"ASSEMBLY   Page %d   PTX adds page text   PgUp / PgDn change page",assemblyPage+1);return;}
+
     char gap[24],off[24],w[24],h[24];mmString(w,paper.width);mmString(h,paper.height);
     int i=sliceIndex;formatSP(off,placements[i].shift);
     wsprintfA(b,"ASSEMBLY   %s x %s mm    Slice %d    Y offset %s sp",w,h,i+1,off);
@@ -230,7 +289,7 @@ static void assemblyStatus(char *b){
 }
 static void assemblyMode(HWND win,int enter){
     if(enter==assembly)return;
-    rangeSlice=-1;pageMessage=NULL;pageHead=pagePast=pageFuture=0;
+    rangeSlice=-1;pageTextIndex=pageOverride=dragText=-1;pageMessage=NULL;pageHead=pagePast=pageFuture=0;
     if(enter){
         if(!storeSlice()){notice="Unable to prepare Assembly.";return;}
         holdSlices();editorZoom=zoom;assemblyZoom=0;assembly=1;listDirty=1;
@@ -245,7 +304,7 @@ static void assemblyMode(HWND win,int enter){
 }
 static void selectSlice(HWND win,int i){
     if(assembly){
-        rangeSlice=-1;pageMessage=NULL;
+        rangeSlice=-1;pageTextIndex=pageOverride=-1;pageMessage=NULL;
         if(i>=0&&i<sliceCount){
             if(pageOf[sliceIndex]!=pageOf[i])panX=scrollY=0;
             sliceIndex=i;assemblyPage=pageOf[i];SendMessageA(sliceList,LB_SETCURSEL,i,0);
@@ -284,13 +343,14 @@ static void navigateSlice(HWND win,int op){
     else selectSlice(win,(appending?sliceCount:sliceIndex)+(op==515?-1:1));
 }
 static void shiftSlice(HWND win,int value){
+    if(pageOf[sliceIndex]!=assemblyPage)return;
     value=min(60000,max(-60000,value));
     if(dragSlice<0&&value!=placements[sliceIndex].shift)rememberPage();
     pageMessage=NULL;placements[sliceIndex].shift=value;
     InvalidateRect(win,NULL,FALSE);
 }
 static void toggleBreak(HWND win){
-    if(sliceIndex){rememberPage();rangeSlice=-1;pageMessage=NULL;placements[sliceIndex].breakBefore^=1;listDirty=1;preparePages();InvalidateRect(win,NULL,FALSE);}
+    if(sliceIndex&&pageOf[sliceIndex]==assemblyPage){rememberPage();rangeSlice=-1;pageMessage=NULL;placements[sliceIndex].breakBefore^=1;listDirty=1;preparePages();InvalidateRect(win,NULL,FALSE);}
 }
 static void launchPanel(HWND win,DLGPROC proc){
     struct {DLGTEMPLATE d;WORD menu,cls,title;} f={0};
@@ -400,7 +460,18 @@ static int pageAction(HWND win,const char *v){
         }
         applyPaper(next);
     }else if(assembly){
-        if(!lstrcmpA(v,"SET"))switchWorkspace(win,VK_F2);
+        if(!lstrcmpA(v,"PTX")){
+            editPageText(win,pageTextIndex,paper.width/2,paper.top/2,1);
+        }else if(lstrlenA(v)>4&&v[0]=='P'&&v[1]=='T'&&v[2]=='X'&&v[3]==' '){
+            char buf[256];lstrcpynA(buf,v+4,256);char *p=buf;while(*p&&*p!=' ')p++;
+            if(*p)*p++=0;while(*p==' ')p++;
+            int center=!lstrcmpA(buf,"CENTER"),x=center?paper.width/2:MulDiv(readSp(buf),style.reference,100),y=MulDiv(readSp(p),style.reference,100);
+            if(x<0||y<0||x>paper.width||y>paper.height)pageMessage="PTX CENTER y or PTX x y, positions in sp from page origin.";
+            else editPageText(win,-1,x,y,center);
+        }else if(!lstrcmpA(v,"PXC")){
+            if(pageTextIndex>=0&&!pageTexts.item[pageTextIndex].center){rememberPage();pageTexts.item[pageTextIndex].center=1;}
+        }else if(!lstrcmpA(v,"PTD"))removePageText(win);
+        else if(!lstrcmpA(v,"SET"))switchWorkspace(win,VK_F2);
         else if(!lstrcmpA(v,"INP"))switchWorkspace(win,VK_F3);
         else if(!lstrcmpA(v,"ENG"))switchWorkspace(win,VK_F4);
         else if(!lstrcmpA(v,"PBK"))toggleBreak(win);
@@ -418,6 +489,14 @@ static int pageAction(HWND win,const char *v){
 static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK){
         POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};SetFocus(win);
+        if(!(wp&MK_SHIFT))for(int i=pageTexts.count-1;i>=0;i--)if(pageTexts.item[i].page==assemblyPage&&PtInRect(textBox+i,pt)){
+            pageTextIndex=i;rangeSlice=-1;pageMessage=NULL;
+            if(msg==WM_LBUTTONDBLCLK)editPageText(win,i,0,0,0);
+            else{dragText=i;textStart=pt;textOrigin=pageTexts.item[i];SetCapture(win);}
+            InvalidateRect(win,NULL,FALSE);return 1;
+        }
+        pageTextIndex=-1;
+
         for(int i=0;i<sliceCount;i++)if(PtInRect(sliceBox+i,pt)){
             pickSystem(win,i,wp&MK_SHIFT);
             if(wp&MK_SHIFT)break;
@@ -426,6 +505,17 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             break;
         }
         return 1;
+    }
+    if(msg==WM_CAPTURECHANGED&&dragText>=0){
+        pageTexts.item[dragText]=textOrigin;dragText=-1;InvalidateRect(win,NULL,FALSE);return 1;
+    }
+    if((msg==WM_MOUSEMOVE||msg==WM_LBUTTONUP)&&dragText>=0){
+        int dx=snapUnit(MulDiv((short)LOWORD(lp)-textStart.x,40,zoom),grid);
+        int dy=snapUnit(MulDiv((short)HIWORD(lp)-textStart.y,40,zoom),grid);
+        pageTexts.item[dragText]=textOrigin;
+        int changed=pageTextMove(MulDiv(dx,style.reference,400),MulDiv(dy,style.reference,400),msg==WM_LBUTTONUP);
+        if(msg==WM_LBUTTONUP){dragText=-1;ReleaseCapture();if(changed)pageMessage="Page text moved";}
+        InvalidateRect(win,NULL,FALSE);return 1;
     }
     if(msg==WM_CAPTURECHANGED&&dragSlice>=0){
         placements[dragSlice].shift=dragOffset;dragSlice=-1;InvalidateRect(win,NULL,FALSE);return 1;
@@ -448,9 +538,16 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     }
     if(msg==WM_RBUTTONUP)return 1;
     if(msg!=WM_KEYDOWN)return 0;
-    if(dragSlice>=0){if(wp==VK_ESCAPE)ReleaseCapture();return 1;}
+    if(dragSlice>=0||dragText>=0){if(wp==VK_ESCAPE)ReleaseCapture();return 1;}
     int ctrl=GetKeyState(VK_CONTROL)<0;
     if(ctrl&&wp=='Z')restorePage(win,GetKeyState(VK_SHIFT)<0);
+    else if(pageTextIndex>=0&&(wp>=VK_LEFT&&wp<=VK_DOWN)){
+        int step=MulDiv(GetKeyState(VK_SHIFT)<0?40:grid?grid:4,style.reference,400);
+        pageTextMove((wp==VK_RIGHT?step:wp==VK_LEFT?-step:0),(wp==VK_DOWN?step:wp==VK_UP?-step:0),1);InvalidateRect(win,NULL,FALSE);
+    }else if(pageTextIndex>=0&&wp==VK_DELETE)removePageText(win);
+    else if(pageTextIndex>=0&&wp==VK_RETURN)editPageText(win,pageTextIndex,0,0,0);
+    else if(pageTextIndex>=0&&wp==VK_ESCAPE){pageTextIndex=-1;InvalidateRect(win,NULL,FALSE);}
+
     else if(wp=='D'&&!ctrl){distributeSystems();InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_ESCAPE&&rangeSlice>=0){rangeSlice=-1;pageMessage=NULL;InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_UP||wp==VK_DOWN){
@@ -462,7 +559,14 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     else if(wp==VK_LEFT||wp==VK_RIGHT)pickSystem(win,sliceIndex+(wp==VK_RIGHT?1:-1),GetKeyState(VK_SHIFT)<0);
     else if(wp==VK_PRIOR||wp==VK_NEXT){
         if(ctrl)navigateSlice(win,wp==VK_PRIOR?515:516);
-        else for(int i=0;i<sliceCount;i++)if(pageOf[i]==assemblyPage+(wp==VK_NEXT?1:-1)){selectSlice(win,i);break;}
+        else{
+            int page=assemblyPage+(wp==VK_NEXT?1:-1);
+            if(page>=0&&page<pageCount){
+                int i=0;while(i<sliceCount&&pageOf[i]!=page)i++;
+                if(i<sliceCount)selectSlice(win,i);
+                else{pageOverride=assemblyPage=page;rangeSlice=pageTextIndex=-1;panX=scrollY=0;InvalidateRect(win,NULL,FALSE);}
+            }
+        }
     }else if(ctrl&&wp=='0'){assemblyZoom=0;panX=scrollY=0;InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_OEM_2||wp==VK_DIVIDE)SetFocus(entry);
     else if(wp==VK_F1)MessageBoxA(win,"Left / Right   Select slice\nShift+click or Shift+Left/Right   Extend on this page\nD or DST   Distribute gaps between fixed systems\nCtrl+Z / Ctrl+Shift+Z   Undo / redo placement\nUp / Down   Nudge   Shift for 1 sp\nHome   Reset\nB   Toggle page break before slice\nPgUp / PgDn   Change page\nCtrl+wheel   Zoom   Ctrl+0   Fit\nEnter   Engrave selected slice","Assembly",MB_OK);

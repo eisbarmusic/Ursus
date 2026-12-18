@@ -14,7 +14,7 @@ static int hot=-1;
 enum {DISTRIBUTE=891,LAYOUT_EDIT=892,MARY_SAMPLE=893};
 static int rangeSlice=-1,pagePast,pageFuture;
 static int canDistribute(void){
-    return assembly&&rangeSlice>=0&&rangeSlice<sliceCount&&pageOf[rangeSlice]==pageOf[sliceIndex]&&magnitude(rangeSlice-sliceIndex)>1;
+    return assembly&&pageOf[sliceIndex]==assemblyPage&&rangeSlice>=0&&rangeSlice<sliceCount&&pageOf[rangeSlice]==pageOf[sliceIndex]&&magnitude(rangeSlice-sliceIndex)>1;
 }
 typedef struct {int id;const char *name,*caption,*shortcut;HWND control;int visible;} ToolButton;
 static ToolButton buttons[]={
@@ -363,6 +363,7 @@ static void switchWorkspace(HWND win,int k){
     }
     follow=1;hot=-1;InvalidateRect(win,NULL,FALSE);
 }
+
 
 
 

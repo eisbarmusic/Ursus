@@ -313,7 +313,7 @@ static void clearSlices(void){
         if(slices[i].data)GlobalFree(slices[i].data);
         if(slices[i].positions)GlobalFree(slices[i].positions);
     }
-    ZeroMemory(slices,sizeof slices);ZeroMemory(placements,sizeof placements);listDirty=1;sliceIndex=0;sliceCount=1;
+    ZeroMemory(slices,sizeof slices);ZeroMemory(placements,sizeof placements);pageTexts.count=0;listDirty=1;sliceIndex=0;sliceCount=1;
 }
 static int storeSlice(void){
     Slot *at=&slices[sliceIndex];DWORD bytes;
@@ -348,17 +348,18 @@ typedef struct {Paper sheet;Placement placement[MAX_SLICES];} PageData;
 #define BOOK_MAGIC 0x31425355u
 static int saveProject(const WCHAR *path){
     if(!assembly&&!storeSlice())return 0;
-    DWORD size=sizeof(Book)+sizeof(PageData);
+    DWORD size=sizeof(Book)+sizeof(PageData)+(pageTexts.count?sizeof(PageTexts):0);
     for(int i=0;i<sliceCount;i++){
         if(slices[i].bytes>FILE_LIMIT-size-4)return 0;
         size+=4+slices[i].bytes;
     }
     Book *p=GlobalAlloc(GPTR,size);if(!p)return 0;
-    p->magic=BOOK_MAGIC;p->version=2;p->count=sliceCount;p->current=sliceIndex;
+    p->magic=BOOK_MAGIC;p->version=pageTexts.count?3:2;p->count=sliceCount;p->current=sliceIndex;
     lstrcpynW(p->styleFile,*missingStyle?missingStyle:activeStylePath,MAX_PATH);
     PageData *pages=(PageData *)(p+1);pages->sheet=paper;
     CopyMemory(pages->placement,placements,sizeof placements);
     BYTE *out=(BYTE *)(pages+1);
+    if(pageTexts.count){CopyMemory(out,&pageTexts,FIELD_OFFSET(PageTexts,item)+pageTexts.count*sizeof(PageText));out+=sizeof(PageTexts);}
     for(int i=0;i<sliceCount;i++){
         DWORD len=slices[i].bytes;
         CopyMemory(out,&len,4);CopyMemory(out+4,slices[i].data,len);out+=4+len;
@@ -412,17 +413,18 @@ static int openProject(const WCHAR *path){
     int multi=book->magic==BOOK_MAGIC;
     int count=1,current=0;
     DWORD off=0;
-    PageData *pages=NULL;
+    PageData *pages=NULL;PageTexts *texts=NULL;
     if(multi){
         count=book->count;current=book->current;off=sizeof(Book);
-        ok=(book->version==1||book->version==2)&&book->hash==checksum((Project *)book,size)&&count>0&&count<=MAX_SLICES&&
+        ok=size>=sizeof(Book)&&book->version>=1&&book->version<=3&&book->hash==checksum((Project *)book,size)&&count>0&&count<=MAX_SLICES&&
            current>=0&&current<count&&!book->styleFile[MAX_PATH-1];
-        if(ok&&book->version==2){
+        if(ok&&book->version>=2){
             off+=sizeof(PageData);pages=(PageData *)(book+1);
             ok=off<=size&&validPaper(pages->sheet);
             for(int j=0;ok&&j<count;j++)if((unsigned)pages->placement[j].breakBefore>1||
                 pages->placement[j].shift < -60000||pages->placement[j].shift>60000)ok=0;
         }
+        if(ok&&book->version==3){texts=(PageTexts *)(data+off);off+=sizeof(PageTexts);ok=off<=size&&validPageTexts(texts);}
     }
     static Slot incoming[MAX_SLICES];ZeroMemory(incoming,sizeof incoming);
     int built=0;
@@ -443,6 +445,7 @@ static int openProject(const WCHAR *path){
         if(assembly)assemblyMode(NULL,0);
         clearSlices();paper=pages?pages->sheet:defaultPaper;
         if(pages)CopyMemory(placements,pages->placement,sizeof placements);
+        if(texts)pageTexts=*texts;
         CopyMemory(slices,incoming,sizeof slices);
         sliceCount=count;sliceIndex=current;appending=0;
         unpackSlice(slices[current].data);resetView();
