@@ -37,6 +37,12 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 
   Glyph outlines now use nonzero winding. For visual verification, export a sharp, natural, flat and time-signature zero in all three formats. Check all four sharp intersections stay black and enclosed white areas stay open at high zoom.
 
+## 4 — Ctrl shortcuts on Mac keyboards in UTM (provisional)
+
+- [ ] Investigate intermittent or missing Ctrl shortcuts in the Windows guest. Some combinations failed on the built-in Mac keyboard. A Windows external keyboard worked in a previous session. Confirm both in the same session before assigning a cause.
+  - Record the exact shortcuts, UTM version and backend, Windows version, capture state and modifier mapping. Compare Ctrl+O in Windows Notepad and Ursus with the score focused. Also check Ctrl+arrows in Engrave and whether command-strip focus changes the result.
+  - If only Ursus fails, check which window receives the key event and whether Windows reports VK_CONTROL as pressed. If both apps fail, check host shortcut interception and UTM input capture or remapping first.
+
 ## 4 — Staff-head alignment across different rastral sizes
 
 - [ ] On Space and RSP, align corresponding staff-head components in shared columns across the system. Keep each staff’s own glyph scale. Left-align the visible edges of the clefs. Align other components by their left edges or horizontal centers as appropriate. Allow enough room in each column for its widest item.
