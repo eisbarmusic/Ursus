@@ -160,7 +160,8 @@ static void smallClef(int a,int t,int px,int y,Event *e){
 static void ruleStroke(int x,int y,int width,int height){
     POINT p[2]={{x,y},{x+width,y+height}};
     LPtoDP(dc,p,2);
-    int state=SaveDC(dc);SetMapMode(dc,MM_TEXT);
+    /* LPtoDP already included the Layout system's page origin. */
+    int state=deviceSpace();
     int w=max(1,p[1].x-p[0].x);
     box(p[1].x-w,p[0].y,w,max(1,p[1].y-p[0].y),INK);RestoreDC(dc,state);
 }
@@ -1448,6 +1449,16 @@ static int assemblyInk(HWND win){
     SetBkMode(dc,TRANSPARENT);
     SetMapMode(dc,MM_ANISOTROPIC);
     SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
+    /* Isolate a translated barline on blank paper at reduced zoom. */
+    int saved=SaveDC(dc);
+    SetViewportOrgEx(dc,80,120,NULL);
+    ruleStroke(50,50,1,40);
+    ruleStroke(75,50,5,40);
+    SetMapMode(dc,MM_TEXT);SetViewportOrgEx(dc,0,0,NULL);
+    if(GetPixel(dc,99,148)!=INK||GetPixel(dc,110,148)!=INK||
+       GetPixel(dc,179,268)!=RGB(255,255,255)||GetPixel(dc,190,268)!=RGB(255,255,255))ok=0;
+    PatBlt(dc,0,0,640,800,WHITENESS);
+    RestoreDC(dc,saved);
     drawLayout(300,100);
     SetMapMode(dc,MM_TEXT);
     for(int i=0;i<3;i++){
