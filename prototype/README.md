@@ -1,4 +1,4 @@
-# Ursus R0 alpha 0.1.25 | Windows test build
+# Ursus R0 alpha 0.1.26 | Windows test build
 
 Report the number in Help > About. See BUILD.txt and CHANGELOG.md in the Windows ZIP.
 
@@ -528,6 +528,7 @@ Run .\build-local.ps1 in this folder to rebuild and check the walkthrough
 using the existing experiment's cached x86 import libraries and bundled Zig.
 The alternative .\build.ps1 -Test uses the regular Zig driver where its cache
 renames work. Both use the experiment's CRT-free startup.
+
 
 
 

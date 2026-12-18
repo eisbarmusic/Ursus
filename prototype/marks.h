@@ -1,5 +1,5 @@
 #define MAXMARK 512
-enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN,ARP,GLI,POR,LIN,SPACER};
+enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN,ARP,GLI,POR,LIN,SPACER,STAFFLABEL};
 enum {SOLID,DASHED,DOTTED,WAVY};
 typedef struct {int pattern,dash,gap,startHook,endHook;} LineStyle;
 static int linear(int kind){return kind>=ARP&&kind<=LIN;}
@@ -67,7 +67,7 @@ static void captureSpacing(void){
         Mark *m=marks+i;
         /* Text and spans follow their anchors. Their graphical offsets
            never feed back into spacing. Arpeggios need local clearance. */
-        if(m->hidden||m->kind==SPACER||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
+        if(m->hidden||m->kind==SPACER||m->kind==STAFFLABEL||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
            m->kind==POR||m->kind==LIN)continue;
         int t=m->t;
         Event *e=&s.notes[m->a][t];
@@ -143,6 +143,7 @@ static void copySelection(void){
     for(int i=0;i<nmarks;i++){
         Mark *m=marks+i;
         if(hasMarks?isMarked(i):m->a==a&&m->t>=l&&m->t<=r){
+            if(!hasMarks&&m->kind==STAFFLABEL)continue;
             if(!hasMarks&&(m->edge||m->end>r||!clipOnset(m->t-l)||!clipOnset(m->end-l))){skipped++;continue;}
             clipMarks[clipMarkCount++]=*m;
         }
@@ -174,6 +175,7 @@ static int pasteSelection(void){
     }
     for(int j=0;j<clipMarkCount;j++){
         Mark *m=clipMarks+j;int dest=a+m->a-clipStaff,l=t+m->t-clipTick,r=t+m->end-clipTick;
+        if(m->kind==STAFFLABEL){if(dest<0||m->code+a-clipStaff>=cfg.count){notice="Staff label group does not fit.";return 0;}continue;}
         if(dest<0||dest>=cfg.count||l<0||r>=endOf(dest)){notice="Mark lies outside destination staff or system.";return 0;}
         if(clipEventCount&&dest==a){if(!clipOnset(l-t)||!clipOnset(r-t)){notice="Copied mark lacks an onset.";return 0;}}
         else if(!src->notes[dest][l].dur||!src->notes[dest][r].dur){notice="Paste marks onto corresponding written onsets.";return 0;}
@@ -193,6 +195,7 @@ static int pasteSelection(void){
     int first=nmarks;
     for(int j=0;j<clipMarkCount;j++){
         Mark m=clipMarks[j];m.a+=a-clipStaff;m.t+=t-clipTick;m.end+=t-clipTick;
+        if(m.kind==STAFFLABEL){m.t=m.end=0;m.code+=a-clipStaff;}
         marks[nmarks++]=m;
     }
     clearMarked();selected=-1;cancelSpan();s.chord=s.rest=s.pendingSign=0;s.staff=a;
@@ -362,7 +365,7 @@ static int validDynamic(const char *v){
 }
 static int boundaryMark(const char *v){
     static const char *names[]={"SLR","FSL","TIE","CRE","DIM","GLI","POR","LIN"};
-    static const int kinds[]={SLUR,FLAT,TIE,CRESC,DIMIN,GLI,POR,LIN,SPACER};
+    static const int kinds[]={SLUR,FLAT,TIE,CRESC,DIMIN,GLI,POR,LIN,SPACER,STAFFLABEL};
     if(lstrlenA(v)<5||v[3]!=' ')return 0;
     char name[4]={v[0],v[1],v[2],0};
     int i=0;while(i<8&&lstrcmpA(name,names[i]))i++;

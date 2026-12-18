@@ -3,7 +3,15 @@
 static HWND editor;
 static RichLabel working;
 static int accepted;
-static void drawRich(RichLabel *q,int a,int x,int y,RECT *bounds){
+enum {RT_FACE=30,RT_STYLE,RT_SIZE,RT_SCALE,RT_SCALE_APPLY,RT_TEMPLATE};
+static int textGroupTop=-1,textGroupBottom;
+static int readTextNumber(HWND w,int id,int limit){
+    WCHAR b[20];GetDlgItemTextW(w,id,b,20);int n=0,i=0;
+    for(;b[i];i++){if(b[i]<L'0'||b[i]>L'9'||n>limit)return 0;n=10*n+b[i]-L'0';}
+    return n>=1&&n<=limit?n:0;
+}
+
+static void richPass(RichLabel *q,int a,int x,int y,RECT *bounds,int draw){
     int state=SaveDC(dc);
     SetTextAlign(dc,TA_LEFT|TA_BASELINE);SetTextColor(dc,INK);
     y+=5;SetRect(bounds,x,y-10,x,y+3);
@@ -16,12 +24,17 @@ static void drawRich(RichLabel *q,int a,int x,int y,RECT *bounds){
         TEXTMETRICW tm={0};SIZE sz={0};
         GetTextMetricsW(dc,&tm);
         GetTextExtentPoint32W(dc,q->chars+r->start,n,&sz);
-        TextOutW(dc,x,y,q->chars+r->start,n);
+        if(draw)TextOutW(dc,x,y,q->chars+r->start,n);
         bounds->top=min(bounds->top,y-tm.tmAscent);bounds->bottom=max(bounds->bottom,y+tm.tmDescent);
         x+=sz.cx;bounds->right=x;
         SelectObject(dc,prev);DeleteObject(font);
     }
-    LPtoDP(dc,(POINT *)bounds,2);RestoreDC(dc,state);
+    if(draw)LPtoDP(dc,(POINT *)bounds,2);RestoreDC(dc,state);
+}
+static void drawRich(RichLabel *q,int a,int x,int y,RECT *bounds){richPass(q,a,x,y,bounds,1);}
+static void drawRichCentered(RichLabel *q,int a,int x,int y,RECT *bounds,int right){
+    RECT size;richPass(q,a,0,0,&size,0);
+    richPass(q,a,x-(right?size.right:size.right/2),y-(size.top+size.bottom)/2,bounds,1);
 }
 static void selectText(int start,int end){
     SendMessageW(editor,EM_SETSEL,start,end);
@@ -84,9 +97,99 @@ static void insertMusic(int id){
     SendMessageW(editor,EM_REPLACESEL,TRUE,(LPARAM)str);
     selectText(a,a+1);formatText(&musicRun);selectText(a+1,a+1);formatText(&prev);SetFocus(editor);
 }
+static void applyTextAttribute(HWND win,int id){
+    CHARFORMATW f={0};f.cbSize=sizeof f;
+    if(id==RT_FACE){
+        f.dwMask=CFM_FACE;GetDlgItemTextW(win,RT_FACE,f.szFaceName,LF_FACESIZE);
+        if(!f.szFaceName[0])return;
+    }else if(id==RT_STYLE){
+        int i=SendDlgItemMessageW(win,RT_STYLE,CB_GETCURSEL,0,0);
+        if(i<0)return;f.dwMask=CFM_BOLD|CFM_ITALIC;f.dwEffects=i;
+    }else{
+        int n=readTextNumber(win,RT_SIZE,500);
+        if(!n){MessageBoxW(win,L"Use a point size from 1 to 500.",L"Ursus",MB_OK);return;}
+        f.dwMask=CFM_SIZE;f.yHeight=20*n;
+    }
+    SendMessageW(editor,EM_SETCHARFORMAT,SCF_SELECTION,(LPARAM)&f);
+    SetFocus(editor);
+}
+static int scaleText(int percent){
+    DWORD a=0,b=0;SendMessageW(editor,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
+    if(a==b)return 0;
+    int sizes[256];
+    for(DWORD j=a;j<b;j++){
+        TextRun r={0};selectText(j,j+1);readFormat(&r);
+        int n=MulDiv(r.twips,percent,100);
+        if(n<20||n>10000){selectText(a,b);return 0;}
+        sizes[j-a]=n;
+    }
+    for(DWORD j=a;j<b;){
+        DWORD end=j+1;while(end<b&&sizes[end-a]==sizes[j-a])end++;
+        selectText(j,end);
+        CHARFORMATW f={0};f.cbSize=sizeof f;f.dwMask=CFM_SIZE;f.yHeight=sizes[j-a];
+        SendMessageW(editor,EM_SETCHARFORMAT,SCF_SELECTION,(LPARAM)&f);j=end;
+    }
+    selectText(a,b);return 1;
+}
+static void textTemplate(HWND win){
+    int i=SendDlgItemMessageW(win,RT_TEMPLATE,CB_GETCURSEL,0,0);
+    static const WCHAR *examples[]={L"Allegro",L"cresc.",L"dim.",L"poco"};
+    if(i<0||i>3)return;
+    selectText(0,-1);TextRun r={0};r.twips=20*(i?expressionSize:tempoSize);
+    r.flags=i?2:1;lstrcpyW(r.family,textFamily);
+    SendMessageW(editor,EM_REPLACESEL,TRUE,(LPARAM)examples[i]);
+    selectText(0,-1);formatText(&r);SetFocus(editor);
+}
+static int CALLBACK fontItem(const LOGFONTW *f,const TEXTMETRICW *tm,DWORD type,LPARAM ptr){
+    HWND combo=(HWND)ptr;
+    if(f->lfFaceName[0]!=L'@'&&SendMessageW(combo,CB_FINDSTRINGEXACT,-1,(LPARAM)f->lfFaceName)==CB_ERR)
+        SendMessageW(combo,CB_ADDSTRING,0,(LPARAM)f->lfFaceName);
+    return 1;
+}
+static HWND textControl(HWND w,const WCHAR *cls,const WCHAR *name,int id,DWORD flags,int x,int y,int width,int height){
+    HWND h=CreateWindowW(cls,name,WS_VISIBLE|WS_CHILD|flags,x,y,width,height,w,(HMENU)(UINT_PTR)id,GetModuleHandleW(NULL),NULL);
+    SendMessageW(h,WM_SETFONT,(WPARAM)ui,TRUE);return h;
+}
+static void textControls(HWND win){
+    textControl(win,L"STATIC",L"Font",0,0,12,12,190,18);
+    textControl(win,L"STATIC",L"Style",0,0,212,12,110,18);
+    textControl(win,L"STATIC",L"Size (pt)",0,0,330,12,70,18);
+    textControl(win,L"STATIC",L"Scale (%)",0,0,412,12,78,18);
+    HWND f=textControl(win,L"COMBOBOX",L"",RT_FACE,WS_TABSTOP|CBS_DROPDOWN|CBS_SORT|WS_VSCROLL,12,32,190,210);
+    HDC h=GetDC(win);LOGFONTW lf={0};lf.lfCharSet=DEFAULT_CHARSET;
+    EnumFontFamiliesExW(h,&lf,(FONTENUMPROCW)fontItem,(LPARAM)f,0);ReleaseDC(win,h);
+    SetWindowTextW(f,textFamily);SendMessageW(f,CB_LIMITTEXT,LF_FACESIZE-1,0);
+    HWND st=textControl(win,L"COMBOBOX",L"",RT_STYLE,WS_TABSTOP|CBS_DROPDOWNLIST,212,32,110,150);
+    static const WCHAR *styles[]={L"Regular",L"Bold",L"Italic",L"Bold italic"};
+    for(int j=0;j<4;j++)SendMessageW(st,CB_ADDSTRING,0,(LPARAM)styles[j]);
+    SendMessageW(st,CB_SETCURSEL,0,0);
+    HWND size=textControl(win,L"COMBOBOX",L"",RT_SIZE,WS_TABSTOP|CBS_DROPDOWN|WS_VSCROLL,330,32,70,180);
+    for(int i=6;i<=24;i++){WCHAR b[8];wsprintfW(b,L"%d",i);SendMessageW(size,CB_ADDSTRING,0,(LPARAM)b);}
+    WCHAR b[16];wsprintfW(b,L"%d",textSize);SetWindowTextW(size,b);
+    HWND scale=textControl(win,L"COMBOBOX",L"",RT_SCALE,WS_TABSTOP|CBS_DROPDOWN,412,32,70,170);
+    static const WCHAR *scales[]={L"50",L"75",L"90",L"100",L"110",L"125",L"150",L"200"};
+    for(int j=0;j<8;j++)SendMessageW(scale,CB_ADDSTRING,0,(LPARAM)scales[j]);
+    SetWindowTextW(scale,L"100");
+    textControl(win,L"BUTTON",L"Scale",RT_SCALE_APPLY,WS_TABSTOP,492,32,65,24);
+    textControl(win,L"BUTTON",L"Set font",40,WS_TABSTOP,12,58,91,22);
+    textControl(win,L"BUTTON",L"Set style",41,WS_TABSTOP,212,58,110,22);
+    textControl(win,L"BUTTON",L"Set size",42,WS_TABSTOP,330,58,70,22);
+    HWND tm=textControl(win,L"COMBOBOX",L"",RT_TEMPLATE,WS_TABSTOP|CBS_DROPDOWNLIST,12,226,190,150);
+    static const WCHAR *templates[]={L"Tempo (Allegro)",L"cresc.",L"dim.",L"poco"};
+    for(int j=0;j<4;j++)SendMessageW(tm,CB_ADDSTRING,0,(LPARAM)templates[j]);
+    textControl(win,L"BUTTON",L"Use template",43,WS_TABSTOP,212,226,110,24);
+}
 static LRESULT CALLBACK textProc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_COMMAND){
         int id=LOWORD(wp);
+        if(id>=40&&id<=42){applyTextAttribute(win,RT_FACE+id-40);return 0;}
+        if(id==RT_SCALE_APPLY){
+            int scale=readTextNumber(win,RT_SCALE,1000);
+            if(!scale||!scaleText(scale))MessageBoxW(win,L"Select text and use a percentage that keeps sizes within 1-500 pt.",L"Ursus",MB_OK);
+            SetFocus(editor);return 0;
+        }
+        if(id==43){textTemplate(win);return 0;}
+
         if(id==10){chooseTextFont(win);return 0;}
         if(id>=11&&id<=15){insertMusic(id-11);return 0;}
         if(id==IDOK||id==IDCANCEL){
@@ -100,13 +203,14 @@ static LRESULT CALLBACK textProc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
 }
 static HWND makeEditor(HWND win,Mark *m){
     static HMODULE mod;
-    if(!mod)mod=LoadLibraryW(L"Msftedit.dll");
+    static const WCHAR *cls=L"RICHEDIT50W";
+    if(!mod){mod=LoadLibraryW(L"Msftedit.dll");if(!mod){mod=LoadLibraryW(L"riched20.dll");cls=L"RichEdit20W";}}
     if(!mod)return NULL;
-    editor=CreateWindowExW(WS_EX_CLIENTEDGE,L"RICHEDIT50W",L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|
-        ES_AUTOHSCROLL|ES_NOHIDESEL,12,12,600,88,win,(HMENU)20,NULL,NULL);
+    editor=CreateWindowExW(WS_EX_CLIENTEDGE,cls,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|
+        ES_AUTOHSCROLL|ES_NOHIDESEL,12,90,600,88,win,(HMENU)20,NULL,NULL);
     if(!editor)return NULL;
     SendMessageW(editor,EM_LIMITTEXT,255,0);
-    TextRun def={0};def.twips=200;lstrcpyW(def.family,L"Times New Roman");
+    TextRun def={0};def.twips=textSize*20;lstrcpyW(def.family,textFamily);
     formatText(&def);
     if(m&&m->rich.count){
         RichLabel *q=&m->rich;
@@ -120,8 +224,9 @@ static HWND makeEditor(HWND win,Mark *m){
     return editor;
 }
 static void textDialog(HWND owner){
-    int index=selected>=0&&marks[selected].kind==WORDS?selected:-1;
-    if(index<0&&(!s.notes[s.staff][s.t].dur||nmarks>=MAXMARK)){
+    int index=selected>=0&&(marks[selected].kind==WORDS||marks[selected].kind==STAFFLABEL)?selected:-1;
+    if(textGroupTop>=0){index=-1;for(int i=0;i<nmarks;i++)if(marks[i].kind==STAFFLABEL&&marks[i].a==textGroupTop&&marks[i].code==textGroupBottom){index=i;break;}}
+    if(index<0&&((textGroupTop<0&&!s.notes[s.staff][s.t].dur)||nmarks>=MAXMARK)){
         notice="Select a note or rest for the text.";InvalidateRect(owner,NULL,FALSE);return;
     }
     WNDCLASSW wc={0};wc.lpfnWndProc=textProc;wc.lpszClassName=L"UrsusText";
@@ -129,7 +234,7 @@ static void textDialog(HWND owner){
     wc.hCursor=LoadCursorA(NULL,IDC_ARROW);RegisterClassW(&wc);
     RECT rc;GetWindowRect(owner,&rc);
     HWND win=CreateWindowExW(WS_EX_DLGMODALFRAME,wc.lpszClassName,L"Ursus - Select text to format",
-        WS_CAPTION|WS_SYSMENU|WS_POPUP,rc.left+40,rc.top+80,634,232,owner,NULL,wc.hInstance,NULL);
+        WS_CAPTION|WS_SYSMENU|WS_POPUP,rc.left+40,rc.top+80,634,318,owner,NULL,wc.hInstance,NULL);
     if(!win||!makeEditor(win,index<0?NULL:marks+index)){
         if(win)DestroyWindow(win);
         MessageBoxA(owner,"Windows Rich Edit is unavailable.","Ursus",MB_ICONERROR);return;
@@ -137,22 +242,34 @@ static void textDialog(HWND owner){
     static const WCHAR *names[]={L"Font and size...",L"Flat",L"Natural",L"Sharp",L"Quarter",L"Eighth",L"Apply",L"Cancel"};
     for(int j=0;j<8;j++){
         HWND btn=CreateWindowW(L"BUTTON",names[j],WS_CHILD|WS_VISIBLE|WS_TABSTOP|(j==6?BS_DEFPUSHBUTTON:0),
-            j>=6?424+(j-6)*96:j?151+92*(j-1):12,j>=6?150:108,j?88:132,30,
+            j>=6?424+(j-6)*96:j?151+92*(j-1):12,j>=6?226:188,j?88:132,30,
             win,(HMENU)(UINT_PTR)(j==6?IDOK:j==7?IDCANCEL:10+j),wc.hInstance,NULL);
         SendMessageW(btn,WM_SETFONT,(WPARAM)ui,TRUE);
     }
-    accepted=0;EnableWindow(owner,FALSE);ShowWindow(win,SW_SHOW);SetFocus(editor);
+    textControls(win);accepted=0;EnableWindow(owner,FALSE);ShowWindow(win,SW_SHOW);SetFocus(editor);
     MSG msg;
     while(IsWindow(win)&&GetMessageW(&msg,NULL,0,0)>0){
         if(msg.message==WM_KEYDOWN&&(msg.wParam==VK_ESCAPE||msg.wParam==VK_RETURN)){
+            HWND focus=GetFocus();int id=GetDlgCtrlID(focus),parentId=GetDlgCtrlID(GetParent(focus));
+            if(msg.wParam==VK_RETURN&&parentId>=RT_FACE&&parentId<=RT_SCALE)id=parentId;
+            if(msg.wParam==VK_RETURN&&(id==RT_FACE||id==RT_SIZE||id==RT_STYLE||id==RT_SCALE)){
+                SendMessageW(win,WM_COMMAND,id==RT_SCALE?RT_SCALE_APPLY:40+id-RT_FACE,0);continue;
+            }
             SendMessageW(win,WM_COMMAND,msg.wParam==VK_ESCAPE?IDCANCEL:IDOK,0);continue;
         }
         if(!IsDialogMessageW(win,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}
     }
     EnableWindow(owner,TRUE);SetActiveWindow(owner);SetFocus(owner);
     if(accepted&&saveBatch(index<0?s.staff:marks[index].a)){
-        if(index<0)index=addMark(WORDS,s.staff,s.t,s.t,0,NULL);
-        marks[index].rich=working;selectMark(index);
+        if(index<0&&textGroupTop>=0){
+            index=nmarks++;Mark *m=marks+index;ZeroMemory(m,sizeof *m);
+            m->kind=STAFFLABEL;m->a=textGroupTop;m->code=textGroupBottom;m->side=-1;
+        }else if(index<0)index=addMark(WORDS,s.staff,s.t,s.t,0,NULL);
+        if(index>=0&&index<nmarks){marks[index].rich=working;selectMark(index);}
     }
     InvalidateRect(owner,NULL,FALSE);
 }
+static void staffLabelDialog(HWND owner,int a,int b){
+    textGroupTop=a;textGroupBottom=b;textDialog(owner);textGroupTop=-1;
+}
+

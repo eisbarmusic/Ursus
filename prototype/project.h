@@ -30,7 +30,7 @@ static unsigned headerSize(unsigned v){return v<5?LEGACY_HEADER:v==5?FIELD_OFFSE
 static void readSpec(Project *p,SystemSpec *c){
     ZeroMemory(c,sizeof *c);
     if(p->version>=12){*c=p->spec;return;}
-    LegacySystemSpec old={0};CopyMemory(&old,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));
+    static LegacySystemSpec old;ZeroMemory(&old,sizeof old);CopyMemory(&old,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));
     (*c).count=old.count;
     (*c).left=old.left;
     (*c).right=old.right;
@@ -59,7 +59,7 @@ static void readSpec(Project *p,SystemSpec *c){
 }
 static void writeSpec(Project *p,const SystemSpec *c){
     if(p->version>=12){p->spec=*c;return;}
-    LegacySystemSpec old={0};
+    static LegacySystemSpec old;ZeroMemory(&old,sizeof old);
     old.count=(*c).count;
     old.left=(*c).left;
     old.right=(*c).right;
@@ -101,7 +101,7 @@ static DWORD checksum(Project *p,DWORD size){
 static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
-    SystemSpec spec,*c=&spec;
+    static SystemSpec spec;SystemSpec *c=&spec;
     if(p->magic!=0x31535255||(p->version<1||p->version>12)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
@@ -168,6 +168,7 @@ static int validProject(Project *p,DWORD size){
         if(p->version>=5&&(unsigned)m->hidden>1)return 0;
         if(wedge(m->kind)&&(unsigned)m->code>160)return 0;
         if(m->kind==SPACER&&(m->t!=m->end||m->code<1||m->code>500))return 0;
+        if(m->kind==STAFFLABEL&&(m->a<0||m->code<m->a||m->code>=c->count||m->t||m->end))return 0;
         if(p->version>=2){
             RichLabel *q=&m->rich;
             if(q->count<0||q->count>RUNS||q->chars[255])return 0;
@@ -178,7 +179,7 @@ static int validProject(Project *p,DWORD size){
             }
         }
         if(m->a<0||m->a>=c->count||m->t<0||m->end<m->t||
-           m->end>=barStart(c,m->a,c->bars)||m->kind<SLUR||m->kind>(p->version==1?ORNAMENT:p->version<7?DIMIN:p->version<11?LIN:SPACER)||
+           m->end>=barStart(c,m->a,c->bars)||m->kind<SLUR||m->kind>(p->version==1?ORNAMENT:p->version<7?DIMIN:p->version<11?LIN:p->version<12?SPACER:STAFFLABEL)||
            (m->side!=1&&m->side!=-1)||m->text[sizeof m->text-1])return 0;
         for(int j=0;j<=4;j++)if(m->delta[j].x < -50000||m->delta[j].x>50000||
             m->delta[j].y < -50000||m->delta[j].y>50000)return 0;
@@ -205,6 +206,7 @@ static Project *packSlice(DWORD *bytes){
     for(int i=0;i<nmarks;i++)if(marks[i].kind==SPACER)version=11;
     for(int i=0;i<cfg.group;i++)if(cfg.layers[i].kind>2)version=11;
     if(wide)version=12;
+    for(int j=0;j<nmarks;j++)if(marks[j].kind==STAFFLABEL)version=12;
     for(int a=0;a<cfg.count;a++)if(cfg.change[a][0].num||cfg.change[a][0].key)version=12;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;

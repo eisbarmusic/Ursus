@@ -427,8 +427,25 @@ static void paintSystem(int origin,int topLine,int h){
             glyph(edge-18,bottom+2,0xe004,INK);
         }
     }
+    for(int i=0;i<nmarks;i++){
+        Mark *m=&marks[i];if(m->kind!=STAFFLABEL||m->hidden||!m->rich.count||m->code>=cfg.count)continue;
+        int a=m->a,b=m->code,edge=x+cfg.leftInset[a]-depth[a]-10;
+        for(int j=a+1;j<=b;j++)edge=min(edge,x+cfg.leftInset[j]-depth[j]-10);
+        int y=(posY[a]-scaled(a,20)+posY[b]+scaled(b,20))/2;
+        if(!assembly&&(y< -100||y>h+100))continue;
+        bases[i][0]=(POINT){local(a,4*(edge-x)),local(a,4*(y-posY[a]))};
+        POINT pt={edge,y};LPtoDP(dc,&pt,1);
+        pt.x+=MulDiv(m->delta[0].x,zoom*staffSpace(a),40*style.reference);
+        pt.y+=MulDiv(m->delta[0].y,zoom*staffSpace(a),40*style.reference);grips[i][0]=pt;
+        int st=SaveDC(dc);
+        SetWindowExtEx(dc,10*style.reference,10*style.reference,NULL);SetViewportExtEx(dc,zoom*staffSpace(a),zoom*staffSpace(a),NULL);
+        SetViewportOrgEx(dc,pt.x,pt.y,NULL);
+        if(m->cue)ScaleViewportExtEx(dc,cuePercent,100,cuePercent,100,NULL);
+        drawRichCentered(&m->rich,a,0,0,bounds+i,1);RestoreDC(dc,st);
+        markVisible[i]=1;
+    }
     for(int a=0;a<cfg.count;a++)hitY[a]=MulDiv(posY[a],zoom,10);
-    for(int a=0;a<cfg.count;a++)if(assembly||(posY[a]>-110&&posY[a]<h+110))
+    for(int a=0;a<cfg.count;a++)if(assembly||(posY[a]>-400&&posY[a]<h+400))
         drawStaff(a,x+cfg.leftInset[a],posY[a],right-cfg.rightInset[a]);
     for(int a=0;a<cfg.count;a++)for(int b=0;b<=cfg.bars;b++){
         if(merged(a))continue;
@@ -468,7 +485,13 @@ static void scoreView(int w,int h){
     int inset=cfg.pageTop?cfg.pageTop-1:0;
     int extra=0;
     if(!assembly){paintSystem(physical(paper.left),-100000,0);extra=overflow;}
-    int contentW=pw+32+extra,contentH=max(ph,top+inset+height+65)+32;
+    int high=0,low=0;
+    if(!assembly&&!setup){
+        int a=s.staff,dy=scaled(a,5*(pitchCenter(a,s.t)-s.pitch));
+        high=max(0,-(top+inset+rows[a]+dy-40));
+        low=max(0,top+inset+rows[a]+dy+40-(top+inset+height+65));
+    }
+    int contentW=pw+32+extra,contentH=max(ph,top+inset+height+65+low)+32+high;
     if(assembly){
         preparePages();
         int fit=min((w-DOCK-32-DIMENSION_GUTTER)*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph);
@@ -483,12 +506,12 @@ static void scoreView(int w,int h){
     int room=MulDiv(h-STRIP-logHeight-barH-TOPBAR,10,zoom);
     int wide=MulDiv(w-DOCK-barW,10,zoom);
     if(follow&&!setup&&!assembly){
-        int at=16+top+inset+rows[s.staff];
+        int at=16+high+top+inset+rows[s.staff]+(!s.preview?scaled(s.staff,5*(pitchCenter(s.staff,s.t)-s.pitch)):0);
         if(at-78<scrollY)scrollY=at-78;
         if(at+78>room+scrollY)scrollY=at+78-room;
     }
     follow=0;scrollY=max(0,min(scrollY,scrollMax));panX=max(0,min(panX,panMax));
-    int ox=max(16,(wide-pw)/2)-panX,oy=MulDiv(TOPBAR,10,zoom)+max(16,(room-ph)/2)-scrollY;
+    int ox=max(16,(wide-pw)/2)-panX,oy=MulDiv(TOPBAR,10,zoom)+max(16,(room-ph)/2)-scrollY+high;
     if(assembly){
         int gutter=MulDiv(DIMENSION_GUTTER,10,zoom);
         ox=gutter+max(16,(wide-gutter-pw)/2)-panX;
@@ -629,9 +652,9 @@ static HMENU menus(void){
     AppendMenuA(file,MF_STRING,514,"Append slice from previous\tNXT");
     AppendMenuA(file,MF_STRING,515,"Previous slice\tCtrl+PgUp");
     AppendMenuA(file,MF_STRING,516,"Next slice\tCtrl+PgDn");
-    AppendMenuA(file,MF_STRING,893,"Remove slice (Assembly)\tSLD");
-    AppendMenuA(file,MF_STRING,894,"Move slice earlier (Assembly)\tSLU");
-    AppendMenuA(file,MF_STRING,895,"Move slice later (Assembly)\tSLN");
+    AppendMenuA(file,MF_STRING,912,"Remove slice (Assembly)\tSLD");
+    AppendMenuA(file,MF_STRING,913,"Move slice earlier (Assembly)\tSLU");
+    AppendMenuA(file,MF_STRING,914,"Move slice later (Assembly)\tSLN");
     AppendMenuA(edit,MF_STRING,517,"Hidden rest entry\tHR");
     AppendMenuA(edit,MF_STRING,518,"Hide / show rest or mark\tH");
     AppendMenuA(file,MF_STRING,512,"&New draft\tCtrl+N");
@@ -642,8 +665,8 @@ static HMENU menus(void){
     AppendMenuA(file,MF_STRING,500,"E&xit");
     AppendMenuA(edit,MF_STRING,UNDO_EDIT,"&Undo\tCtrl+Z");
     AppendMenuA(edit,MF_STRING,REDO_EDIT,"&Redo\tCtrl+Shift+Z");
-    AppendMenuA(edit,MF_STRING,891,"&Copy selection\tCtrl+C");
-    AppendMenuA(edit,MF_STRING,892,"&Paste selection\tCtrl+V");
+    AppendMenuA(edit,MF_STRING,910,"&Copy selection\tCtrl+C");
+    AppendMenuA(edit,MF_STRING,911,"&Paste selection\tCtrl+V");
     AppendMenuA(edit,MF_STRING,PROP,"&Properties...\tAlt+Enter");
     AppendMenuA(edit,MF_STRING,LOCAL_MARK,"Cycle marks at onset\tCtrl+F7");
     AppendMenuA(edit,MF_STRING,END_TUPLET,"End tuplet entry\tTUP OFF");
@@ -721,6 +744,7 @@ static HMENU menus(void){
     AppendMenuA(curves,MF_POPUP,(UINT_PTR)arts,"Articulations and ornaments");
     AppendMenuA(curves,MF_POPUP,(UINT_PTR)dyn,"Dynamics");
     AppendMenuA(curves,MF_STRING,724,"Text / edit text... (TXT)");
+    AppendMenuA(curves,MF_STRING,915,"Staff or group label... (LBL)");
     AppendMenuA(curves,MF_STRING,725,"Delete selected mark (DEL)");
     AppendMenuA(curves,MF_SEPARATOR,0,NULL);
     AppendMenuA(curves,MF_STRING,723,"F&lip object (FLP)\tX");
@@ -822,7 +846,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(staffActive())AppendMenuA(pop,MF_STRING,518,"Hide symbol");
         else if(signStaff<0)AppendMenuA(pop,MF_STRING,723,"Flip\tX");
         if(s.preview&&!ranged()&&(selected>=0||signStaff>=0||editA>=0||staffActive()))AppendMenuA(pop,MF_STRING,RESET_OFFSET,"Reset\tHome");
-        if(selected>=0&&marks[selected].kind==WORDS)AppendMenuA(pop,MF_STRING,724,"Edit text...");
+        if(selected>=0&&(marks[selected].kind==WORDS||marks[selected].kind==STAFFLABEL))AppendMenuA(pop,MF_STRING,724,"Edit text...");
         if(selected>=0)AppendMenuA(pop,MF_STRING,725,"Delete mark");
         ClientToScreen(win,&pt);InvalidateRect(win,NULL,FALSE);
         int id=TrackPopupMenu(pop,TPM_RIGHTBUTTON|TPM_RETURNCMD,pt.x,pt.y,0,win,NULL);
@@ -844,7 +868,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             else if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&hitSign(x,y)){SetCapture(win);}
             else if(!selecting&&!(wp&MK_SHIFT)&&hitMark(x,y)){
                 if(markedCount()>1)selectMark(selected);
-                if(!cycleHit&&msg==WM_LBUTTONDBLCLK&&marks[selected].kind==WORDS)textDialog(win);
+                if(!cycleHit&&msg==WM_LBUTTONDBLCLK&&(marks[selected].kind==WORDS||marks[selected].kind==STAFFLABEL))textDialog(win);
                 else if(s.preview&&!cycleHit){markDrag=1;SetCapture(win);}
             }
             else if(!selecting&&!(wp&MK_SHIFT)&&s.preview&&hitBeam(x,y)){
@@ -981,8 +1005,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         }
         if(!lp&&(wp==514||wp==515||wp==516||wp==860)){navigateSlice(win,wp);return 0;}
         if(!lp&&wp==619){pageDialog(win);return 0;}
-        if(!lp&&wp>=893&&wp<=895){if(assembly)arrangeSlice(sliceIndex+(wp==894?-1:wp==895?1:0),wp==893);InvalidateRect(win,NULL,FALSE);return 0;}
-        if(!lp&&(wp==891||wp==892)){if(!setup&&!assembly){if(wp==891)copySelection();else pasteSelection();}InvalidateRect(win,NULL,FALSE);return 0;}
+        if(!lp&&wp>=912&&wp<=914){if(assembly)arrangeSlice(sliceIndex+(wp==913?-1:wp==914?1:0),wp==912);InvalidateRect(win,NULL,FALSE);return 0;}
+        if(!lp&&wp==915){if(!setup&&!assembly){SetWindowTextA(entry,"LBL ");SetFocus(entry);SendMessageA(entry,EM_SETSEL,4,4);}return 0;}
+        if(!lp&&(wp==910||wp==911)){if(!setup&&!assembly){if(wp==910)copySelection();else pasteSelection();}InvalidateRect(win,NULL,FALSE);return 0;}
         if(!lp&&assembly&&(wp==512||wp==MARY_SAMPLE||wp==513))assemblyMode(win,0);
         if(!lp&&assembly&&wp!=510&&wp!=511&&wp!=SAVE_AS&&wp!=500&&wp!=ABOUT_URSUS&&wp!=VK_F1&&wp!=VK_F12&&
             wp!=VK_F11&&(wp<VK_F2||wp>VK_F5))return 0;
@@ -1838,7 +1863,7 @@ static int test(HWND win){
     HWND hs=CreateDialogIndirectParamW(GetModuleHandleW(NULL),&hsTemplate.d,win,hsProc,0);
     CHECK(hs&&hsRead(hs,&changed)<0);
     for(int j=0;j<FIELD_COUNT;j++)CHECK(original.v[j]==changed.v[j]);
-    for(int j=0;j<6;j++){
+    for(int j=0;j<7;j++){
         hsPage(hs,j);
         for(int k=0;k<FIELD_COUNT;k++)
             CHECK(!!(GetWindowLongW(GetDlgItem(hs,HS_INPUT+k),GWL_STYLE)&WS_VISIBLE)==(fields[k].page==j));
@@ -2298,6 +2323,55 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,1)&&DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,1)&&DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
+    /* Clipboard: one transaction, complete beam and rich mark, no overlap. */
+    clearSlices();paper=defaultPaper;cfg=initial;cfg.bars=2;reset();
+    s.pitch=28;key('5',0);s.pitch=30;key('5',0);
+    a[0].beamEnd=256;
+    s.t=0;line(win,"TXT Allegro");
+    marks[0].rich.count=1;marks[0].rich.chars[0]=L'A';
+    marks[0].rich.run[0].twips=240;lstrcpyW(marks[0].rich.run[0].family,L"Times New Roman");
+    selected=-1;s.t=256;anchor=0;copySelection();
+    CHECK(clipEventCount==2&&clipMarkCount==1&&clipLength==512);
+    cancelSpan();s.t=512;CHECK(pasteSelection()&&a[512].beamEnd==768&&a[768].p[0]==30&&nmarks==2);
+    CHECK(marks[1].t==512&&marks[1].rich.run[0].twips==240);
+    s.t=512;CHECK(!pasteSelection());restore(0);CHECK(!a[512].dur&&nmarks==1);restore(1);CHECK(a[512].dur&&nmarks==2);
+    selectMark(0);marked[1]=1;copySelection();CHECK(clipMarkCount==2&&!clipEventCount);
+    selected=-1;s.t=1024;CHECK(!pasteSelection()); /* destination has no event */
+    /* Staff count, named addresses, extended pitch and versioned round trip. */
+    clearSlices();cfg=initial;reset();editSetup(win);
+    line(win,"SYS 28 20 3");CHECK(cfg.count==28&&cfg.left==200);
+    line(win,"KSC AA1 -4");CHECK(cfg.change[26][0].key==4);
+    line(win,"EDGE AB 2 2");CHECK(cfg.leftInset[27]==20&&cfg.rightInset[27]==20);
+    line(win,"EDGE AB 1000 1000");CHECK(cfg.leftInset[27]==20);
+    line(win,"INP");CHECK(!setup);
+    s.staff=26;s.pitch=MAXPITCH;key('6',0);CHECK(s.notes[26][0].p[0]==MAXPITCH);
+    char addr[32];addressAt(addr,26,0);CHECK(!lstrcmpA(addr,"AA1:1"));
+    Mark *lab=marks+nmarks++;ZeroMemory(lab,sizeof *lab);lab->kind=STAFFLABEL;lab->a=26;lab->code=27;lab->side=-1;
+    lab->rich.count=1;lab->rich.chars[0]=L'P';lab->rich.run[0].twips=200;lstrcpyW(lab->rich.run[0].family,L"Times New Roman");
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==12);
+    CHECK(openProject(path)&&DeleteFileW(path)&&cfg.count==28&&initialKey(26)==-4&&s.notes[26][0].p[0]==MAXPITCH&&marks[0].code==27);
+    /* Mixed text changes: preserve font, weight and relative point sizes. */
+    HWND edHost=CreateWindowExW(0,L"STATIC",L"",WS_POPUP,0,0,640,300,win,NULL,GetModuleHandleW(NULL),NULL);
+    CHECK(edHost&&makeEditor(edHost,NULL));
+    SetWindowTextW(editor,L"AB");TextRun rt={0};rt.twips=200;rt.flags=1;lstrcpyW(rt.family,L"Times New Roman");
+    selectText(0,1);formatText(&rt);rt.twips=300;rt.flags=2;lstrcpyW(rt.family,L"Arial");
+    selectText(1,2);formatText(&rt);selectText(0,2);
+    CHECK(scaleText(150)&&collectLabel()&&working.count==2&&working.run[0].twips==300&&working.run[1].twips==450);
+    CHECK(working.run[0].flags==1&&working.run[1].flags==2&&!lstrcmpW(working.run[1].family,L"Arial"));
+    DestroyWindow(edHost);
+    /* Delete/reorder/undo/redo and packed order through Save As. */
+    clearSlices();cfg=initial;reset();s.pitch=28;key('6',0);
+    CHECK(appendSlice());reset();s.pitch=29;key('6',0);
+    CHECK(appendSlice());reset();s.pitch=30;key('6',0);
+    assemblyMode(win,1);CHECK(assembly&&sliceCount==3);
+    Project *second=slices[1].data,*third=slices[2].data;
+    CHECK(arrangeSlice(0,0)&&slices[0].data==third);
+    selectSlice(win,2);CHECK(arrangeSlice(2,1)&&sliceCount==2);
+    restorePage(win,0);CHECK(sliceCount==3&&slices[2].data==second);
+    restorePage(win,1);CHECK(sliceCount==2&&slices[0].data==third);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    assemblyMode(win,0);CHECK(openProject(path)&&DeleteFileW(path)&&sliceCount==2);
+    CHECK(goSlice(0)&&a[0].p[0]==30);CHECK(goSlice(1)&&a[0].p[0]==28);
     clearSlices();
     return 0;
 }
@@ -2354,6 +2428,12 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
             if(consume)continue;
         }
         toolHover(win,&m);
+        if(keyMonitor&&(m.message==WM_KEYDOWN||m.message==WM_SYSKEYDOWN)&&m.wParam!=VK_CONTROL&&m.wParam!=VK_SHIFT&&m.wParam!=VK_MENU){
+            wsprintfA(keyReport,"KBD  VK=%02X  Ctrl=%d  L=%d R=%d  Shift=%d Alt=%d  Focus=%s",(unsigned)m.wParam,
+                GetKeyState(VK_CONTROL)<0,GetKeyState(VK_LCONTROL)<0,GetKeyState(VK_RCONTROL)<0,
+                GetKeyState(VK_SHIFT)<0,GetKeyState(VK_MENU)<0,m.hwnd==entry?"command":m.hwnd==win?"score":"control");
+            OutputDebugStringA(keyReport);InvalidateRect(win,NULL,FALSE);
+        }
         if(m.message==WM_KEYDOWN&&m.wParam==VK_F12){if(!(m.lParam&(1L<<30)))toggleLog(win);continue;}
         if(m.hwnd==cmdLog&&m.message==WM_KEYDOWN){
             if(m.wParam==VK_ESCAPE){toggleLog(win);continue;}

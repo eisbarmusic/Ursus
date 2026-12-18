@@ -455,7 +455,7 @@ static void key(int k,int shift){
         else if(k==VK_OEM_4)s.pitch-=7;
         else if(k==VK_OEM_6)s.pitch+=7;
         else return;
-        s.pitch=max(0,min(MAXPITCH,s.pitch));s.rest=0;
+        s.pitch=max(0,min(MAXPITCH,s.pitch));s.rest=0;follow=1;
     }
 }
 

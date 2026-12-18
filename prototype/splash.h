@@ -1,4 +1,4 @@
-#define URSUS_VERSION "R0 alpha 0.1.25 local"
+#define URSUS_VERSION "R0 alpha 0.1.26 local"
 #define ABOUT_URSUS 840
 static HWND splash;
 static LRESULT CALLBACK splashProc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
@@ -40,6 +40,7 @@ static void showSplash(HWND owner,int timed){
     ShowWindow(splash,SW_SHOWNOACTIVATE);UpdateWindow(splash);
     if(timed&&!SetTimer(splash,1,1900,NULL))DestroyWindow(splash);
 }
+
 
 
 

@@ -153,7 +153,7 @@ static void renderMarks(int a,int staffLeft){
     int origin=staffLeft*4;
     for(int i=0;i<nmarks;i++){
         Mark *m=&marks[i];
-        if(m->hidden||m->a!=a||m->end>=endOf(a))continue;
+        if(m->hidden||m->kind==STAFFLABEL||m->a!=a||m->end>=endOf(a))continue;
         Event *l=&s.notes[a][m->t],*r=&s.notes[a][m->end];
         if(!l->dur||!r->dur)continue;
         POINT *p=grips[i];

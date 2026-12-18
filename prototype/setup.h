@@ -1,10 +1,12 @@
 static void textDialog(HWND owner);
+static void staffLabelDialog(HWND owner,int a,int b);
 /* Setup edits a copy of the layout. The music remains untouched until acceptance. */
 static int savedScroll,topIndex,target;
 static HWND entry;
 static int whichBar,whichStaff,initialOverride;
 static SystemSpec saved,pending;
 static char prompt[100],feedback[140];
+static int keyMonitor;static char keyReport[180];
 static int stage,indexStaff,changeBrace;
 static const char *commands[]={"SYS","SBL","CLF","KSG","TSG","BRK","BAR","INP","GAP","EDGE","DONE","BLC","PLT","RAS","KSC","TSC","BLN","VIS","VOI","PAG","TOP","CLC","BRC"};
 enum { COMMAND,COUNT,LEFT_SP,RIGHT_SP,CLEF,KEYSIG,METER,TOP,BOTTOM,TYPE,BARS,GAP,GAP_VALUE,EDGE,EDGE_LEFT,EDGE_RIGHT,JOIN_TOP,JOIN_BOTTOM,PLATE,RSTAFF,RSIZE,KLOC,TLOC,RULE_AT,RULE_KIND,VIS_AT,VIS_ITEM,VIS_MODE,VOICE_A,VOICE_B,PAGE_W,PAGE_H,PAGE_TOP,CLOC,COURTESY_CLEF };
@@ -62,7 +64,7 @@ static void beginSetup(HWND win){openSetup(win,NEW_SYSTEM);}
 static void editSetup(HWND win){openSetup(win,s.preview?ENGRAVE_LAYOUT:EDIT_SYSTEM);}
 static void nextSystem(HWND win){
     if(setup)return;
-    SystemSpec source=cfg;
+    static SystemSpec source;source=cfg;
     beginSetup(win);paper=savedPaper;appending=1;cfg=source;cfg.left=0;
     for(int a=0;a<cfg.count;a++){
         int clef=source.bass[a];
@@ -103,7 +105,7 @@ static void reflowAppend(const SystemSpec *next);
 static void finishSetup(HWND win,int apply){
     int mode=setup;
     if(mode==NEW_SYSTEM&&apply){
-        SystemSpec next=cfg;
+        static SystemSpec next;next=cfg;
         cfg=saved;setup=0;
         int cancel=appending?!appendSlice():(hasMusic()||sliceCount>1)&&MessageBoxA(win,"Replace the entire project with a new draft?",
             "Ursus",MB_YESNO|MB_DEFBUTTON2)!=IDYES;
@@ -420,6 +422,7 @@ static const char *answer(HWND win,char *v){
     for(int a=0;a<pending.count;a++)if(pending.left+pending.right+pending.leftInset[a]+pending.rightInset[a]>=
         (pending.plate?min(pending.plate,usableWidth()):usableWidth()))return "Margins must leave a positive staff width.";
     if(setup==EDIT_SYSTEM){
+        for(int i=0;i<nmarks;i++)if(marks[i].a>=pending.count||(marks[i].kind==STAFFLABEL&&marks[i].code>=pending.count))return "Remove affected marks or labels before removing their staves.";
         for(int a=0;a<saved.count;a++)for(int i=0;i<barStart(&saved,a,saved.bars);i++){
             int d=s.notes[a][i].dur;
             if(!d&&s.notes[a][i].countGrace)d=1;
@@ -443,6 +446,7 @@ static void executeLine(HWND win){
     GetWindowTextA(entry,value,sizeof value);
     char verbatim[256];lstrcpyA(verbatim,value);
     CharUpperBuffA(value,lstrlenA(value));
+    if(stage==COMMAND&&!lstrcmpA(value,"KBD")){keyMonitor=!keyMonitor;lstrcpyA(keyReport,"KBD monitor enabled: press a key combination on the score.");SetWindowTextA(entry,"");if(!setup)SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
     if(stage==COMMAND&&pageAction(win,value))return;
     if(stage==COMMAND&&(!lstrcmpA(value,"ENG")||!lstrcmpA(value,"HIS")||(!setup&&!lstrcmpA(value,"SPC")))){
         SetWindowTextA(entry,"");if(!setup)SetFocus(win);
@@ -459,6 +463,13 @@ static void executeLine(HWND win){
         if(!lstrcmpA(value,"ALN")){SetWindowTextA(entry,"");moveLabels(1,0,0);SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
 
         if(!lstrcmpA(value,"TXT")){SetWindowTextA(entry,"");textDialog(win);return;}
+        if(lstrlenA(value)>4&&value[0]=='L'&&value[1]=='B'&&value[2]=='L'&&value[3]==' '){
+            const char *rest;int a=staffPrefix(value+4,&rest),b=a;
+            while(*rest==' ')rest++;
+            if(*rest)b=staffNumber(rest);
+            if(a<0||b<a||b>=cfg.count){notice="Use LBL A or LBL A B for a group.";InvalidateRect(win,NULL,FALSE);return;}
+            SetWindowTextA(entry,"");staffLabelDialog(win,a,b);return;
+        }
         if(markCommand(value,verbatim)||(!s.preview&&inputCommand(value))){
             SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
         }

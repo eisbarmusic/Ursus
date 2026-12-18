@@ -56,7 +56,7 @@ static int distributeSystems(void){
     pageMessage=changed?"Gaps distributed":"Gaps already even";return 1;
 }
 static void formatSlice(char *s1,int i){
-    SystemSpec spec;const SystemSpec *p=&cfg;
+    static SystemSpec spec;const SystemSpec *p=&cfg;
     if(assembly||i!=sliceIndex){readSpec(slices[i].data,&spec);p=&spec;}
     if(assembly)wsprintfA(s1,"%d.   Page %d     %d bar%s",i+1,pageOf[i]+1,p->bars,p->bars==1?"":"s");
     else wsprintfA(s1,"Slice %d       %d staff rows       %d bar%s",i+1,p->count,p->bars,p->bars==1?"":"s");
@@ -125,7 +125,7 @@ static void preparePages(void){
 static void restorePage(HWND win,int redo){
     if(redo?!pageFuture:!pagePast)return;
     if(!redo)pageHead=(pageHead+31)%32;
-    PageState old,*q=pageHistory+pageHead;
+    static PageState old;PageState *q=pageHistory+pageHead;
     Project *active=slices[sliceIndex].data;
     capturePage(&old);
     sliceCount=q->count;sliceIndex=q->index;

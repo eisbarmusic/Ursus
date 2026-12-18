@@ -40,6 +40,7 @@ static void toggleLog(HWND win){
     InvalidateRect(win,NULL,FALSE);
 }
 static void statusLine(char *b,int width){
+    if(keyMonitor){lstrcpyA(b,keyReport);return;}
     if(assembly){assemblyStatus(b);return;}
     if(setup){
         const char *mode=setup==ENGRAVE_LAYOUT?"LAYOUT":"SETUP";
@@ -61,7 +62,7 @@ static void statusLine(char *b,int width){
     }else if(selected>=0&&selected<nmarks){
         if(markedCount()>1){wsprintfA(b,"%s   %d marks selected   Ctrl+C copies   Del removes",mode,markedCount());return;}
         Mark *m=marks+selected;
-        const char *names[]={"","Slur","Flat slur","Tie","Articulation","Dynamic","Text","Ornament","Crescendo","Diminuendo","Arpeggio","Glissando","Portamento","Line","Spacer"};
+        const char *names[]={"","Slur","Flat slur","Tie","Articulation","Dynamic","Text","Ornament","Crescendo","Diminuendo","Arpeggio","Glissando","Portamento","Line","Spacer","Staff label"};
         const char *parts[]={"Shoulders","Start","Left shoulder","Right shoulder","End","Whole"};
         const char *part=m->kind<=TIE?parts[handle]:handle==1?"Start":handle==2?"End":"Whole";
         int j=handle==5?0:handle;

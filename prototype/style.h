@@ -10,6 +10,8 @@ static struct {int gap,snap,tip,belly,lift,tieInset,tieOffset,tieLift;} penStyle
 static int incomingGap=50,outgoingGap=75; /* hundredths of local sp */
 static int gracePercent=65,cuePercent=75,graceGap=10;
 static int evenTuplets=1,grid=10,guides=1,referenceIndex=3;
+static WCHAR textFamily[LF_FACESIZE]=L"Times New Roman";
+static int textSize=10,tempoSize=12,expressionSize=10;
 static int snapUnit(int v,int step){return step?MulDiv(v,1,step)*step:v;}
 enum {HS_CHECK=-1,HS_RAS=-2,HS_INT=0,HS_SP=1,HS_FINE=2};
 typedef struct {
@@ -39,14 +41,18 @@ static const StyleField fields[]={
  {5,L"CuePercent",L"Cue size",HS_INT,40,100,75,&cuePercent},
  {5,L"GraceToNoteGap",L"Grace to note gap",HS_SP,0,50,10,&graceGap},
  {1,L"IncomingGap",L"After staff head",HS_FINE,0,500,50,&incomingGap},
- {1,L"OutgoingGap",L"Before right edge",HS_FINE,0,500,75,&outgoingGap}
+ {1,L"OutgoingGap",L"Before right edge",HS_FINE,0,500,75,&outgoingGap},
+ {6,L"TextSize",L"Text size",HS_INT,1,500,10,&textSize},
+ {6,L"TempoSize",L"Tempo size",HS_INT,1,500,12,&tempoSize},
+ {6,L"ExpressionSize",L"Expression size",HS_INT,1,500,10,&expressionSize}
 };
 #define FIELD_COUNT ((int)(sizeof fields/sizeof fields[0]))
-typedef struct {int v[FIELD_COUNT];} StyleValues;
+typedef struct {int v[FIELD_COUNT];WCHAR family[LF_FACESIZE];} StyleValues;
 static int activeModified;
 static WCHAR activeStylePath[MAX_PATH],missingStyle[MAX_PATH];
 static void styleValues(StyleValues *v,int defaults){
     for(int i=0;i<FIELD_COUNT;i++)v->v[i]=defaults?fields[i].initial:*fields[i].live;
+    lstrcpynW(v->family,defaults?L"Times New Roman":textFamily,LF_FACESIZE);
 }
 static int badPair(const StyleValues *v){
     if(v->v[6]>v->v[5])return 6;
@@ -55,6 +61,7 @@ static int badPair(const StyleValues *v){
 }
 static void installStyle(const StyleValues *v,const WCHAR *path){
     for(int i=0;i<FIELD_COUNT;i++)*fields[i].live=v->v[i];
+    lstrcpynW(textFamily,v->family,LF_FACESIZE);
     style.reference=rastral[referenceIndex];
     missingStyle[0]=0;lstrcpynW(activeStylePath,path,MAX_PATH);
 }
@@ -95,9 +102,11 @@ static int readStyleFile(const WCHAR *path,StyleValues *v,int *bad){
         found++;
     }
     *bad=badPair(v);
+    DWORD len=GetPrivateProfileStringW(L"Engraving",L"TextFont",L"\x1",buf,64,path);
+    if(buf[0]!=1){if(!len||len>=LF_FACESIZE)return 0;lstrcpyW(v->family,buf);found++;}
     return found&&*bad<0;
 }
-/* Write a complete ASCII INI beside the destination before replacing it. */
+/* Write a complete Unicode INI beside the destination before replacing it. */
 static int writeStyleFile(const WCHAR *path,const StyleValues *v){
     WCHAR dir[MAX_PATH],tmp[MAX_PATH],val[32];
     int n=lstrlenW(path);
@@ -109,13 +118,14 @@ static int writeStyleFile(const WCHAR *path,const StyleValues *v){
     HANDLE file=CreateFileW(tmp,GENERIC_WRITE,0,NULL,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,NULL);
     int ok=file!=INVALID_HANDLE_VALUE;
     if(ok){
-        char data[2048]="[Engraving]\r\n";int pos=lstrlenA(data);
+        WCHAR data[2048]=L"\xfeff[Engraving]\r\n";int pos=lstrlenW(data);
         for(int i=0;i<FIELD_COUNT;i++){
             fieldString(i,v->v[i],val);
-            pos+=wsprintfA(data+pos,"%S=%S\r\n",fields[i].key,val);
+            pos+=wsprintfW(data+pos,L"%s=%s\r\n",fields[i].key,val);
         }
+        pos+=wsprintfW(data+pos,L"TextFont=%s\r\n",v->family);
         DWORD done;
-        ok=WriteFile(file,data,pos,&done,NULL)&&done==(DWORD)pos&&FlushFileBuffers(file);
+        ok=WriteFile(file,data,pos*sizeof(WCHAR),&done,NULL)&&done==(DWORD)(pos*sizeof(WCHAR))&&FlushFileBuffers(file);
         CloseHandle(file);
     }
     if(ok)ok=MoveFileExW(tmp,path,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
@@ -136,5 +146,6 @@ static void settings(void){
     else if(GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES)
         MessageBoxW(NULL,L"Could not read HouseStyle.ini. Using built-in settings.",L"Ursus",MB_ICONWARNING);
 }
+
 
 

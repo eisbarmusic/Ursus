@@ -1,13 +1,14 @@
 /* Modal native dialog. Hidden page controls retain uncommitted text. */
-enum {HS_LIST=301,HS_OPEN,HS_SAVE,HS_RESET,HS_APPLY,HS_NAME,HS_HELP,HS_GROUP,HS_INPUT=400,HS_LABEL=500,HS_UNIT=600};
-static const WCHAR *sections[]={L"Staff and plate",L"Spacing",L"Stems and beams",L"Slurs and taper",L"Ties",L"Grace and cue"};
+enum {HS_LIST=301,HS_OPEN,HS_SAVE,HS_RESET,HS_APPLY,HS_NAME,HS_HELP,HS_GROUP,HS_INPUT=400,HS_LABEL=500,HS_UNIT=600,HS_FONT=700,HS_FONT_LABEL};
+static const WCHAR *sections[]={L"Staff and plate",L"Spacing",L"Stems and beams",L"Slurs and taper",L"Ties",L"Grace and cue",L"Text"};
 static const WCHAR *hints[]={
  L"Explicit staff sizes and plate widths set in Setup take precedence over these defaults.",
  L"The minimum gap is used when space is tight. Even tuplets keep their first and last notes aligned.",
  L"French beaming stops inner stems at the nearest beam. The grid takes priority over beam snapping.",
  L"Tip and center thickness control the shared S-shaped taper of slurs and ties. Lift affects slurs only.",
  L"Inset moves both ends inward. Offset moves the tips away from the pitch. Lift controls the arch.",
- L"Cue graces multiply both sizes. The gap runs between notehead edges. Duration spacing applies only within a grace group."
+ L"Cue graces multiply both sizes. The gap runs between notehead edges. Duration spacing applies only within a grace group.",
+ L"Point sizes apply to newly entered text and templates. Existing text keeps its own formatting."
 };
 static WCHAR draftPath[MAX_PATH];
 static int filling,modified,stylePage;
@@ -24,11 +25,13 @@ static void hsName(HWND w){
     SetDlgItemTextW(w,HS_NAME,buf);
 }
 static void hsPage(HWND w,int page){
-    if(page<0||page>=6)return;
+    if(page<0||page>=7)return;
     stylePage=page;
     SendDlgItemMessageW(w,HS_LIST,LB_SETCURSEL,page,0);
     SetDlgItemTextW(w,HS_GROUP,sections[page]);
     SetDlgItemTextW(w,HS_HELP,hints[page]);
+    ShowWindow(GetDlgItem(w,HS_FONT),page==6?SW_SHOWNA:SW_HIDE);
+    ShowWindow(GetDlgItem(w,HS_FONT_LABEL),page==6?SW_SHOWNA:SW_HIDE);
     for(int i=0;i<FIELD_COUNT;i++)for(int j=HS_INPUT;j<=HS_UNIT;j+=100){
         HWND h=GetDlgItem(w,j+i);
         if(h)ShowWindow(h,fields[i].page==page?SW_SHOWNA:SW_HIDE);
@@ -37,6 +40,7 @@ static void hsPage(HWND w,int page){
 }
 static void hsFill(HWND w,const StyleValues *v,const WCHAR *path){
     filling=1;
+    SetDlgItemTextW(w,HS_FONT,v->family);
     for(int i=0;i<FIELD_COUNT;i++){
         int n=v->v[i],id=HS_INPUT+i;
         if(fields[i].kind==HS_CHECK)CheckDlgButton(w,id,n);
@@ -57,10 +61,13 @@ static int hsRead(HWND w,StyleValues *v){
             if(!fieldNumber(i,b,v->v+i))return i;
         }
     }
+    GetDlgItemTextW(w,HS_FONT,v->family,LF_FACESIZE);
+    if(!*v->family)return FIELD_COUNT;
     return badPair(v);
 }
 static int hsValidate(HWND w,StyleValues *v){
     int i=hsRead(w,v);if(i<0)return 1;
+    if(i==FIELD_COUNT){hsPage(w,6);MessageBoxW(w,L"Enter a default font family.",L"House Style",MB_OK);return 0;}
     hsPage(w,fields[i].page);
     WCHAR message[200],lo[32],hi[32],b[32];int n;
     fieldString(i,fields[i].minVal,lo);fieldString(i,fields[i].maxVal,hi);
@@ -114,10 +121,10 @@ static void hsBuild(HWND w){
     hsItem(w,HS_OPEN,L"BUTTON",L"&Open...",WS_TABSTOP,334,9,83,24);
     hsItem(w,HS_SAVE,L"BUTTON",L"&Save As...",WS_TABSTOP,423,9,94,24);
     HWND list=hsItem(w,HS_LIST,L"LISTBOX",L"",WS_TABSTOP|WS_BORDER|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,12,46,132,230);
-    for(int i=0;i<6;i++)SendMessageW(list,LB_ADDSTRING,0,(LPARAM)sections[i]);
+    for(int i=0;i<7;i++)SendMessageW(list,LB_ADDSTRING,0,(LPARAM)sections[i]);
     hsItem(w,HS_GROUP,L"BUTTON",L"",BS_GROUPBOX,154,40,363,236);
     hsItem(w,HS_HELP,L"STATIC",L"",0,168,220,334,48);
-    int rows[6]={0};
+    int rows[7]={0};
     for(int i=0;i<FIELD_COUNT;i++){
         const StyleField *f=fields+i;
         int y=62+31*rows[f->page]++;
@@ -136,11 +143,14 @@ static void hsBuild(HWND w){
             HWND h=hsItem(w,HS_INPUT+i,L"EDIT",L"",WS_TABSTOP|WS_BORDER|ES_RIGHT|ES_AUTOHSCROLL,322,y,62,22);
             SendMessageW(h,EM_SETLIMITTEXT,16,0);
             WCHAR b[60],lo[32],hi[32];fieldString(i,f->minVal,lo);fieldString(i,f->maxVal,hi);
-            wsprintfW(b,L"%s   (%s - %s)",f->kind==HS_INT?L"%":L"sp",lo,hi);
+            wsprintfW(b,L"%s   (%s - %s)",f->page==6?L"pt":f->kind==HS_INT?L"%":L"sp",lo,hi);
             hsItem(w,HS_UNIT+i,L"STATIC",b,0,390,y+4,124,18);
         }
     }
     hsItem(w,-1,L"STATIC",L"",SS_ETCHEDHORZ,12,286,505,2);
+    hsItem(w,HS_FONT_LABEL,L"STATIC",L"Default font",0,169,159,150,18);
+    HWND font=hsItem(w,HS_FONT,L"EDIT",L"",WS_TABSTOP|WS_BORDER|ES_AUTOHSCROLL,322,155,180,22);
+    SendMessageW(font,EM_SETLIMITTEXT,LF_FACESIZE-1,0);
     hsItem(w,HS_RESET,L"BUTTON",L"&Defaults",WS_TABSTOP,12,296,90,24);
     hsItem(w,IDOK,L"BUTTON",L"OK",WS_TABSTOP|BS_DEFPUSHBUTTON,268,296,79,24);
     hsItem(w,IDCANCEL,L"BUTTON",L"Cancel",WS_TABSTOP,353,296,79,24);
@@ -154,7 +164,7 @@ static INT_PTR CALLBACK hsProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg!=WM_COMMAND)return FALSE;
     int id=LOWORD(wp),code=HIWORD(wp);
     if(id==HS_LIST&&code==LBN_SELCHANGE)hsPage(w,(int)SendMessageW((HWND)lp,LB_GETCURSEL,0,0));
-    else if(id>=HS_INPUT&&id<HS_INPUT+FIELD_COUNT){
+    else if((id>=HS_INPUT&&id<HS_INPUT+FIELD_COUNT)||id==HS_FONT){
         if(!filling&&(code==EN_CHANGE||code==BN_CLICKED||code==CBN_SELCHANGE)){modified=1;hsName(w);}
     }else if(id==IDCANCEL)EndDialog(w,IDCANCEL);
     else if(id==HS_OPEN||id==HS_SAVE)hsFile(w,id==HS_SAVE);
@@ -177,5 +187,6 @@ static void houseDialog(HWND owner){
     if(DialogBoxIndirectParamW(GetModuleHandleW(NULL),&hsTemplate.d,owner,hsProc,0)==-1)
         MessageBoxW(owner,L"Could not create the House Style dialog.",L"Ursus",MB_ICONERROR);
 }
+
 
 
