@@ -48,8 +48,9 @@ static int graceStep(const Grace *g){
    A normal head is 1.2 staff spaces wide in the spacing model. */
 static int graceAdvance(const Event *e,int j){
     const Grace *g=e->grace+j;
-    if(j+1<e->countGrace)return graceStep(g);
-    return graceGap+MulDiv(6,graceScale(g),10000)+MulDiv(6,e->cue?cuePercent:100,100);
+    int extra=MulDiv(6*e->small[j].dots,graceScale(g),10000);
+    if(j+1<e->countGrace)return extra+graceStep(g);
+    return graceGap+extra+MulDiv(6,graceScale(g),10000)+MulDiv(6,e->cue?cuePercent:100,100);
 }
 static int graceSign(const Grace *g){return g->sign?MulDiv(15,graceScale(g),10000):0;}
 static int graceWidth(const Event *e){

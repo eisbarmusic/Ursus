@@ -149,7 +149,7 @@ static void startBeam(int a,int t,int y){
         }
     }
     int left=e->adjustL,right=e->adjustR;
-    if(s.preview&&editA==a&&editT==t){left=editL;right=editR;}
+    if(s.preview&&editA==a&&editT==t&&!editGrace){left=editL;right=editR;}
     rememberBeam(a,t,base,base+rise);
     base+=left;rise+=right-left;
     recordBeam(a,t,bx,midY+MulDiv(base,1,2),bx+run,midY+MulDiv(base+rise,1,2));
@@ -220,8 +220,8 @@ static void shadowNote(int a,int px,int y){
 }
 /* Resolve thickness in local staff spaces before switching to device units.
    A cosmetic GDI pen would export as just one vector unit at every size. */
-static void graceSlash(int stem,int mid,int w){
-    POINT p[]={{stem-w,mid+w/2},{stem+w+1,mid-w/2-1}};
+static void slashStroke(POINT start,POINT end){
+    POINT p[]={start,end};
     LPtoDP(dc,p,2);
     int thick=max(1,deviceScale(12,10)); /* 0.12 local staff spaces */
     if(vectorMode){geometry(p,NULL,2,thick);return;}
@@ -232,27 +232,122 @@ static void graceSlash(int stem,int mid,int w){
     RestoreDC(dc,saved);
     if(pen)DeleteObject(pen);
 }
-static void graceRun(int a,int t,int px,Event *e){
+static void graceSlash(int stem,int mid,int w){
+    slashStroke((POINT){stem-w,mid+w/2},(POINT){stem+w+1,mid-w/2-1});
+}
+static int graceX(int a,int t,int g){
+    int x=staffX(a,t);
+    Event *e=&s.notes[a][t];
+    if(!g||g>e->countGrace)return x;
+    int cols[MAXNOTES];
+    x-=signColumns(e,cols)*(10+signGap[a]);
+    for(int i=e->countGrace-1;i>=g-1;i--){
+        x-=graceAdvance(e,i);
+        if(i!=g-1)x-=graceSign(e->grace+i);
+    }
+    return x+MulDiv(e->small[g-1].x,1,4);
+}
+static int graceBaseline(int a,int t,int g){
+    Event *e=&s.notes[a][t];
+    int d=graceCross(a,e,g-1);
+    if(!d||e->small[g-1].cross!=d)return 0;
+    return local(a,staffCenters[a+d]-staffCenters[a])+5*(pitchCenter(a+d,t)-pitchCenter(a,t));
+}
+static void graceBeam(int a,int t,Event *e,int first,int last,int *pos,StemJoin *group){
+    /* An ornament can interrupt the drawing of a longer measured beam. */
+    int oldUp=beamUp,oldLast=beamLast,oldCount=joinCount,oldPercent=beamPercent;
+    int oldBase=base,oldRise=rise,oldX=bx,oldRun=run,oldY=midY;
+    StemJoin *prior=joins;
+    Event row[MAX_GRACE]={0};
+    int slashed=0,percent=0,oldWeight=beamWeight;
+    beamWeight=0;
+    for(int i=first;i<=last;i++){
+        Grace g=e->grace[i];
+        row[i].n=row[i].dur=1;row[i].written=WHOLE>>g.level;row[i].p[0]=g.pitch;
+        slashed|=g.slash;
+        beamWeight=max(beamWeight,beamWeightFor(1,g.cue));
+        percent=max(percent,graceScale(&g)/100);
+    }
+    beamUp=group[first].up;beamLast=last;
+    joins=group+first;joinCount=1+last-first;
+    fitBeam(a,first,0,row,pos,t,percent);
+    int cross=graceCross(a,e,first);
+    if(cross){base=local(a,staffCenters[a+cross]-staffCenters[a]);rise=0;}
+    int l=e->small[first].tip,r=e->small[last].tip;
+    if(s.preview&&editA==a&&editT==t&&editGrace==first+1){
+        l=editL;r=editR;autoL=base;autoR=base+rise;
+    }
+    if(s.preview&&!setup&&!assembly&&!vectorMode&&!printingScore&&hitCount<512){
+        int k=hitCount,oldL=baseL,oldR=baseR;
+        baseL=base;baseR=base+rise;
+        recordBeam(a,t,bx,MulDiv(base+l,1,2),bx+run,MulDiv(base+rise+r,1,2));
+        hits[k].g=first+1;baseL=oldL;baseR=oldR;
+    }
+    base+=l;rise+=r-l;
+    finishBeams();
+    if(slashed){
+        int dir=beamUp?1:-1;
+        int stem=pos[first]+dir*MulDiv(5,graceScale(e->grace+first),10000);
+        int reach=max(4,MulDiv(17,percent,100));
+        int interval=style.beam*beamWeight+penStyle.gap*percent*100;
+        int stack=MulDiv(group[first].levels-1,interval,10000);
+        /* Meet the first stem on the head side and exit beyond the primary. */
+        slashStroke((POINT){stem-reach/3,MulDiv(base,1,2)+dir*(stack+reach/3)},
+                    (POINT){stem+reach,MulDiv(base+slopeAt(stem+reach),1,2)-dir*(reach/2)});
+    }
+    beamWeight=oldWeight;joins=prior;beamUp=oldUp;beamLast=oldLast;joinCount=oldCount;beamPercent=oldPercent;
+    base=oldBase;rise=oldRise;bx=oldX;run=oldRun;midY=oldY;
+}
+static void tremLines(int left,int right,int y,int count,int scale,int tilt);
+static void graceRun(int a,int t,Event *e){
     if(!e->countGrace)return;
     HFONT full=music;
-    int cols[MAXNOTES],x=px-graceWidth(e)-signColumns(e,cols)*(10+signGap[a]);
+    POINT prior={0};int pos[MAX_GRACE];StemJoin group[MAX_GRACE]={0};
     for(int i=0;i<e->countGrace;i++){
-        Grace *g=e->grace+i;
-        int scale=graceScale(g),z=5*(pitchCenter(a,t)-g->pitch);
-        x+=graceSign(g);
+        Grace *g=e->grace+i;GraceEdit q=e->small[i];
+        int cross=graceCross(a,e,i),target=a+(cross&&q.cross==cross?cross:0);
+        int staffY=local(a,staffCenters[target]-staffCenters[a]);
+        int scale=graceScale(g),z=staffY+5*(pitchCenter(target,t)-g->pitch);
+        int x=pos[i]=graceX(a,t,i+1),up=cross?(target!=a?cross>0:cross<0):graceUp(e,i),dir=up?1:-1;
         music=sizedFont(scale);
         WCHAR ch=g->level==0?0xe0a2:g->level==1?0xe0a3:0xe0a4;
-        int w=advance(ch),left=x-w/2,stem=left+w-1,top=z-MulDiv(style.stem,scale,10000);
-        LedgerHead h={left,z,g->sign,4*(left-2)};
-        drawLedgers(&h,1,0,w,ledgerPad(scale),INK);
-        glyph(left,z,ch,INK);
-        if(g->sign){WCHAR sign=0xe25f+g->sign;glyph(left-advance(sign)-2,z,sign,INK);}
-        if(g->level){
-            singleStem(headJoin(left,z,w,1,scale,ch),top,stem,g->level>=3?0xe240+2*(g->level-3):0,0);
-            if(g->slash)graceSlash(stem,top+(z-top)*2/5,w);
+        int w=advance(ch),left=x-w/2,stem=up?left+w-1:left,top=z-dir*MulDiv(style.stem,scale,10000);
+        if(signDragging&&signSelected(a,t,MAXNOTES+i))q.signX=max(-120,min(120,signPreview));
+        LedgerHead h={left,z-staffY,g->sign,4*(left-2)+q.signX};
+        int visible=!q.hidden;
+        if(visible){
+            drawLedgers(&h,1,staffY,w,ledgerPad(scale),INK);
+            glyph(left,z,ch,INK);
+            if(g->sign){
+                WCHAR sign=0xe25f+g->sign;int sw=advance(sign),sx=left-sw-2+MulDiv(q.signX,1,4);
+                glyph(sx,z,sign,INK);recordSign(a,t,MAXNOTES+i,sx,z,sw);
+            }
+            if(q.dots)drawDots(left+w+2,z%10?z:z-5,q.dots);
+        }
+        int owner=graceOwner(e,i);
+        POINT pt={stem,z+(top-z)*2/3};
+        LPtoDP(dc,&pt,1);pt.y+=deviceScale(q.tip,4);
+        if(visible&&q.trem>0){
+            int half=max(1,deviceScale(7*scale,10000));
+            tremLines(pt.x-half,pt.x+half,pt.y,q.trem,scale/100,-half/2);
+        }else if(visible&&i&&e->small[i-1].trem<0&&!e->small[i-1].hidden){
+            int gap=max(1,(pt.x-prior.x)/3);
+            tremLines(prior.x+gap,pt.x-gap,(pt.y+prior.y)/2,-e->small[i-1].trem,scale/100,(pt.y-prior.y)/3);
+        }
+        prior=pt;
+        if(g->level&&(visible||owner>=0)){
+            group[i]=headJoin(left,z,w,up,scale,ch);
+            if(owner>=0){
+                group[i].levels=g->level-2;group[i].cut=q.cut;group[i].hidden=q.hidden;
+                if(e->small[owner].end==i)graceBeam(a,t,e,owner,i,pos,group);
+            }else{
+                singleStem(group[i],top,stem,g->level>=3?0xe240+2*(g->level-3)+!up:0,q.tip);
+                int mid=top+(z-top)*2/5+MulDiv(q.tip,1,4);
+                if(g->slash&&up)graceSlash(stem,mid,w);
+                if(g->slash&&!up)slashStroke((POINT){stem-w,mid-w/2},(POINT){stem+w+1,mid+w/2+1});
+            }
         }
         SelectObject(dc,full);DeleteObject(music);music=full;
-        x+=graceAdvance(e,i);
     }
 }
 static int stemLength(const Event *e){

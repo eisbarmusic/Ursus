@@ -1,10 +1,10 @@
-typedef struct {int a,t,left,right;POINT p[2];} BeamHit;
+typedef struct {int a,t,left,right,g;POINT p[2];} BeamHit;
 static BeamHit hits[512];
 static int hitCount,dragging,originY,originL,originR;
 static int autoL,autoR,baseL,baseR;
 static void rememberBeam(int a,int t,int l,int r){
     baseL=l;baseR=r;
-    if(editA==a&&editT==t){autoL=l;autoR=r;}
+    if(editA==a&&editT==t&&!editGrace){autoL=l;autoR=r;}
 }
 static int snapOffset(int value,int natural,int step){
     int v=natural+value,closest=v,cost=100;
@@ -19,12 +19,12 @@ static int snapOffset(int value,int natural,int step){
 static void recordBeam(int a,int t,int x1,int y1,int x2,int y2){
     if(!s.preview||setup||hitCount>=512)return;
     BeamHit *h=&hits[hitCount++];
-    h->a=a;h->t=t;h->left=baseL;h->right=baseR;
+    h->g=0;h->a=a;h->t=t;h->left=baseL;h->right=baseR;
     h->p[0].x=x1;h->p[0].y=y1;h->p[1].x=x2;h->p[1].y=y2;
     LPtoDP(dc,h->p,2);
 }
 static void handles(void){
-    for(int i=0;i<hitCount;i++)if(hits[i].a==editA&&hits[i].t==editT){
+    for(int i=0;i<hitCount;i++)if(hits[i].a==editA&&hits[i].t==editT&&hits[i].g==editGrace){
         for(int j=0;j<2;j++){
             POINT p=hits[i].p[j];
             box(p.x-4,p.y-4,9,9,TEAL);
@@ -34,9 +34,15 @@ static void handles(void){
 }
 static void chooseBeam(int i,int side){
     BeamHit *h=&hits[i];
-    if(editA!=h->a||editT!=h->t){
-        editA=h->a;editT=h->t;
+    if(editA!=h->a||editT!=h->t||editGrace!=h->g){
+        editA=h->a;editT=h->t;editGrace=h->g;
+        focusGrace=0;
+        if(editGrace){s.staff=editA;s.t=editT;focusAt(editGrace);cancelSpan();}
         editL=s.notes[editA][editT].adjustL;editR=s.notes[editA][editT].adjustR;
+        if(editGrace){
+            GraceEdit *p=s.notes[editA][editT].small;
+            editL=p[editGrace-1].tip;editR=p[p[editGrace-1].end].tip;
+        }
     }
     editSide=side;autoL=h->left;autoR=h->right;
     notice="Beam    Tab selects handles    Up/Down moves    Release to apply    Esc cancels a drag";
@@ -61,6 +67,15 @@ static void adjustBeam(int left,int right,int delta){
 static void commitBeamPosition(void){
     if(editA<0||!s.preview)return;
     Event *e=&s.notes[editA][editT];
+    if(editGrace){
+        int j=editGrace-1,r=e->small[j].end;
+        if(!r||r>=e->countGrace)return;
+        if(editL==e->small[j].tip&&editR==e->small[r].tip)return;
+        if(!saveBatch(editA))return;
+        e->small[j].tip=editL;e->small[r].tip=editR;
+        CopyMemory(draft.notes[editA][editT].small,e->small,sizeof e->small);
+        return;
+    }
     if(editL!=e->adjustL)editL=snapOffset(editL,autoL,0);
     if(editR!=e->adjustR)editR=snapOffset(editR,autoR,0);
     if(editL==e->adjustL&&editR==e->adjustR)return;
@@ -73,7 +88,7 @@ static int editBeamKey(int k,int shift){
     if(!s.preview||setup)return 0;
     if((k==VK_LEFT||k==VK_RIGHT)&&hitCount){
         int i=0;
-        while(i<hitCount&&(hits[i].a!=editA||hits[i].t!=editT))i++;
+        while(i<hitCount&&(hits[i].a!=editA||hits[i].t!=editT||hits[i].g!=editGrace))i++;
         chooseBeam(i==hitCount?(k==VK_RIGHT?0:hitCount-1):(i+hitCount+(k==VK_RIGHT?1:-1))%hitCount,0);
         return 1;
     }

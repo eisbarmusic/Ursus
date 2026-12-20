@@ -35,6 +35,12 @@ static void mirrorMark(Mark *m){
 enum {DROP_EVENTS,DROP_MARKS,FLIP_RANGE,FLIP_MARKS,UP_RANGE,DOWN_RANGE,AUTO_RANGE,UNBEAM_RANGE,FLIP_STEMS};
 static int ranged(void){return !selecting&&anchor>=0&&anchor!=s.t;}
 static int applyRange(int op){
+    if(graceRange()){
+        if(op==DROP_EVENTS){deleteGrace(graceAt()-1);return 1;}
+        if(op==UP_RANGE||op==DOWN_RANGE||op==AUTO_RANGE||op==UNBEAM_RANGE||op==FLIP_RANGE||op==FLIP_STEMS)
+            return graceCommand(op==UP_RANGE?"SU":op==DOWN_RANGE?"SD":op==AUTO_RANGE?"SO":op==UNBEAM_RANGE?"UNB":"FLP");
+        notice="Select individual marks to edit.";return 0;
+    }
     if(!ranged()){notice="Shift-select a range on one staff first.";return 0;}
     if(op==DROP_EVENTS&&s.preview){notice="Return to Input to delete events.";return 0;}
     int a=s.staff,l=min(anchor,s.t),r=min(endOf(a)-1,max(anchor,s.t));
