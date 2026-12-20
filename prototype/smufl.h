@@ -206,6 +206,20 @@ static void shadowNote(int a,int px,int y){
     drawLedgers(&h,1,y,w,4,dim);
     centered(px,y+dy,0xe0a4,dim);
 }
+/* Resolve thickness in local staff spaces before switching to device units.
+   A cosmetic GDI pen would export as just one vector unit at every size. */
+static void graceSlash(int stem,int mid,int w){
+    POINT p[]={{stem-w,mid+w/2},{stem+w+1,mid-w/2-1}};
+    LPtoDP(dc,p,2);
+    int thick=max(1,deviceScale(12,10)); /* 0.12 local staff spaces */
+    if(vectorMode){geometry(p,NULL,2,thick);return;}
+    int saved=deviceSpace();
+    HPEN pen=CreatePen(PS_SOLID,thick,INK);
+    SelectObject(dc,pen?pen:GetStockObject(BLACK_PEN));
+    Polyline(dc,p,2);
+    RestoreDC(dc,saved);
+    if(pen)DeleteObject(pen);
+}
 static void graceRun(int a,int t,int px,Event *e){
     if(!e->countGrace)return;
     HFONT full=music;
@@ -223,12 +237,7 @@ static void graceRun(int a,int t,int px,Event *e){
         if(g->sign){WCHAR sign=0xe25f+g->sign;glyph(left-advance(sign)-2,z,sign,INK);}
         if(g->level){
             singleStem(headJoin(left,z,w,1,scale,ch),top,stem,g->level>=3?0xe240+2*(g->level-3):0,0);
-            if(g->slash){
-                int mid=top+(z-top)*2/5;
-                HGDIOBJ pen=SelectObject(dc,GetStockObject(BLACK_PEN));
-                MoveToEx(dc,stem-w,mid+w/2,NULL);LineTo(dc,stem+w+1,mid-w/2-1);
-                SelectObject(dc,pen);
-            }
+            if(g->slash)graceSlash(stem,top+(z-top)*2/5,w);
         }
         SelectObject(dc,full);DeleteObject(music);music=full;
         x+=graceAdvance(e,i);
