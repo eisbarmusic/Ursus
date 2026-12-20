@@ -6,6 +6,12 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
+## Pending tester build | R0.2.0
+
+- Fixed #7. Slashed grace notes use a fixed 0.12 sp stroke on screen, in print and in vector exports.
+- House Style > Staff and plate now offers Ledger protrusion (0.3 sp per side by default) and Ledger thickness (120% of staff-line thickness). Protrusion scales for cue and grace notes and shortens near accidentals. To restore the previous full-size dimensions use 0.4 sp and 100%.
+- Existing style files inherit defaults for missing keys. The score format is unchanged. At low zoom, pixel rounding can hide small differences in line weight.
+
 ## R0.2.0 | Alpha 0.2.0
 
 Open examples/Spacing-Studies.urs and press F5 to compare eight systems on two pages. Slice 5 tests the four inner triplets and the even sixteenths beneath them. Use RSP after an edit to refit the music. Crowded means clearances have been compressed. Overfull means the protected distances exceed the available width.

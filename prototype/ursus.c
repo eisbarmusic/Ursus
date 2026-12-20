@@ -1477,7 +1477,38 @@ static int assemblyInk(HWND win){
     SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);ReleaseDC(win,screen);
     dc=oldDC;zoom=savedZoom;return ok;
 }
+/* Exercise the actual PDF path writer at 100 output units per space.
+   Keep the short sample in the output buffer without opening a file. */
+static int testSmallStrokes(void){
+    HDC prior=dc;
+    dc=CreateCompatibleDC(NULL);
+    if(!dc){dc=prior;return 0;}
+    int pad=ledgerExtension,thick=ledgerPercent;
+    int oldBytes=byteCount;
+    SetMapMode(dc,MM_ANISOTROPIC);
+    SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,100,100,NULL);
+    SetViewportOrgEx(dc,5,7,NULL);
+    vectorMode=OUT_PDF;buffered=0;
+    graceSlash(20,20,8);
+    outputBuffer[buffered]=0;
+    int ok=!lstrcmpA(outputBuffer,"12 w\n125 247 m 295 157 l S\n");
+    buffered=0;ledgerExtension=3;ledgerPercent=120;
+    LedgerHead h={20,30,0,0};
+    drawLedgers(&h,1,0,12,ledgerPad(10000),INK);
+    outputBuffer[buffered]=0;
+    ok=ok&&ledgerPad(6500)==2&&!lstrcmpA(outputBuffer,
+        "175 306 m 355 306 l 355 318 l 175 318 l h f*\n");
+    buffered=0;ledgerExtension=4;ledgerPercent=100;
+    drawLedgers(&h,1,0,12,ledgerPad(10000),INK);
+    outputBuffer[buffered]=0;
+    ok=ok&&!lstrcmpA(outputBuffer,"165 307 m 365 307 l 365 317 l 165 317 l h f*\n");
+    buffered=vectorMode=0;byteCount=oldBytes;
+    ledgerExtension=pad;ledgerPercent=thick;
+    DeleteDC(dc);dc=prior;
+    return ok;
+}
 static int test(HWND win){
+    CHECK(testSmallStrokes());
     CHECK(rhythmWeight(16)==100&&rhythmWeight(32)==160&&rhythmWeight(48)==208);
     {
         SpacingSpring v[4]={{100,16,1},{100,24,1},{100,16,1},{100,16,1}};
@@ -2044,6 +2075,10 @@ static int test(HWND win){
     SetDlgItemTextW(hs,HS_INPUT+1,L"123.4");CheckDlgButton(hs,HS_INPUT+11,0);
     SendDlgItemMessageW(hs,HS_INPUT,CB_SETCURSEL,5,0);
     SetDlgItemTextW(hs,HS_FONT,L"Arial");
+    for(int j=0;j<FIELD_COUNT;j++){
+        if(fields[j].live==&ledgerExtension)SetDlgItemTextW(hs,HS_INPUT+j,L"0.4");
+        if(fields[j].live==&ledgerPercent)SetDlgItemTextW(hs,HS_INPUT+j,L"110");
+    }
     CHECK(hsRead(hs,&changed)<0&&style.plate==original.v[1]);
     CHECK(!lstrcmpW(changed.family,L"Arial"));
     int badStyle;
@@ -2054,6 +2089,7 @@ static int test(HWND win){
     hsFill(hs,&reloaded,path);
     SendMessageW(hs,WM_COMMAND,HS_APPLY,0);
     CHECK(style.reference==rastral[5]&&style.plate==1234&&!style.french&&penStyle.belly==28&&penStyle.tip==5);
+    CHECK(ledgerExtension==4&&ledgerPercent==110);
     CHECK(!lstrcmpW(path,activeStylePath)&&IsWindow(hs));
     SetDlgItemTextW(hs,HS_INPUT+1,L"65.5");DestroyWindow(hs);CHECK(style.plate==1234);
     CHECK(WritePrivateProfileStringW(L"Engraving",L"StemLength",L"wrong",path));

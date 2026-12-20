@@ -20,6 +20,7 @@ static int local(int a,int v){return MulDiv(v,sliceSpace(),staffSpace(a));}
 static struct {int gap,snap,tip,belly,lift,tieInset,tieOffset,tieLift;} penStyle;
 static int incomingGap=50,outgoingGap=75; /* hundredths of local sp */
 static int gracePercent=65,cuePercent=75,graceGap=10;
+static int ledgerExtension=3,ledgerPercent=120;
 static int evenTuplets=1,grid=10,guides=1,referenceIndex=3;
 static int runBalance=67,crossGap=6,interlockSigns=1;
 static WCHAR textFamily[LF_FACESIZE]=L"Times New Roman";
@@ -64,7 +65,9 @@ static const StyleField fields[]={
  {0,L"StaffLabelGap",L"Staff label gap",HS_SP,0,200,10,&labelGap},
  {1,L"ShortRunBalance",L"Short-note balance",HS_INT,0,100,67,&runBalance},
  {1,L"VoiceCrossingOffset",L"Voice crossing offset",HS_SP,0,13,6,&crossGap},
- {1,L"InterlockAccidentals",L"Let accidentals share clear columns",HS_CHECK,0,1,1,&interlockSigns}
+ {1,L"InterlockAccidentals",L"Let accidentals share clear columns",HS_CHECK,0,1,1,&interlockSigns},
+ {0,L"LedgerExtension",L"Ledger protrusion",HS_SP,0,10,3,&ledgerExtension},
+ {0,L"LedgerThicknessPercent",L"Ledger thickness",HS_INT,50,300,120,&ledgerPercent}
 };
 #define FIELD_COUNT ((int)(sizeof fields/sizeof fields[0]))
 typedef struct {int v[FIELD_COUNT];WCHAR family[LF_FACESIZE];} StyleValues;

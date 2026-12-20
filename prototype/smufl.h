@@ -180,11 +180,23 @@ static int ledgerSpan(const LedgerHead *heads,int n,int level,int width,int pad,
     *l-=extra;*r+=pad;
     return 1;
 }
+static int ledgerPad(int scale){
+    return ledgerExtension?max(1,MulDiv(ledgerExtension,scale,10000)):0;
+}
 static void drawLedgers(const LedgerHead *heads,int n,int y,int width,int pad,COLORREF color){
+    /* One local drawing unit is the nominal staff-line thickness. */
+    int thick=max(1,deviceScale(ledgerPercent,100));
     for(int side=-1;side<=1;side+=2){
         int l,r;
-        for(int k=30;ledgerSpan(heads,n,side*k,width,pad,&l,&r);k+=10)
-            box(l,y+side*k,r-l,1,color);
+        for(int k=30;ledgerSpan(heads,n,side*k,width,pad,&l,&r);k+=10){
+            /* Center on the same band as a one-unit staff line. */
+            POINT p[]={{l,y+side*k},{r,y+side*k+1}};
+            LPtoDP(dc,p,2);
+            int state=deviceSpace();
+            int top=p[0].y+(p[1].y-p[0].y-thick)/2;
+            box(p[0].x,top,max(1,p[1].x-p[0].x),thick,color);
+            RestoreDC(dc,state);
+        }
     }
 }
 static int shadowPitch(Event *e,int chord,int pitch){
@@ -203,7 +215,7 @@ static void shadowNote(int a,int px,int y){
     }
     COLORREF dim=RGB(150,165,185);
     LedgerHead h={px-w/2,dy,0,0};
-    drawLedgers(&h,1,y,w,4,dim);
+    drawLedgers(&h,1,y,w,ledgerPad(10000),dim);
     centered(px,y+dy,0xe0a4,dim);
 }
 /* Resolve thickness in local staff spaces before switching to device units.
@@ -232,7 +244,7 @@ static void graceRun(int a,int t,int px,Event *e){
         WCHAR ch=g->level==0?0xe0a2:g->level==1?0xe0a3:0xe0a4;
         int w=advance(ch),left=x-w/2,stem=left+w-1,top=z-MulDiv(style.stem,scale,10000);
         LedgerHead h={left,z,g->sign,4*(left-2)};
-        drawLedgers(&h,1,0,w,2,INK);
+        drawLedgers(&h,1,0,w,ledgerPad(scale),INK);
         glyph(left,z,ch,INK);
         if(g->sign){WCHAR sign=0xe25f+g->sign;glyph(left-advance(sign)-2,z,sign,INK);}
         if(g->level){
@@ -329,7 +341,7 @@ static void event(int a,int t,int x,int y,Event *e){
         heads[i].hasSign=1;
         heads[i].signRight40=4*edge+(moving?signPreview:e->signX[i]);
     }
-    drawLedgers(heads,e->n,y,width,4,INK);
+    drawLedgers(heads,e->n,y,width,ledgerPad(e->cue?cuePercent*100:10000),INK);
     for(int i=0;i<e->n;i++){
         int z=y+heads[i].dy;
         glyph(heads[i].x,z,head,INK);
