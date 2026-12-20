@@ -117,7 +117,13 @@ static ToolButton buttons[]={
     {922,"new-title","New title","PTX"},{923,"spacer","Spacer","SPR"},
     {924,"brace-size","Brace size","BRC"},{925,"key-monitor","Key monitor","KBD"},
     {513,"style","House Style","HST"},{870,"page-export","Export page",""},{872,"page-print","Print page",""},
-    {765,"guides","Toggle crosshairs","Grid"},
+    {765,"guides","Toggle crosshairs",""},
+    {520,"grace","Grace","GRA"},{521,"slash","Slashed","GRS"},
+    {522,"end-grace","End grace","GRA OFF"},{523,"drop-grace","Drop last","GRA DEL"},
+    {524,"cue","Cue size","CUE"},{525,"cue-on","Cue entry","CUE ON"},{526,"cue-off","End cue","CUE OFF"},
+    {940,"break","Split beam","BSB"},{941,"join","Rejoin","BSB 0"},
+    {951,"cross-up","Staff above","XST UP"},{952,"cross-down","Staff below","XST DOWN"},
+    {953,"cross-home","Home staff","XST HOME"},
 };
 typedef struct {const char *title;int modes;int ids[9];} ToolGroup;
 static const ToolGroup groups[]={
@@ -131,9 +137,11 @@ static const ToolGroup groups[]={
     {"Pitch & rhythm",2,{189,48,187,190,82,9,501,810}},
     {"Rests",2,{517,850}},
     {"Clef changes",2,{705,706,707}},
-    {"Selection",6,{910,911,830,723,518}},
+    {"Grace and cue entry",2,{520,521,522,523,525,526}},
+    {"Selection",6,{910,911,830,723,518,524}},
     {"Passage",2,{832,32}},
-    {"Beams and stems",6,{700,701,833,702,703,704}},
+    {"Beams and stems",6,{700,701,833,702,703,704,940,941}},
+    {"Cross-staff",6,{951,952,953}},
     {"Point marks",6,{930,931,932,933,934}},
     {"Phrasing",4,{720,721,722}},
     {"Expression",4,{811,730,731}},
@@ -228,7 +236,7 @@ static int createControls(HWND win,HINSTANCE inst){
     for(int i=0;i<COUNT_OF(buttons);i++){
         ToolButton *b=buttons+i;
         int id=b->id;
-        int check=id==9||id==82||id==766||id==765||id==700;
+        int check=id==9||id==82||id==766||id==765||id==700||id==520||id==521||id==525;
         char caption[64];
         if(i<4){caption[0]="OSUR"[i];caption[1]=0;}
         else paletteLabel(caption,b);
@@ -307,6 +315,9 @@ static void syncControls(HWND win,int w){
         shownWidth=w;shownMode=mode;
     }
     for(int i=0;i<4;i++)setChecked(modes[i],tab==i);
+    setChecked(findButton(520)->control,graceMode==1);
+    setChecked(findButton(521)->control,graceMode==2);
+    setChecked(findButton(525)->control,!!cueMode);
     setChecked(findButton(9)->control,!!s.chord);
     setChecked(findButton(82)->control,!!s.rest);
     setChecked(findButton(700)->control,selecting==1);
@@ -394,7 +405,10 @@ static void switchWorkspace(HWND win,int k){
     if(k==VK_F2&&mode==1){SetFocus(entry);return;}
     if(setup){finishSetup(win,1);if(setup)return;}
     if(s.preview&&editA>=0)editBeamKey(VK_RETURN,0);
-    if(k==VK_F11){assemblyMode(win,1);return;}
+    if(k==VK_F11){
+        cancelSpan();focusGrace=0;tupleStaff=selected=editA=-1;dropStaffChoice();
+        assemblyMode(win,1);return;
+    }
     cancelSpan();selected=editA=-1;noteFocus=1;
     if(k!=VK_F4&&s.preview)key(VK_F3,0);
     if(k==VK_F2)editSetup(win);

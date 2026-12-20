@@ -449,16 +449,19 @@ static INT_PTR CALLBACK pageProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
 }
 static void pageDialog(HWND win){launchPanel(win,pageProc);}
 static int pageAction(HWND win,const char *v){
-    if(!lstrcmpA(v,"ASM")||!lstrcmpA(v,"LAY"))switchWorkspace(win,VK_F5);
-    else if(lstrlenA(v)>4&&v[0]=='U'&&v[1]=='N'&&v[2]=='T'&&v[3]==' '){
-        int u=unitIndex(v+4);if(u<0){notice="UNT mm, cm, in, pt or pc";pageMessage=notice;return 1;}
+    if(lstrlenA(v)>4&&v[0]=='U'&&v[1]=='N'&&v[2]=='T'&&v[3]==' '){
+        int u=unitIndex(v+4);if(u<0)return rejectLine(win,"Use UNT mm, cm, in, pt or pc.");
         layoutUnit=u;pageMessage=NULL;
     }
     else if(!lstrcmpA(v,"NXT"))navigateSlice(win,514);
     else if(!lstrcmpA(v,"PRE"))navigateSlice(win,515);
     else if(!lstrcmpA(v,"NXS"))navigateSlice(win,516);
     else if(!lstrcmpA(v,"SLC"))navigateSlice(win,860);
-    else if(v[0]=='S'&&v[1]=='L'&&v[2]=='C'&&v[3]==' ')selectSlice(win,decimal(v+4)-1);
+    else if(v[0]=='S'&&v[1]=='L'&&v[2]=='C'&&v[3]==' '){
+        int n=decimal(v+4);
+        if(n<1||n>sliceCount)return rejectLine(win,"Use SLC followed by an existing slice number.");
+        selectSlice(win,n-1);
+    }
     else if(!lstrcmpA(v,"PAG"))pageDialog(win);
     else if(lstrlenA(v)>3&&v[3]==' '&&((v[0]=='P'&&v[1]=='A'&&v[2]=='G')||(v[0]=='M'&&v[1]=='G'&&v[2]=='N'))){
         char buf[256];lstrcpynA(buf,v+4,256);
@@ -478,11 +481,7 @@ static int pageAction(HWND win,const char *v){
                 next.width=formats[i].w;next.height=formats[i].h;
             }
         }
-        if(!validPaper(next)){
-            if(setup)lstrcpyA(feedback,"PAG A4 or PAG width height. MGN left top right bottom. Units: mm cm in pt pc.");
-            else MessageBeep(MB_ICONEXCLAMATION);
-            SendMessageA(entry,EM_SETSEL,0,-1);InvalidateRect(win,NULL,FALSE);return 1;
-        }
+        if(!validPaper(next))return rejectLine(win,"Use PAG A4 or PAG width height. MGN takes left, top, right and bottom.");
         applyPaper(next);
     }else if(assembly){
         if(!lstrcmpA(v,"PTX")){
@@ -491,28 +490,29 @@ static int pageAction(HWND win,const char *v){
             char buf[256];lstrcpynA(buf,v+4,256);char *p=buf;while(*p&&*p!=' ')p++;
             if(*p)*p++=0;while(*p==' ')p++;
             int center=!lstrcmpA(buf,"CENTER"),x=center?paper.width/2:pageValue(buf,layoutUnit),y=pageValue(p,layoutUnit);
-            if(x<0||y<0||x>paper.width||y>paper.height)pageMessage="PTX CENTER y or PTX x y, from page origin (mm, cm, in, pt, pc).";
+            if(x<0||y<0||x>paper.width||y>paper.height)return rejectLine(win,"Use PTX CENTER y or PTX x y within the page.");
             else editPageText(win,-1,x,y,center);
         }else if(!lstrcmpA(v,"PXC")){
             if(pageTextIndex>=0&&!pageTexts.item[pageTextIndex].center){rememberPage();pageTexts.item[pageTextIndex].center=1;}
         }else if(!lstrcmpA(v,"PTD"))removePageText(win);
-        else if(!lstrcmpA(v,"SET"))switchWorkspace(win,VK_F2);
-        else if(!lstrcmpA(v,"INP"))switchWorkspace(win,VK_F3);
-        else if(!lstrcmpA(v,"ENG"))switchWorkspace(win,VK_F4);
         else if(!lstrcmpA(v,"PBK"))toggleBreak(win);
         else if(!lstrcmpA(v,"SLD"))arrangeSlice(sliceIndex,1);
         else if(!lstrcmpA(v,"SLU"))arrangeSlice(sliceIndex-1,0);
         else if(!lstrcmpA(v,"SLN"))arrangeSlice(sliceIndex+1,0);
-        else if(lstrlenA(v)>4&&v[0]=='S'&&v[1]=='L'&&v[2]=='M'&&v[3]==' ')arrangeSlice(decimal(v+4)-1,0);
+        else if(lstrlenA(v)>4&&v[0]=='S'&&v[1]=='L'&&v[2]=='M'&&v[3]==' '){
+            int n=decimal(v+4);
+            if(n<1||n>sliceCount)return rejectLine(win,"Use SLM followed by an existing slice number.");
+            arrangeSlice(n-1,0);
+        }
         else if(!lstrcmpA(v,"DST"))distributeSystems();
         else if(!lstrcmpA(v,"RST"))shiftSlice(win,0);
         else if(lstrlenA(v)>4&&v[0]=='Y'&&v[1]=='O'&&v[2]=='F'&&v[3]==' '){
             const char *p=v+4;int neg=*p=='-';if(neg||*p=='+')p++;
             int um=lengthUM(p,layoutUnit);
-            if(um<0)pageMessage="YOF -2mm or YOF 6pt";
+            if(um<0)return rejectLine(win,"Use YOF -2mm or YOF 6pt.");
             else shiftSlice(win,neg?-um:um);
         }
-        else if(*v){MessageBeep(MB_ICONEXCLAMATION);SendMessageA(entry,EM_SETSEL,0,-1);return 1;}
+        else if(*v)return rejectLine(win,"Unknown Layout command. Press F1 for the command index.");
     }else return 0;
     SetWindowTextA(entry,"");if(setup){feedback[0]=0;SetFocus(entry);}else SetFocus(win);
     InvalidateRect(win,NULL,FALSE);return 1;
@@ -572,7 +572,7 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(msg!=WM_KEYDOWN)return 0;
     if(dragSlice>=0||dragText>=0){if(wp==VK_ESCAPE)ReleaseCapture();return 1;}
     int ctrl=GetKeyState(VK_CONTROL)<0;
-    if(ctrl&&wp=='Z')restorePage(win,GetKeyState(VK_SHIFT)<0);
+    if(ctrl&&(wp=='Z'||wp=='Y'))restorePage(win,wp=='Y'||GetKeyState(VK_SHIFT)<0);
     else if(pageTextIndex>=0&&(wp>=VK_LEFT&&wp<=VK_DOWN)){
         int step=MulDiv(pageStep(GetKeyState(VK_SHIFT)<0),1,10);
         pageTextMove((wp==VK_RIGHT?step:wp==VK_LEFT?-step:0),(wp==VK_DOWN?step:wp==VK_UP?-step:0),1);InvalidateRect(win,NULL,FALSE);
@@ -586,7 +586,7 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         int d=pageStep(GetKeyState(VK_SHIFT)<0);
         shiftSlice(win,placements[sliceIndex].shift+(wp==VK_DOWN?d:-d));
     }else if(wp==VK_HOME)shiftSlice(win,0);
-    else if(wp=='B'&&!(lp&(1L<<30)))toggleBreak(win);
+    else if(wp=='B'&&!ctrl&&!(lp&(1L<<30)))toggleBreak(win);
     else if(wp==VK_RETURN||wp==VK_ESCAPE)switchWorkspace(win,VK_F4);
     else if(wp==VK_LEFT||wp==VK_RIGHT)pickSystem(win,sliceIndex+(wp==VK_RIGHT?1:-1),GetKeyState(VK_SHIFT)<0);
     else if(wp==VK_PRIOR||wp==VK_NEXT){
@@ -601,7 +601,6 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         }
     }else if(ctrl&&wp=='0'){assemblyZoom=0;panX=scrollY=0;InvalidateRect(win,NULL,FALSE);}
     else if(wp==VK_OEM_2||wp==VK_DIVIDE)SetFocus(entry);
-    else if(wp==VK_F1)MessageBoxA(win,"Left / Right   Select slice\nShift+click or Shift+Left/Right   Extend on this page\nD or DST   Distribute gaps between fixed systems\nCtrl+Z / Ctrl+Shift+Z   Undo / redo placement\nUp / Down   Nudge   Shift for large step\nUNT mm / cm / in / pt / pc    YOF -2mm   Slice offset\nHome   Reset\nB   Toggle page break before slice\nPgUp / PgDn   Change page\nCtrl+wheel   Zoom   Ctrl+0   Fit\nEnter   Engrave selected slice","Layout",MB_OK);
     else if(wp==VK_F8||(wp>=VK_F2&&wp<=VK_F5)||wp==VK_F11||wp==VK_F12||(ctrl&&(wp=='S'||wp=='O'||wp=='N')))return 0;
     return 1;
 }

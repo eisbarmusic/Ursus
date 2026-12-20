@@ -12,7 +12,7 @@ static void spanLabel(char *p,int a,int l,int r){
     if(l!=r){lstrcatA(p," - ");addressAt(p+lstrlenA(p),a,max(l,r));}
 }
 static void commandPrompt(char *out){
-    if(!setup||stage==COMMAND)lstrcpyA(out,"Command >");
+    if(!setup||stage==COMMAND)lstrcpyA(out,"Command (F1) >");
     else{
         char code[36];lstrcpynA(code,sequence,36);CharUpperBuffA(code,lstrlenA(code));
         wsprintfA(out,"%s  %s >",code,prompt);
@@ -40,6 +40,7 @@ static void toggleLog(HWND win){
     InvalidateRect(win,NULL,FALSE);
 }
 static void statusLine(char *b,int width){
+    if(*commandError){lstrcpyA(b,commandError);return;}
     if(keyMonitor){lstrcpyA(b,keyReport);return;}
     if(assembly){assemblyStatus(b);return;}
     if(setup){
@@ -50,15 +51,16 @@ static void statusLine(char *b,int width){
             cfg.left/10,cfg.left%10,cfg.right/10,cfg.right%10,plateWidth()/10,plateWidth()%10);
         char pw[24],ph[24];mmString(pw,paper.width);mmString(ph,paper.height);
         wsprintfA(b+lstrlenA(b),"   Page %s x %s mm",pw,ph);
-        if(width>850)wsprintfA(b+lstrlenA(b),"   %d.%03d mm/sp   F1 Help",sliceSpace()/1000,sliceSpace()%1000);
+        if(width>850)wsprintfA(b+lstrlenA(b),"   %d.%03d mm/sp   F1 Commands",sliceSpace()/1000,sliceSpace()%1000);
         return;
     }
     char pos[96],x[24],y[24],spacing[24];address(pos);
     const char *mode=s.preview?"ENGRAVE":"INPUT";
     if(staffActive()){staffDescription(b);}
     else if(signStaff>=0&&s.preview){
-        int d=signDragging?signPreview:s.notes[signStaff][signTimeIndex].signX[signMember];
-        formatSP(x,d);wsprintfA(b,"%s   %s   Accidental %d   X %s sp   Y locked   Tab cycles",mode,pos,signMember+1,x);
+        int d=signDragging?signPreview:signOffset(signStaff,signTimeIndex,signMember);
+        formatSP(x,d);wsprintfA(b,"%s   %s   %s %d   X %s sp   Y locked   Tab cycles",mode,pos,
+            signMember>=MAXNOTES?"Grace accidental":"Accidental",signMember>=MAXNOTES?signMember-MAXNOTES+1:signMember+1,x);
     }else if(selected>=0&&selected<nmarks){
         if(markedCount()>1){wsprintfA(b,"%s   %d marks selected   Ctrl+C copies   Del removes",mode,markedCount());return;}
         Mark *m=marks+selected;
@@ -77,9 +79,15 @@ static void statusLine(char *b,int width){
             formatSP(x,d.x);formatSP(y,d.y);wsprintfA(b+lstrlenA(b),"   X %s  Y %s sp",x,y);
         }
     }else if(editA>=0&&s.preview){
-        spanLabel(pos,editA,editT,s.notes[editA][editT].beamEnd);
+        if(editGrace)wsprintfA(pos,"Grace %d-%d",editGrace,s.notes[editA][editT].small[editGrace-1].end+1);
+        else spanLabel(pos,editA,editT,s.notes[editA][editT].beamEnd);
         formatSP(x,2*editL);formatSP(y,2*editR);
         wsprintfA(b,"%s   %s   Beam   %s   L/R %s / %s sp",mode,pos,editSide==1?"Left":editSide==2?"Right":"Whole",x,y);
+    }else if(anchor>=0&&graceRange()){
+        char first[64],last[64];addressAt(first,s.staff,anchor);addressAt(last,s.staff,s.t);
+        if(anchorGrace)wsprintfA(first+lstrlenA(first)," grace %d",anchorGrace);
+        if(graceAt())wsprintfA(last+lstrlenA(last)," grace %d",graceAt());
+        wsprintfA(b,"%s   %s to %s   %s",mode,first,last,selecting?"Enter to apply":"Shift+B beam   Shift+S slur");
     }else if(anchor>=0){
         spanLabel(pos,s.staff,anchor,s.t);
         if(spanEdge){
@@ -92,6 +100,12 @@ static void statusLine(char *b,int width){
             wsprintfA(b,"%s   %s   %d events   %d marks   %d text   Del: %s",mode,pos,events,count,labels,s.preview?"marks":"events");
         }
     }else{
+        if(graceAt()){
+            Event *e=&s.notes[s.staff][s.t];int g=graceAt();
+            wsprintfA(b,"%s   %s   Grace %d/%d%s   Left/Right move   Shift+Left/Right select",mode,pos,g,e->countGrace,
+                e->grace[g-1].cue?"   Cue":"");
+            return;
+        }
         wsprintfA(b,"%s   %s   %c%d",mode,pos,"CDEFGAB"[s.pitch%7],s.pitch/7);
         if(voice(s.staff))lstrcatA(b,voice(s.staff)>0?"   Upper":"   Lower");
         if(!s.preview){
@@ -123,7 +137,6 @@ static void statusLine(char *b,int width){
     }
     if(overflow)lstrcatA(b,"   Overfull");
     else if(crowding)lstrcatA(b,"   Crowded");
-    if(notice&&*notice&&!lstrcmpA(notice,"Unknown command here. Press F1 for help.")){wsprintfA(b,"%s   %s",mode,notice);return;}
     if(notice&&*notice&&lstrlenA(b)<300){
         int n=lstrlenA(b),length=lstrlenA(notice);
         if((n+7+length)*8>width){
@@ -144,7 +157,7 @@ static void drawConsole(int w,int h){
     statusLine(b,w);
     ToolButton *hover=findButton(hot);
     if(hover)wsprintfA(b,"%s   %s",hover->caption,hover->shortcut);
-    SetTextColor(dc,setup&&*feedback&&!hover?RED:GetSysColor(COLOR_BTNTEXT));
+    SetTextColor(dc,(*commandError||(setup&&*feedback))&&!hover?RED:GetSysColor(COLOR_BTNTEXT));
     RECT status={7,h-19,w-6,h};
     DrawTextA(dc,b,-1,&status,DT_LEFT|DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS|DT_NOPREFIX);
 }

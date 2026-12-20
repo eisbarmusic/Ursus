@@ -226,7 +226,7 @@ static const char *answer(HWND win,char *v){
             if(cfg.count<2)return "Define at least two staves with SYS first.";
             ask(TOP,changeBrace?"Brace top staff":"Top / POP / NONE");return NULL;
         }else if(!lstrcmpA(v,"IN")||!*v){finishSetup(win,1);return NULL;}
-        else return "Choose SYS, SBL, CLF, KSG, TSG, BRK, BAR, GAP, BLC or INP.";
+        else return "Unknown Setup command. Press F1 for the command index.";
     }else if(stage==VOICE_A){
         if(!lstrcmpA(v,"NONE"))ZeroMemory(pending.pair,sizeof pending.pair);
         else{
@@ -461,18 +461,65 @@ static void houseDialog(HWND owner);
 static void properties(HWND win);
 static int moveLabels(int align,int dx,int dy);
 static void pointDialog(HWND win,int category);
+static void commandGuide(HWND win);
+static void switchWorkspace(HWND win,int k);
+static void openStyle(HWND win);
+static char commandError[140];
+static int rejectLine(HWND win,const char *msg){
+    lstrcpynA(commandError,msg,sizeof commandError);
+    SetFocus(entry);SendMessageA(entry,EM_SETSEL,0,-1);InvalidateRect(win,NULL,FALSE);
+    return 1;
+}
+/* Clean separators without changing the case or spacing of a text argument. */
+static void cleanLine(char *v){
+    char *p=v,*out=v;
+    while(*p==' '||*p=='\t')p++;
+    while(*p&&*p!=' '&&*p!='\t')*out++=*p++;
+    const char *literal[]={"TXT","DYN","GLI","LIN","POR"};
+    int keep=0;
+    while(*p==' '||*p=='\t')p++;
+    *out=0;
+    for(unsigned i=0;i<sizeof literal/sizeof *literal;i++)if(!lstrcmpiA(v,literal[i]))keep=1;
+    if(*p)*out++=' ';
+    while(*p){
+        if(!keep&&(*p==' '||*p=='\t')){
+            while(*p==' '||*p=='\t')p++;
+            if(*p)*out++=' ';
+        }else *out++=*p++;
+    }
+    *out=0;
+}
+static int structuralCommand(const char *v){
+    return !lstrcmpA(v,"SYS")||!lstrcmpA(v,"CLF")||!lstrcmpA(v,"BAR")||
+        !lstrcmpA(v,"KSG")||!lstrcmpA(v,"TSG")||!lstrcmpA(v,"VOI")||
+        !lstrcmpA(v,"KSC")||!lstrcmpA(v,"TSC")||!lstrcmpA(v,"CLC");
+}
 static void executeLine(HWND win){
     char value[256];
     GetWindowTextA(entry,value,sizeof value);
+    commandError[0]=0;cleanLine(value);
     char verbatim[256];lstrcpyA(verbatim,value);
     CharUpperBuffA(value,lstrlenA(value));
+    if(stage==COMMAND){
+        if(!lstrcmpA(value,"HELP")||!lstrcmpA(value,"?")){
+            SetWindowTextA(entry,"");commandGuide(win);return;
+        }
+        if(!lstrcmpA(value,"HST")){SetWindowTextA(entry,"");openStyle(win);return;}
+        if(!lstrcmpA(value,"HIS")||!lstrcmpA(value,"HISTORY")){
+            SetWindowTextA(entry,"");SendMessageA(win,WM_COMMAND,VK_F12,0);return;
+        }
+        int k=0;
+        if(!lstrcmpA(value,"SETUP")||(!setup&&!lstrcmpA(value,"SET")))k=VK_F2;
+        if(!lstrcmpA(value,"INPUT")||!lstrcmpA(value,"INP")||(!setup&&!lstrcmpA(value,"IN")))k=VK_F3;
+        if(!lstrcmpA(value,"ENGRAVE")||!lstrcmpA(value,"ENG"))k=VK_F4;
+        if(!lstrcmpA(value,"LAYOUT")||!lstrcmpA(value,"LAY")||!lstrcmpA(value,"ASM"))k=VK_F5;
+        if(k){SetWindowTextA(entry,"");switchWorkspace(win,k);if(!setup)SetFocus(win);return;}
+    }
     if(stage==COMMAND&&!lstrcmpA(value,"KBD")){keyMonitor=!keyMonitor;lstrcpyA(keyReport,"KBD monitor enabled: press a key combination on the score.");SetWindowTextA(entry,"");if(!setup)SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
     if(stage==COMMAND&&pageAction(win,value))return;
-    if(stage==COMMAND&&(!lstrcmpA(value,"ENG")||!lstrcmpA(value,"HIS")||(!setup&&!lstrcmpA(value,"SPC")))){
-        SetWindowTextA(entry,"");if(!setup)SetFocus(win);
-        SendMessageA(win,WM_KEYDOWN,*value=='E'?VK_F4:*value=='H'?VK_F12:VK_SPACE,0);return;
+    if(stage==COMMAND&&!setup&&!lstrcmpA(value,"SPC")){
+        SetWindowTextA(entry,"");SetFocus(win);SendMessageA(win,WM_KEYDOWN,VK_SPACE,0);return;
     }
-    if(!lstrcmpA(value,"HST")){SetWindowTextA(entry,"");houseDialog(win);if(!setup)SetFocus(win);return;}
     if(setup&&stage==COMMAND&&value[0]=='L'&&value[1]=='B'&&value[2]=='L'&&(!value[3]||value[3]==' ')){
         const char *p=value+3;while(*p==' ')p++;
         if(!*p){SetWindowTextA(entry,"LBL ");SendMessageA(entry,EM_SETSEL,-1,-1);ask(COMMAND,"LBL A or LBL A B for a group");return;}
@@ -501,23 +548,17 @@ static void executeLine(HWND win){
         if(markCommand(value,verbatim)||(!s.preview&&inputCommand(value))){
             SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
         }
-        if(!lstrcmpA(value,"INP")||!lstrcmpA(value,"IN")||!*value){
-            if(s.preview&&*value)key(VK_F3,0);
-            SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;
-        }
-        int known=!lstrcmpA(value,"SET");
+        if(!*value){SetWindowTextA(entry,"");SetFocus(win);return;}
+        const char *known=NULL;
         for(int j=0;j<(int)(sizeof commands/sizeof *commands);j++){
             int n=lstrlenA(commands[j]);
             int m=0;while(m<n&&value[m]==commands[j][m])m++;
-            if(m==n&&(!value[n]||value[n]==' '))known=1;
+            if(m==n&&(!value[n]||value[n]==' ')){known=commands[j];break;}
         }
-        if(!known){
-            notice="Unknown command here. Press F1 for help.";SetFocus(entry);SendMessageA(entry,EM_SETSEL,0,-1);
-            InvalidateRect(win,NULL,FALSE);return;
-        }
-        if(!lstrcmpA(value,"SET")&&s.preview)key(VK_F3,0);
-        editSetup(win);
-        if(!lstrcmpA(value,"SET"))return;
+        if(!known){rejectLine(win,"Unknown command here. Press F1 for the command index.");return;}
+        if(s.preview&&structuralCommand(known))switchWorkspace(win,VK_F2);
+        else editSetup(win);
+        SetWindowTextA(entry,verbatim);
     }
     int startingStage=stage;
     char *p=value;
