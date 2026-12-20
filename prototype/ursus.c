@@ -257,7 +257,7 @@ static void drawStaff(int a,int x,int y,int right){
     for(int t=0;t<last;){
         Event *e=&s.notes[a][t];
         int px=staffX(a,t);
-        graceRun(a,t,px,e);
+        graceRun(a,t,e);
         if(e->clef&&!merged(a))smallClef(a,t,px,y,e);
         if(e->dur){
             HFONT original=music;if(e->cue)music=sizedFont(cuePercent*100);
@@ -302,17 +302,18 @@ static void drawStaff(int a,int x,int y,int right){
             t+=capacity(a,t);
         }
     }
-    if(!setup&&last<endOf(a))graceRun(a,last,staffX(a,last),&s.notes[a][last]);
+    if(!setup&&last<endOf(a))graceRun(a,last,&s.notes[a][last]);
     if(!setup)renderMarks(a,x);
     if(!assembly&&!setup&&s.preview&&noteFocus&&a==s.staff){
-        box(staffX(a,s.t)-9,-20,2,41,TEAL);
+        box(graceX(a,s.t,graceAt())-9,-20,2,41,TEAL);
         Event *focus=&s.notes[a][s.t];
         int at=focus->dur&&!focus->n?restY(a,focus):(center(a)-s.pitch)*5;
-        box(staffX(a,s.t)-12,at-1,5,2,TEAL);
+        at+=graceBaseline(a,s.t,graceAt());
+        box(graceX(a,s.t,graceAt())-12,at-1,5,2,TEAL);
         if(focus->hidden)label(staffX(a,s.t)-5,at-7,ui,TEAL,"H");
     }
     if(!setup&&!s.preview&&a==s.staff){
-        int px=staffX(a,s.t),z=y+5*(center(a)-s.pitch);
+        int px=graceX(a,s.t,graceAt()),z=y+5*(center(a)-s.pitch);
         if(s.t==last&&s.notes[a][s.t].clef)smallClef(a,s.t,px,y,&s.notes[a][s.t]);
         box(px-11,y-66,2,132,TEAL);
         for(int i=0;i<7;i++)box(px-10+i,z-6+i,1,13-2*i,TEAL);
@@ -430,10 +431,13 @@ static void paintSystem(int origin,int topLine,int h){
         int a=s.staff,first=s.t,last=s.t;
         if(anchor>=0){first=min(anchor,s.t);last=max(anchor,s.t);}
         else if(selected>=0){a=marks[selected].a;first=marks[selected].t;last=marks[selected].end;}
-        else if(editA>=0){a=editA;first=editT;last=s.notes[a][first].beamEnd;}
+        else if(editA>=0){a=editA;first=editT;last=editGrace?first:s.notes[a][first].beamEnd;}
         int part=s.preview?voice(a):0;
         if(anchor>=0||part){
             int x1=xpos[a][first],x2=xpos[a][last],pad=scaled(a,9);
+            if(anchor>=0&&graceRange()){
+                x1=scaled(a,graceX(a,anchor,anchorGrace));x2=scaled(a,graceX(a,s.t,graceAt()));
+            }
             if(anchor>=0&&spanEdge){
                 int owner=merged(a)?a-1:a;
                 if(spanEdge<0)x1=min(x1,lines[owner][0]+pad);
@@ -589,6 +593,30 @@ static int pickNote(int x,int y,int extend,int confirm){
         staff=a;distance=magnitude(hitY[a]-y);
     }
     if(staff<0||distance>zoom*8)return 0;
+    /* Small heads precede the first measured onset and must win over
+       the continuation gesture when the pointer is on the head. */
+    int gs=-1,gt=0,gg=0,cost=100000;
+    for(int a=0;a<cfg.count;a++){
+        if((selecting||extend)&&a!=s.staff)continue;
+        if(!s.preview&&magnitude(y-hitY[a])>zoom*15)continue;
+        for(int t=0;t<endOf(a);t++){
+            Event *ev=&s.notes[a][t];
+            for(int j=0;j<ev->countGrace;j++){
+                int dx=magnitude(x-MulDiv(scaled(a,graceX(a,t,j+1)),zoom,10));
+                int dy=magnitude(y-hitY[a]-MulDiv(scaled(a,graceBaseline(a,t,j+1)+5*(pitchCenter(a,t)-ev->grace[j].pitch)),zoom,10));
+                if(dx>max(3,zoom*3/4)||(!(extend&&y==hitY[a])&&dy>zoom))continue;
+                if(2*dx+dy<cost){cost=2*dx+dy;gs=a;gt=t;gg=j+1;}
+            }
+        }
+    }
+    if(gs>=0){
+        if(!extend&&!selecting)cancelSpan();
+        else if(extend&&anchor<0)anchorHere();
+        s.staff=gs;s.t=gt;focusAt(gg);spanEdge=graceMode=0;
+        s.chord=s.rest=s.pendingSign=s.dots=0;
+        if(confirm&&selecting)finishRange();
+        return 1;
+    }
     if((extend||selecting==2)&&selecting!=1&&
        (staff==s.staff||(merged(s.staff)&&staff==s.staff-1))){
         int a=s.staff,owner=merged(a)?a-1:a;
@@ -631,8 +659,8 @@ static int pickNote(int x,int y,int extend,int confirm){
     if(best<0)return 0;
     if(staff!=s.staff&&selecting){notice="Choose an endpoint on the same staff.";return 0;}
     if(staff!=s.staff||(!extend&&!selecting))cancelSpan();
-    else if(extend&&anchor<0)anchor=rangeStart(s.staff,s.t);
-    spanEdge=0;s.staff=staff;s.t=best;
+    else if(extend&&anchor<0)anchorHere();
+    focusGrace=spanEdge=0;s.staff=staff;s.t=best;
     Event *e=&s.notes[staff][best];
     if(e->n){
         int bestDistance=100000;
@@ -1308,6 +1336,24 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 boundaryMark(continuations[2*(rangeKind-SLUR)+(wp==VK_END)]);
                 InvalidateRect(win,NULL,FALSE);return 0;
             }
+            if(graceAt()&&selected<0&&editA<0&&!selecting&&signStaff<0){
+                if(wp==VK_DELETE||wp==VK_BACK){
+                    deleteGrace(graceAt()-1);InvalidateRect(win,NULL,FALSE);return 0;
+                }
+                if(s.preview&&((GetKeyState(VK_CONTROL)<0&&(wp==VK_UP||wp==VK_DOWN||wp==VK_LEFT||wp==VK_RIGHT))||wp==VK_HOME)){
+                    Event *e=&s.notes[s.staff][s.t];int j=graceAt()-1;
+                    int stem=wp==VK_UP||wp==VK_DOWN||(wp==VK_HOME&&GetKeyState(VK_CONTROL)<0);
+                    signed char *v=stem?&e->small[j].tip:&e->small[j].x;
+                    int d=wp==VK_HOME?0:*v+(wp==VK_UP||wp==VK_LEFT?-1:1)*(grid?grid:4);
+                    int owner=graceOwner(e,j);
+                    if(stem&&owner>=0&&j!=owner&&j!=e->small[owner].end)notice="Move the beam at either end.";
+                    else if(d>=-120&&d<=120&&saveBatch(s.staff)){*v=d;syncGrace();}
+                    InvalidateRect(win,NULL,FALSE);return 0;
+                }
+                if(wp=='H'&&GetKeyState(VK_CONTROL)>=0){
+                    markCommand("HID","HID");InvalidateRect(win,NULL,FALSE);return 0;
+                }
+            }
             if(wp=='H'&&GetKeyState(VK_CONTROL)>=0){
                 if(!(lp&(1L<<30)))restEdit(0);
                 InvalidateRect(win,NULL,FALSE);return 0;
@@ -1353,7 +1399,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             }
             if(s.preview&&selected<0&&editA<0&&noteFocus&&!shift&&(wp==VK_UP||wp==VK_DOWN)){
                 Event *ev=&s.notes[s.staff][s.t];
-                if(ev->dur&&!ev->n)restEdit(wp==VK_UP?-1:1);
+                if(!graceAt()&&ev->dur&&!ev->n)restEdit(wp==VK_UP?-1:1);
                 else s.pitch=max(0,min(MAXPITCH,s.pitch+(wp==VK_UP?1:-1)));
                 InvalidateRect(win,NULL,FALSE);return 0;
             }
@@ -1502,6 +1548,16 @@ static int testSmallStrokes(void){
     drawLedgers(&h,1,0,12,ledgerPad(10000),INK);
     outputBuffer[buffered]=0;
     ok=ok&&!lstrcmpA(outputBuffer,"165 307 m 365 307 l 365 317 l 165 317 l h f*\n");
+    int oldWeight=beamWeight,oldGrace=graceBeamPercent,oldCue=cueBeamPercent,oldBeam=style.beam;
+    style.beam=5;graceBeamPercent=65;cueBeamPercent=75;
+    beamWeight=beamWeightFor(0,0);ok=ok&&beamInk(300,0)==50;
+    beamWeight=beamWeightFor(1,0);ok=ok&&beamInk(300,0)==33;
+    beamWeight=beamWeightFor(0,1);ok=ok&&beamInk(300,0)==38;
+    beamWeight=beamWeightFor(1,1);ok=ok&&beamInk(300,0)==24;
+    graceBeamPercent=80;cueBeamPercent=60;
+    beamWeight=beamWeightFor(1,0);ok=ok&&beamInk(300,0)==40;
+    beamWeight=beamWeightFor(0,1);ok=ok&&beamInk(300,0)==30;
+    beamWeight=oldWeight;graceBeamPercent=oldGrace;cueBeamPercent=oldCue;style.beam=oldBeam;
     buffered=vectorMode=0;byteCount=oldBytes;
     ledgerExtension=pad;ledgerPercent=thick;
     DeleteDC(dc);dc=prior;
@@ -2047,6 +2103,52 @@ static int test(HWND win){
     CHECK(openProject(path)&&DeleteFileW(path)&&marks[0].cue&&a->cue&&a->countGrace==3&&a->grace[1].slash);
     preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(paintOK&&!glyphErrors);
+    /* Same-tick selections must not edit the measured host. */
+    key(VK_F3,0);clearSlices();cfg=initial;reset();s.pitch=30;
+    line(win,"GRS");key('4',0);key('4',0);key('4',0);key(VK_ESCAPE,0);
+    key('8',0);CHECK(s.t==WHOLE&&a->countGrace==3);
+    s.t=0;spanKey(VK_LEFT,0);CHECK(graceAt()==3);
+    spanKey(VK_LEFT,1);spanKey(VK_LEFT,1);
+    CHECK(graceAt()==1&&anchorGrace==3);line(win,"BEM");
+    CHECK(a->small[0].end==2&&!a->beamEnd&&a->dur==WHOLE);
+    spanKey(VK_RIGHT,1);spanKey(VK_RIGHT,1);copySelection();cancelSpan();
+    CHECK(graceClip.countGrace==3&&graceClip.small[0].end==2);
+    CHECK(pasteSelection()&&a->countGrace==6&&a->small[3].end==5);
+    restore(0);CHECK(a->countGrace==3);focusAt(1);graceClip.countGrace=0;
+    key(VK_OEM_PLUS,0);CHECK(a->grace[0].sign==3);
+    key(VK_OEM_PERIOD,0);CHECK(a->small[0].dots==1);
+    restore(0);restore(0);focusAt(1);
+    spanKey(VK_RIGHT,0);line(win,"BSB");CHECK(a->small[1].cut==1);
+    line(win,"BSB 0");CHECK(!a->small[1].cut);
+    line(win,"CUE");CHECK(a->grace[1].cue&&!a->cue);
+    moveMember(1);CHECK(a->grace[1].pitch==31&&a->p[0]==30);
+    moveMember(-1);line(win,"CUE");
+    line(win,"SD");CHECK(!graceUp(a,2)&&!a->stem);
+    flipObject();CHECK(graceUp(a,2));
+    spanKey(VK_LEFT,0);beginRange(SLUR);
+    for(int i=0;i<3;i++)spanKey(VK_RIGHT,0);
+    finishRange();CHECK(nmarks==1&&marks[0].startGrace==1&&!marks[0].endGrace);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==19);
+    CHECK(openProject(path)&&DeleteFileW(path)&&a->small[0].end==2&&marks[0].startGrace==1);
+    preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(paintOK&&!glyphErrors&&hitCount&&hits[0].g==1);
+    s.staff=s.t=0;selected=-1;focusAt(2);
+    if(cfg.count>1){
+        line(win,"XST DOWN");CHECK(a->small[1].cross==1&&!a->cross);
+        line(win,"XST HOME");CHECK(!a->small[1].cross);
+    }
+    line(win,"ACC");CHECK(marks[nmarks-1].startGrace==2);selectMark(-1);
+    focusAt(2);static Properties gp;CHECK(readTarget(&gp)&&gp.g==2&&gp.pitch==30);
+    CHECK(applyTarget(gp,8,0,1,1,0,0,0,&gp)&&a->small[1].x==8&&a->grace[1].cue&&!a->cue);
+    CHECK(readTarget(&gp)&&gp.slash);
+    static Properties noSlash;noSlash=gp;noSlash.slash=0;
+    CHECK(applyTarget(gp,8,0,1,1,0,0,0,&noSlash)&&!a->grace[0].slash&&!a->grace[2].slash);
+    CHECK(applyTarget(noSlash,8,0,1,1,0,0,0,&gp)&&a->grace[0].slash&&a->grace[2].slash);
+    chooseBeam(0,1);adjustBeam(0,0,5);commitBeamPosition();
+    CHECK(draft.notes[0][0].small[0].tip!=0&&!a->adjustL);
+    editA=-1;focusAt(2);deleteGrace(1);CHECK(a->countGrace==2&&a->small[0].end==1);
+    restore(0);CHECK(a->countGrace==3&&a->small[0].end==2);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,1)&&DeleteFileW(path));
     for(int file=0;file<2;file++){
         const WCHAR *sample=file?L"usertests/Tuplet spacing test.urs":L"usertests/Marks test 1.urs";
         if(GetFileAttributesW(sample)!=INVALID_FILE_ATTRIBUTES){
@@ -2077,6 +2179,8 @@ static int test(HWND win){
     SetDlgItemTextW(hs,HS_FONT,L"Arial");
     for(int j=0;j<FIELD_COUNT;j++){
         if(fields[j].live==&ledgerExtension)SetDlgItemTextW(hs,HS_INPUT+j,L"0.4");
+        if(fields[j].live==&graceBeamPercent)SetDlgItemTextW(hs,HS_INPUT+j,L"80");
+        if(fields[j].live==&cueBeamPercent)SetDlgItemTextW(hs,HS_INPUT+j,L"60");
         if(fields[j].live==&ledgerPercent)SetDlgItemTextW(hs,HS_INPUT+j,L"110");
     }
     CHECK(hsRead(hs,&changed)<0&&style.plate==original.v[1]);
@@ -2089,7 +2193,7 @@ static int test(HWND win){
     hsFill(hs,&reloaded,path);
     SendMessageW(hs,WM_COMMAND,HS_APPLY,0);
     CHECK(style.reference==rastral[5]&&style.plate==1234&&!style.french&&penStyle.belly==28&&penStyle.tip==5);
-    CHECK(ledgerExtension==4&&ledgerPercent==110);
+    CHECK(ledgerExtension==4&&ledgerPercent==110&&graceBeamPercent==80&&cueBeamPercent==60);
     CHECK(!lstrcmpW(path,activeStylePath)&&IsWindow(hs));
     SetDlgItemTextW(hs,HS_INPUT+1,L"65.5");DestroyWindow(hs);CHECK(style.plate==1234);
     CHECK(WritePrivateProfileStringW(L"Engraving",L"StemLength",L"wrong",path));
@@ -2370,7 +2474,7 @@ static int test(HWND win){
     clearSlices();cfg=initial;reset();s.pitch=30;key('5',0);key('5',0);key('5',0);
     s.t=512;anchor=256;line(win,"BEM");preview();s.t=0;
     {
-        CHECK(sizeof(Onset)==168&&onsetSize(16)==160&&onsetSize(15)==144&&onsetSize(14)==132&&onsetSize(12)==124&&onsetSize(5)==108);
+        CHECK(onsetSize(18)==168&&sizeof(GraceEdit)==6&&onsetSize(16)==160&&onsetSize(15)==144&&onsetSize(14)==132&&onsetSize(12)==124&&onsetSize(5)==108);
         int oldGrid=grid;grid=5;
         CHECK(nudgeStem(VK_UP)&&a[0].stemY==-5&&draft.notes[0][0].stemY==-5);
         SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!a[0].stemY);

@@ -160,15 +160,19 @@ static void renderMarks(int a,int staffLeft){
     for(int i=0;i<nmarks;i++){
         Mark *m=&marks[i];
         if(m->hidden||m->kind==STAFFLABEL||m->a!=a||m->end>=endOf(a))continue;
-        Event *l=&s.notes[a][m->t],*r=&s.notes[a][m->end];
-        if(!byTime(m->kind)&&(!l->dur||!r->dur))continue;
+        Event left,right;
+        Event *l=endpoint(a,m->t,m->startGrace,&left),*r=endpoint(a,m->end,m->endGrace,&right);
+        if((m->startGrace&&!l->n)||(m->endGrace&&!r->n))continue;
+        if(!byTime(m->kind)&&((!l->dur&&!m->startGrace)||(!r->dur&&!m->endGrace)))continue;
         POINT *p=grips[i];
         int side=m->side,x=staffX(a,m->t),end=staffX(a,m->end);
         if(byTime(m->kind)){x=local(a,rhythmX[a][m->t]);end=local(a,rhythmX[a][m->end]);}
+        if(m->startGrace)x=graceX(a,m->t,m->startGrace);
+        if(m->endGrace)end=graceX(a,m->end,m->endGrace);
         if(m->edge<0)x=MulDiv(incomingX[a],1,4);
         if(m->edge>0)end=MulDiv(outgoingX[a],1,4);
         int pitch=l->n?nearPitch(l,side<0):pitchCenter(a,m->t);
-        int y=(pitchCenter(a,m->t)-pitch)*5;
+        int y=graceBaseline(a,m->t,m->startGrace)+(pitchCenter(a,m->t)-pitch)*5;
         SetRectEmpty(&bounds[i]);
         if(linear(m->kind)){drawLinear(i,x,end,origin);continue;}
         if(wedge(m->kind)){
@@ -192,19 +196,20 @@ static void renderMarks(int a,int staffLeft){
         }else if(m->kind<=TIE){
             if(!l->n||!r->n)continue;
             int tie=m->kind==TIE,flat=m->kind==FLAT;
-            int y2=(pitchCenter(a,m->end)-nearPitch(r,side<0))*5;
+            int y2=graceBaseline(a,m->end,m->endGrace)+(pitchCenter(a,m->end)-nearPitch(r,side<0))*5;
             if(tie){
                 if(!hasPitch(l,m->pitch)||!hasPitch(r,m->pitch))continue;
-                y=(pitchCenter(a,m->t)-m->pitch)*5;y2=(pitchCenter(a,m->end)-m->pitch)*5;
-                if(m->edge>=0)x+=tieHead(a,m->t,m->pitch);
-                if(m->edge<=0)end+=tieHead(a,m->end,m->pitch);
+                y=graceBaseline(a,m->t,m->startGrace)+(pitchCenter(a,m->t)-m->pitch)*5;
+                y2=graceBaseline(a,m->end,m->endGrace)+(pitchCenter(a,m->end)-m->pitch)*5;
+                if(m->edge>=0&&!m->startGrace)x+=tieHead(a,m->t,m->pitch);
+                if(m->edge<=0&&!m->endGrace)end+=tieHead(a,m->end,m->pitch);
                 int inset=min(penStyle.tieInset+(l->n>1||r->n>1?5:0),max(0,(end-x-5)/2));
                 if(m->edge>=0)x+=inset;
                 if(m->edge<=0)end-=inset;
             }
             if(voice(a)&&!tie){
-                if(written(l)<WHOLE&&stemPointsUp(a,m->t)==(side<0))y+=side*style.stem;
-                if(written(r)<WHOLE&&stemPointsUp(a,m->end)==(side<0))y2+=side*style.stem;
+                if(written(l)<WHOLE&&endpointUp(a,m->t,m->startGrace)==(side<0))y+=side*style.stem;
+                if(written(r)<WHOLE&&endpointUp(a,m->end,m->endGrace)==(side<0))y2+=side*style.stem;
             }
             int clearance=side*(tie?penStyle.tieOffset:9);
             int lift=side*(tie?penStyle.tieLift:penStyle.lift);

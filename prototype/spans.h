@@ -1,5 +1,5 @@
 /* Endpoint selection is independent of whether it came from a key or a click. */
-static void cancelSpan(void){anchor=-1;selecting=spanEdge=0;}
+static void cancelSpan(void){anchor=-1;anchorGrace=selecting=spanEdge=0;}
 /* The insertion point after the last duration is not an onset. */
 static int rangeStart(int a,int t){
     if(t>0&&!s.notes[a][t].dur&&t==tail(a)){
@@ -9,7 +9,7 @@ static int rangeStart(int a,int t){
     return t;
 }
 static void startFromTail(void){
-    if(anchor>=0)return;
+    if(anchor>=0||graceAt())return;
     int t=rangeStart(s.staff,s.t);
     if(t!=s.t){s.t=t;if(s.notes[s.staff][t].n)s.pitch=s.notes[s.staff][t].p[0];}
 }
@@ -27,7 +27,36 @@ static int beamOwner(int a,int t){
     for(int i=t;i>=0;i--)if(s.notes[a][i].beamEnd&&s.notes[a][i].beamEnd>=t)return i;
     return -1;
 }
+static void anchorHere(void){
+    anchorGrace=graceAt();
+    anchor=anchorGrace?s.t:rangeStart(s.staff,s.t);
+}
+static int hasSpan(void){
+    return anchor>=0&&(anchor!=s.t||anchorGrace!=graceAt());
+}
+static int graceRange(void){return graceAt()||(anchor>=0&&anchorGrace);}
+static int graceFirst(void){
+    return anchor<s.t||(anchor==s.t&&anchorGrace&&(!graceAt()||anchorGrace<graceAt()));
+}
 static void commitBeam(void){
+    if(graceRange()){
+        Event *e=&s.notes[s.staff][s.t];
+        int left=min(anchorGrace,graceAt())-1,right=max(anchorGrace,graceAt())-1;
+        if(anchor!=s.t||left<0||left==right||right>=e->countGrace){
+            notice="Choose two grace notes in one group.";return;
+        }
+        for(int j=left;j<=right;j++){
+            if(e->small[j].trem<0||(j&&e->small[j-1].trem<0)){
+                notice="Remove the tremolo pair before beaming.";return;
+            }
+            if(e->grace[j].level<3){notice="Choose eighth notes or shorter.";return;}
+            int owner=graceOwner(e,j);
+            if(owner>=0&&owner!=left){notice="Remove the overlapping beam with UNB first.";return;}
+        }
+        if(!saveBatch(s.staff))return;
+        e->small[left].end=right;
+        syncGrace();cancelSpan();notice="Beam applied";return;
+    }
     int a=s.staff,l=min(anchor,s.t),r=max(anchor,s.t);
     if(!beamable(a,l,r)){
         notice="Choose consecutive pitched notes shorter than a quarter on one staff.";return;
@@ -40,7 +69,37 @@ static void commitBeam(void){
     if(s.preview)draft.notes[a][l]=s.notes[a][l];
     cancelSpan();notice="Beam applied";
 }
+static int graceCommand(const char *v){
+    if(!graceRange())return 0;
+    Event *e=&s.notes[s.staff][s.t];
+    int g=graceAt(),j=g-1;
+    if(!lstrcmpA(v,"BEM")){
+        if(hasSpan())commitBeam();
+        else if(g&&e->grace[j].level>=3){anchorHere();selecting=1;notice="Choose the other beam endpoint.";}
+        else notice="Start on an eighth note or shorter.";
+        return 1;
+    }
+    int unbeam=!lstrcmpA(v,"UNB"),flip=!lstrcmpA(v,"FLP"),cue=!lstrcmpA(v,"CUE");
+    if(!unbeam&&!flip&&!cue&&lstrcmpA(v,"SU")&&lstrcmpA(v,"SD")&&lstrcmpA(v,"SO"))return 0;
+    if(!g||(anchor>=0&&(!anchorGrace||anchor!=s.t||anchorGrace>e->countGrace))){
+        notice="Select notes in one grace group.";return 1;
+    }
+    int lo=anchor<0?j:min(j,anchorGrace-1),hi=anchor<0?j:max(j,anchorGrace-1);
+    if(!saveBatch(s.staff))return 1;
+    int small=!e->grace[lo].cue;
+    for(int i=lo;i<=hi;i++){
+        if(cue){e->grace[i].cue=small;continue;}
+        int owner=graceOwner(e,i);
+        GraceEdit *q=e->small+(owner<0?i:owner);
+        if(owner>=0)i=q->end;
+        if(unbeam){
+            if(owner>=0){for(int k=owner;k<=i;k++)e->small[k].cross=e->small[k].cut=0;q->end=0;}
+        }else q->stem=flip?(q->stem==2?1:2):v[1]=='U'?1:v[1]=='D'?2:0;
+    }
+    syncGrace();cancelSpan();notice="Selection updated";return 1;
+}
 static int inputCommand(const char *v){
+    if(graceCommand(v))return 1;
     if(!lstrcmpA(v,"BEM"))startFromTail();
     int a=s.staff,t=s.t;
     Event *e=&s.notes[a][t];
@@ -58,7 +117,7 @@ static int inputCommand(const char *v){
     }else if(!lstrcmpA(v,"CHD")){if(s.chord)s.t+=e->dur;s.chord=!s.chord;}
     else if(!lstrcmpA(v,"BEM")){
         if(anchor>=0&&anchor!=t)commitBeam();
-        else if(e->n&&written(e)<WHOLE/4){anchor=t;selecting=1;notice="Choose other endpoint and press Enter or double-click.";}
+        else if(e->n&&written(e)<WHOLE/4){anchorHere();selecting=1;notice="Choose other endpoint and press Enter or double-click.";}
         else notice="Start on an eighth note or shorter.";
     }else if(!lstrcmpA(v,"UNB")){
         int owner=beamOwner(a,t);
@@ -111,7 +170,7 @@ static int spanKey(int k,int shift){
     if(k==VK_RETURN&&selecting==1){commitBeam();return 1;}
     if(k==VK_LEFT||k==VK_RIGHT){
         int a=s.staff,old=s.t;
-        if(shift&&anchor<0)anchor=rangeStart(a,old);
+        if(shift&&anchor<0)anchorHere();
         int side=k==VK_LEFT?-1:1;
         if(anchor>=0&&spanEdge){
             if(!shift&&!selecting)cancelSpan();
@@ -119,7 +178,15 @@ static int spanKey(int k,int shift){
             return 1;
         }
         if(!shift&&!selecting)cancelSpan();
-        else if(selecting!=1&&(side<0?previous(a,old)<0:old>=outerOnset(a,1))&&spanToEdge(side))return 1;
+        int g=graceAt(),count=s.notes[a][old].countGrace;
+        if(!graceMode&&((side<0&&count&&g!=1)||(side>0&&g))){
+            int dest=side<0?(g?g-1:count):(g==count?0:g+1);
+            focusAt(dest);
+            if(!dest&&s.notes[a][old].n)s.pitch=s.notes[a][old].p[0];
+            s.dots=s.rest=s.pendingSign=0;
+            return 1;
+        }
+        if(anchor>=0&&selecting!=1&&!graceRange()&&(side<0?previous(a,old)<0:old>=outerOnset(a,1))&&spanToEdge(side))return 1;
         if(k==VK_LEFT){
             int p=previous(a,old);
             s.t=p<0?0:old<=p+s.notes[a][p].dur?p:p+s.notes[a][p].dur;
@@ -129,6 +196,7 @@ static int spanKey(int k,int shift){
         }
         Event *e=&s.notes[a][s.t];
         if(e->n)s.pitch=e->p[0];
+        if(old!=s.t)focusAt(side>0&&!graceMode&&e->countGrace?1:0);
         s.dots=s.rest=s.pendingSign=0;
         notice=selecting?"Enter to apply the selected range. Esc cancels.":"";
         return 1;

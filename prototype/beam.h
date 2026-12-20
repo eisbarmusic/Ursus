@@ -1,5 +1,10 @@
 /* See docs/BEAM_PLACEMENT.md. Candidate centers use twentieths of an sp. */
-static int beamPercent=100;
+static int beamPercent=100,beamWeight=10000;
+/* Keep both factors until the final conversion to output units.
+   A continuous beam has a single weight, even in a mixed-size group. */
+static int beamWeightFor(int grace,int cue){
+    return (grace?graceBeamPercent:100)*(cue?cueBeamPercent:100);
+}
 static int bx,run,rise,base,midY;
 static int magnitude(int v){return v<0?-v:v;}
 static int nearPitch(Event *e,int up){
@@ -9,9 +14,10 @@ static int nearPitch(Event *e,int up){
 }
 static int slopeAt(int x){return MulDiv(x-bx,rise,run);}
 static int snapPenalty(int y,int direction){
-    if(magnitude(y)>40+style.beam)return 0;
+    int thick=max(1,MulDiv(style.beam,beamWeight,10000));
+    if(magnitude(y)>40+thick)return 0;
     int offset=(y+210)%20-10;
-    if(offset&&magnitude(offset)!=style.beam)return 1000000;
+    if(offset&&magnitude(offset)!=thick)return 1000000;
     return direction*offset>0?80:0;
 }
 /* Clearance toward the beam in twentieths of a local space. A
@@ -47,26 +53,29 @@ static int crossedInk(int a,int left,int right){
     }
     return reach;
 }
-static void positionBeam(int a,int t,int y){
+/* A grace run supplies an ordered row and its local x positions.
+   Its synthetic stride is private to this solver, never a score tick. */
+static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick,int percent){
     static int height[LIMIT+1],clearance[LIMIT+1];
-    Event *notes=s.notes[a];
-    beamPercent=notes[t].cue?cuePercent:100;
+    beamPercent=percent;
+    int inkWidth=style.beam*beamWeight;
+    int interval=inkWidth+penStyle.gap*percent*100;
     int shift=beamUp?advance(0xe0a4)-1-advance(0xe0a4)/2:-advance(0xe0a4)/2;
-    bx=staffX(a,t)+shift;run=max(1,staffX(a,beamLast)+shift-bx);midY=y;
-    int first=nearPitch(notes+t,beamUp)-pitchCenter(a,t);
-    int last=nearPitch(notes+beamLast,beamUp)-pitchCenter(a,beamLast);
+    bx=(positions?positions[t]:staffX(a,t))+shift;run=max(1,(positions?positions[beamLast]:staffX(a,beamLast))+shift-bx);midY=y;
+    int first=nearPitch(notes+t,beamUp)-pitchCenter(a,positions?tick:t);
+    int last=nearPitch(notes+beamLast,beamUp)-pitchCenter(a,positions?tick:beamLast);
     int dir=(first>last)-(first<last),target=min(20,min(run/2,5*magnitude(first-last)));
     int sign=beamUp?-1:1;
     int prev=t,prevLevel=0;
     for(int i=t;i<=beamLast;i+=notes[i].dur){
-        int p=nearPitch(notes+i,beamUp)-pitchCenter(a,i);
+        int p=nearPitch(notes+i,beamUp)-pitchCenter(a,positions?tick:i);
         height[i]=-10*p;
         int level=0;
         for(int d=written(notes+i);d<WHOLE/4;d*=2)level++;
-        int ink=i==t?0:crossedInk(a,prev,i);
+        int ink=positions||i==t?0:crossedInk(a,prev,i);
         /* Clear the innermost continuous beam by at least 0.3 sp. */
-        int stack=style.beam+2*(min(prevLevel,level)-1)*(style.beam+penStyle.gap);
-        clearance[i]=ink?ink+7+MulDiv(stack,beamPercent,100):0;
+        int stack=inkWidth+2*(min(prevLevel,level)-1)*interval;
+        clearance[i]=ink?ink+7+MulDiv(stack,1,10000):0;
         prev=i;prevLevel=level;
         if(beamUp?p>max(first,last):p<min(first,last))dir=0;
 
@@ -79,10 +88,11 @@ static void positionBeam(int a,int t,int y){
             int level=0;
             for(int d=written(notes+i);d<WHOLE/4;d*=2)level++;
             int h=height[i];
-            int minimum=MulDiv(max(2*style.stem-style.beam-10,30+style.beam+(level-1)*2*(style.beam+penStyle.gap)),beamPercent,100);
+            int minimum=MulDiv(max((2*style.stem-10)*percent*100-inkWidth,
+                30*percent*100+inkWidth+(level-1)*2*interval),1,10000);
             int need=sign*h+minimum;
             if(sign*h<=-60)need=max(need,-style.beam);
-            int slope=sign*MulDiv(staffX(a,i)+shift-bx,r*dir,run);
+            int slope=sign*MulDiv((positions?positions[i]:staffX(a,i))+shift-bx,r*dir,run);
             required=max(required,need-slope);
             if(clearance[i])required=max(required,clearance[i]-min(priorSlope,slope));
             priorSlope=slope;
@@ -96,6 +106,12 @@ static void positionBeam(int a,int t,int y){
         }
     }
 }
+static void positionBeam(int a,int t,int y){
+    int cue=1;
+    for(int i=t;i<=beamLast;i+=s.notes[a][i].dur)if(!s.notes[a][i].cue){cue=0;break;}
+    beamWeight=beamWeightFor(0,cue);
+    fitBeam(a,t,y,s.notes[a],NULL,0,cue?cuePercent:100);
+}
 static int projected(int width,int span,int delta){
     /* Vertical projection of normal thickness at the current slope. */
     int ratio=MulDiv(magnitude(delta),512,max(1,span));
@@ -106,11 +122,11 @@ static int projected(int width,int span,int delta){
 static int beamThickness(int span,int delta){return projected(style.beam,span,delta);}
 /* All joins below use device coordinates. Each uninterrupted beam level
    has exactly two endpoints, even if the group contains inner stems. */
-typedef struct {int x,y,w,levels,cut,up;} StemJoin;
+typedef struct {int x,y,w,levels,cut,up,hidden;} StemJoin;
 static int connected(StemJoin l,StemJoin r){
     return max(1,min(l.levels,r.levels)-r.cut);
 }
-static StemJoin joins[LIMIT+1];
+static StemJoin measuredJoins[LIMIT+1],*joins=measuredJoins;
 static int joinCount;
 static int deviceScale(int n,int denominator){
     SIZE view,window;GetViewportExtEx(dc,&view);GetWindowExtEx(dc,&window);
@@ -144,13 +160,17 @@ static int stemJoinDepth(int i,int prev,int next,const int *side){
         if(side[j]==headSide)return j;
     return 0;
 }
+static int beamInk(int span,int delta){
+    return max(1,projected(deviceScale(style.beam*beamWeight,10000),span,delta));
+}
 static void finishBeams(void){
     StemJoin *last=joins+joinCount-1;
     int left=joins[0].x,span=max(1,last->x+last->w-left);
     POINT m={0,midY};LPtoDP(dc,&m,1);
     int start=m.y+deviceScale(base,2),delta=deviceScale(rise,2);
-    int thick=max(1,projected(deviceScale(style.beam*beamPercent,100),span,delta));
-    int step=projected(deviceScale((style.beam+penStyle.gap)*beamPercent,100),span,delta);
+    int thick=beamInk(span,delta);
+    int interval=style.beam*beamWeight+penStyle.gap*beamPercent*100;
+    int step=max(thick+(penStyle.gap>0),projected(deviceScale(interval,10000),span,delta));
     int hook=max(1,deviceScale(11*beamPercent,100));
     int state=deviceSpace(),from[10]={0},side[10]={0};
     /* One winding fill prevents antialiasing the common edge twice. */
@@ -166,8 +186,10 @@ static void finishBeams(void){
         int inner=stemJoinDepth(i,prev,next,side);
         int end=start+inner*side[inner]*step+MulDiv(q.x+q.w/2-left,delta,span);
         int top=min(end,q.y),height=max(1,magnitude(end-q.y));
-        if(vectorMode)strip(q.x,q.x+q.w,top,top,height);
-        else box(q.x,top,q.w,height,INK);
+        if(!q.hidden){
+            if(vectorMode)strip(q.x,q.x+q.w,top,top,height);
+            else box(q.x,top,q.w,height,INK);
+        }
         for(int j=0;j<q.levels;j++){
             if(j>=prev)from[j]=q.x;
             if(j<next)continue;

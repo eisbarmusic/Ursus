@@ -107,6 +107,15 @@ static int endOf(int a){return barStart(&cfg,a,cfg.bars);}
 #define MAXPITCH 69
 #define MAX_GRACE 8
 typedef struct {unsigned char pitch,level,sign,slash,cue;} Grace;
+/* Indexed by position within one metric onset. Zero in a selection
+   means the measured event, 1..countGrace are the preceding attacks. */
+typedef struct {
+    unsigned char end:3,cut:3,stem:2; /* zero-based end, 0 = no beam */
+    signed char x,tip,signX;
+    unsigned char dots:3,hidden:1;
+    signed char trem:4;
+    signed char cross;
+} GraceEdit;
 static int graceMode,cueMode;
 typedef struct {
     unsigned short unit,pos,sub,inside;
@@ -133,6 +142,7 @@ typedef struct {
     unsigned char innerHide,innerMode,cut;
     signed char trem; /* Positive single, negative alternating pair start. */
     short tremDelta[4]; /* left and right endpoint XY in local 1/40 sp */
+    GraceEdit small[MAX_GRACE]; /* appended in slice 19 */
 } Event;
 typedef struct {
     Event notes[STAVES][LIMIT+1];
@@ -140,6 +150,44 @@ typedef struct {
     WCHAR pendingSign;int dots;
 } Score;
 static Score s,draft;
+static int focusGrace,focusStaff,focusTick,anchorGrace;
+static int graceAt(void){
+    return focusStaff==s.staff&&focusTick==s.t&&focusGrace<=s.notes[s.staff][s.t].countGrace?focusGrace:0;
+}
+static void focusAt(int g){
+    focusStaff=s.staff;focusTick=s.t;focusGrace=g;
+    if(g)s.pitch=s.notes[s.staff][s.t].grace[g-1].pitch;
+}
+static int graceOwner(const Event *e,int j){
+    for(int i=0;i<=j;i++)if(e->small[i].end&&e->small[i].end>=j)return i;
+    return -1;
+}
+static int graceUp(const Event *e,int j){
+    int owner=graceOwner(e,j);
+    return e->small[owner<0?j:owner].stem!=2;
+}
+static int voice(int a);
+static int graceCross(int a,const Event *e,int i){
+    if(!s.preview||i<0||i>=e->countGrace)return 0;
+    int owner=graceOwner(e,i);
+    if(owner<0)return 0;
+    for(int j=owner;j<=e->small[owner].end;j++){
+        int d=e->small[j].cross,b=a+d;
+        if(d&&b>=0&&b<cfg.count&&!voice(a)&&!voice(b)&&staffSpace(a)==staffSpace(b))return d;
+    }
+    return 0;
+}
+static void syncGrace(void){
+    Event *e=&s.notes[s.staff][s.t];
+    if(s.preview){
+        Event *d=&draft.notes[s.staff][s.t];
+        d->countGrace=e->countGrace;
+        CopyMemory(d->grace,e->grace,sizeof e->grace);
+        CopyMemory(d->small,e->small,sizeof e->small);
+    }else s.aligned=0;
+}
+static void deleteGrace(int j);
+static int editGraceKey(int k,int shift);
 #include "staff_offsets.h"
 static int voice(int a){return cfg.pair[a]?1:a&&cfg.pair[a-1]?-1:0;}
 static int merged(int a){return s.preview&&setup!=NEW_SYSTEM&&voice(a)<0;}
@@ -165,6 +213,7 @@ static int chordShift(Event *e,int i,int up){
     }
     return count%2?(up?1:-1):0;
 }
+static int editGrace;
 static int editA=-1,editT,editSide,editL,editR;
 enum { TUP_FLIP=4 };
 static int tupleStaff=-1,tupleTick,tupleInner,tuplePart,tupleDrag;
@@ -207,7 +256,7 @@ static int deleting(int a,int t,int pitch);
 static void reset(void){
     for(int i=0;i<64;i++)freeBatch(i);
     staffEdits.count=staffFrozen.count=0;dropStaffChoice();
-    graceMode=cueMode=0;resetMarks();ZeroMemory(&s,sizeof s);
+    focusGrace=anchorGrace=graceMode=cueMode=0;resetMarks();ZeroMemory(&s,sizeof s);
     clearEdits();anchor=dotStaff=-1;selecting=spanEdge=stemMode=0;s.pitch=center(0);
     past=future=0;scrollY=0;follow=1;
     notice="Ready   /   Enter a pitch, then a duration";
@@ -237,7 +286,7 @@ static void restore(int redo){
         other->sigIndex=u.sigIndex;other->sig=cfg.change[u.atStaff][u.sigIndex];
         cfg.change[u.atStaff][u.sigIndex]=u.sig;
     }else s.notes[u.atStaff][u.atTime]=u.event;
-    s.staff=u.staff;s.t=u.t;s.pitch=u.pitch;s.chord=u.chord;
+    s.staff=u.staff;s.t=u.t;s.pitch=u.pitch;focusGrace=anchorGrace=0;anchor=-1;selecting=0;s.chord=u.chord;
     s.rest=u.rest;s.aligned=u.aligned;s.pendingSign=0;s.dots=0;follow=1;
     if(redo){head=(head+1)%64;past++;future--;}
     else{past--;future++;}
@@ -325,12 +374,14 @@ static void put(int d,int repeat){
     int a=s.staff,t=s.t,prev=previous(a,t);
     Event *e=&s.notes[a][t],*prior=prev<0?NULL:&s.notes[a][prev];
     if(graceMode){
+        focusGrace=0;
         if(t>=endOf(a)||repeat||s.rest||e->countGrace>=MAX_GRACE){
             notice="Choose an onset and enter up to eight pitched grace notes.";return;
         }
         int level=0;for(int v=d;v<WHOLE;v*=2)level++;
         if(graceMode==2&&!level){notice="A slashed grace needs a stem.";return;}
         save();
+        e->small[e->countGrace]=(GraceEdit){0};
         e->grace[e->countGrace++]=(Grace){s.pitch,level,s.pendingSign?s.pendingSign-0xe260+1:0,graceMode==2,cueMode};
         s.pendingSign=s.aligned=0;notice="Grace added    Esc returns to measured entry";return;
     }
@@ -386,7 +437,7 @@ static void put(int d,int repeat){
     if(repeat){
         Event target=*e;int clef=e->clef;*e=*prior;
         ZeroMemory(&e->slot,sizeof e->slot);
-        e->countGrace=target.countGrace;CopyMemory(e->grace,target.grace,sizeof e->grace);e->clef=clef;e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
+        e->countGrace=target.countGrace;CopyMemory(e->grace,target.grace,sizeof e->grace);CopyMemory(e->small,target.small,sizeof e->small);e->clef=clef;e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
     }else if(!s.rest){
         if(j==e->n)e->n++;
         e->p[j]=s.pitch;e->accidental[j]=s.pendingSign;e->signX[j]=0;
@@ -408,6 +459,12 @@ static void eraseEvent(Event *e){
 static void moveMember(int delta){
     Event *e=&s.notes[s.staff][s.t];
     int target=s.pitch+delta;
+    if(graceAt()){
+        if(target>=0&&target<=MAXPITCH&&saveBatch(s.staff)){
+            e->grace[graceAt()-1].pitch=s.pitch=target;syncGrace();
+        }
+        return;
+    }
     if(target<0||target>MAXPITCH)return;
     for(int j=0;j<e->n;j++)if(e->p[j]==target)return;
     for(int j=0;j<e->n;j++)if(e->p[j]==s.pitch){
@@ -450,6 +507,8 @@ static void key(int k,int shift){
     if(k==VK_ESCAPE)tupletN=tupletD=0;
     if(k!=VK_OEM_PERIOD&&k!=VK_DECIMAL)dotStaff=-1;
     if(!s.preview&&spanKey(k,shift))return;
+    if(graceAt()&&!graceMode&&editGraceKey(k,shift))return;
+    if(k==VK_ESCAPE||k==VK_F3||(shift&&(k==VK_UP||k==VK_DOWN)))focusGrace=0;
     int a=s.staff,t=s.t;
     Event *e=&s.notes[a][t];
     notice="";
@@ -461,9 +520,12 @@ static void key(int k,int shift){
     }
     if(k==UNDO_EDIT||k==REDO_EDIT){restore(k==REDO_EDIT);return;}
     if(graceMode&&(k==VK_BACK||k==VK_DELETE)){
-        if(e->countGrace){save();e->countGrace--;s.aligned=0;}
+        if(e->countGrace)deleteGrace(e->countGrace-1);
         else notice="No grace notes here.";
         return;
+    }
+    if(graceMode&&(k==VK_OEM_PERIOD||k==VK_DECIMAL)&&e->countGrace){
+        save();GraceEdit *q=e->small+e->countGrace-1;q->dots=(q->dots+1)%5;s.aligned=0;return;
     }
     if(graceMode&&(k==VK_TAB||k=='R'||k==VK_OEM_PERIOD||k==VK_DECIMAL)){notice="Esc ends grace entry.";return;}
     if(k==VK_OEM_PERIOD||k==VK_DECIMAL){dot(GetTickCount());return;}

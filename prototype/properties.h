@@ -58,7 +58,7 @@ static int readOffset(const char *v,int *out){
     *out=sign*n*unit/25;return magnitude(*out)<=50000;
 }
 enum {PT_MARK,PT_BEAM,PT_SIGN,PT_TEXTS,PT_NOTE,PT_STAFF};
-typedef struct {int type,a,t,x,y,side,cue,kind,opening,hidden,member,pitch,value,dots;LineStyle line;char desc[512],dynamic[112];} Properties;
+typedef struct {int type,a,t,x,y,side,cue,g,slash,kind,opening,hidden,member,pitch,value,dots;LineStyle line;char desc[512],dynamic[112];} Properties;
 static int readTarget(Properties *p){
     ZeroMemory(p,sizeof *p);p->a=s.staff;p->t=s.t;
     if(staffActive()){
@@ -73,7 +73,7 @@ static int readTarget(Properties *p){
         p->type=PT_TEXTS;wsprintfA(p->desc,"Move %d text labels on staff %s",labels,staffName(s.staff));
     }else if(signStaff>=0){
         p->type=PT_SIGN;p->a=signStaff;p->t=signTimeIndex;
-        p->x=s.notes[p->a][p->t].signX[signMember];
+        p->x=signOffset(p->a,p->t,signMember);
     }else if(selected>=0){
         Mark *m=marks+selected;
         p->a=m->a;p->t=m->t;p->kind=m->kind;p->side=m->side;p->cue=m->cue;p->hidden=m->hidden;
@@ -85,8 +85,21 @@ static int readTarget(Properties *p){
     }else if(editA>=0){
         p->type=PT_BEAM;p->a=editA;p->t=editT;p->x=editL*2;p->y=editR*2;
         p->side=s.notes[editA][editT].stem;
+        if(editGrace){
+            int dir=s.notes[p->a][p->t].small[editGrace-1].stem;
+            p->g=editGrace;p->side=dir==2?-1:dir;
+        }
     }else{
         Event *ev=&s.notes[s.staff][s.t];
+        if(graceAt()){
+            int j=graceAt()-1,owner=graceOwner(ev,j);
+            Grace q=ev->grace[j];GraceEdit d=ev->small[j];
+            int dir=ev->small[owner<0?j:owner].stem;
+            p->type=PT_NOTE;p->g=j+1;p->side=dir==2?-1:dir;
+            p->slash=q.slash;p->dots=d.dots;p->hidden=d.hidden;p->x=d.x;p->y=d.tip;p->cue=q.cue;p->pitch=q.pitch;p->value=8-q.level;
+            wsprintfA(p->desc,"Grace %d of %d    %s",j+1,ev->countGrace,q.slash?"Slashed":"Unslashed");
+            return 1;
+        }
         if(!ev->dur||(s.preview&&!draft.notes[s.staff][s.t].dur)){notice="Select an entered event or an object.";return 0;}
         p->type=PT_NOTE;p->x=ev->xOffset;p->hidden=ev->hidden;if(!ev->n)p->y=ev->restSteps*20;else if(s.preview&&freeStem(p->a,p->t))p->y=ev->stemY;p->cue=ev->cue;p->member=-1;
         for(int i=0;i<ev->n;i++)if(ev->p[i]==s.pitch||ev->n==1){p->member=i;p->pitch=ev->p[i];}
@@ -99,6 +112,26 @@ static int readTarget(Properties *p){
     char *q=p->desc;while(*q&&*q!='|')q++;*q=0;return 1;
 }
 static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int opening,int mirror,Properties *edit){
+    if(p.g){
+        Event *host=&s.notes[p.a][p.t];int j=p.g-1,owner=graceOwner(host,j);
+        if(j>=host->countGrace||magnitude(x)>120||magnitude(y)>120)return 0;
+        if(p.type==PT_BEAM&&(owner!=j||x%2||y%2))return 0;
+        if(p.type==PT_NOTE&&(edit->value<1||edit->value>8||edit->pitch<0||edit->pitch>MAXPITCH||
+            (edit->value>5&&owner>=0)||(edit->value==8&&edit->slash)))return 0;
+        if(!saveBatch(p.a))return 0;
+        host->small[owner<0?j:owner].stem=side<0?2:side;
+        if(p.type==PT_BEAM){
+            host->small[j].tip=editL=x/2;host->small[host->small[j].end].tip=editR=y/2;
+        }else{
+            if(edit->slash!=p.slash&&owner>=0){
+                for(int i=owner;i<=host->small[owner].end;i++)host->grace[i].slash=edit->slash;
+            }else host->grace[j].slash=edit->slash;
+            host->small[j].dots=edit->dots;host->small[j].hidden=edit->hidden;
+            host->small[j].x=x;host->small[j].tip=y;host->grace[j].cue=cue;
+            host->grace[j].pitch=s.pitch=edit->pitch;host->grace[j].level=8-edit->value;
+        }
+        syncGrace();return 1;
+    }
     if(p.type==PT_STAFF)return storeStaff(x,y,edit->hidden);
     if(p.type==PT_NOTE&&magnitude(x)>3200)return 0;
     if(p.type==PT_NOTE&&s.preview&&freeStem(p.a,p.t)&&magnitude(y)>320)return 0;
@@ -166,8 +199,8 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         field(w,0,"STATIC",p.desc,12,10,404,SS_NOPREFIX|SS_ENDELLIPSIS);
         int beam=p.type==PT_BEAM,mark=p.type==PT_MARK;
         int relative=p.type==PT_TEXTS||(mark&&!handle&&p.kind<=TIE);
-        int rest=p.type==PT_NOTE&&!s.notes[p.a][p.t].n;
-        int tip=s.preview&&p.type==PT_NOTE&&freeStem(p.a,p.t);
+        int rest=p.type==PT_NOTE&&!p.g&&!s.notes[p.a][p.t].n;
+        int tip=s.preview&&p.type==PT_NOTE&&(p.g?graceOwner(&s.notes[p.a][p.t],p.g-1)<0:freeStem(p.a,p.t));
         int enabled=s.preview&&p.type!=PT_NOTE;
         numberRow(w,10,beam?"Left offset (sp)":relative?"Move X (sp)":"X offset (sp)",38,p.x,enabled||(p.type==PT_NOTE&&s.preview));
         numberRow(w,11,beam?"Right offset (sp)":tip?"Stem tip Y (sp)":relative?"Move Y (sp)":"Y offset (sp)",68,p.y,(enabled&&p.type!=PT_SIGN)||tip||(rest&&s.preview));
@@ -188,7 +221,11 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
                 field(w,23,"BUTTON","Cue size",12,129,112,BS_AUTOCHECKBOX|WS_GROUP);
                 CheckDlgButton(w,23,p.cue);
             }
-            if(mark||(p.type==PT_NOTE&&!s.notes[p.a][p.t].n)){
+            if(p.g&&p.type==PT_NOTE){
+                field(w,36,"BUTTON","Slashed",148,129,130,BS_AUTOCHECKBOX);
+                CheckDlgButton(w,36,p.slash);
+            }
+            if(mark||(p.type==PT_NOTE&&(p.g||!s.notes[p.a][p.t].n))){
                 field(w,30,"BUTTON","Hidden",315,129,94,BS_AUTOCHECKBOX);CheckDlgButton(w,30,p.hidden);
             }
             if(mark&&p.kind==DYNAMIC){
@@ -203,7 +240,7 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
                 field(w,0,"STATIC","Pitch",12,165,43,0);
                 EnableWindow(field(w,33,"EDIT",pitch,58,161,50,0),!s.preview&&p.member>=0);
                 field(w,0,"STATIC","Value (1-8)",124,165,75,0);
-                int canEdit=!ev->barRest&&!s.preview&&p.value&&!ev->actual&&beamOwner(p.a,p.t)<0;
+                int canEdit=p.g?!s.preview:!ev->barRest&&!s.preview&&p.value&&!ev->actual&&beamOwner(p.a,p.t)<0;
                 EnableWindow(field(w,34,"EDIT","",200,161,48,0),canEdit);SetDlgItemInt(w,34,p.value,FALSE);
                 field(w,0,"STATIC","Dots",265,165,50,0);
                 EnableWindow(field(w,35,"EDIT","",315,161,48,0),canEdit);SetDlgItemInt(w,35,p.dots,FALSE);
@@ -260,6 +297,7 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
             MessageBoxA(w,"Dash and gap must be 0.05 to 20 sp. Hooks may be -20 to 20 sp.","Line",MB_OK);return TRUE;
         }
     }
+    if(GetDlgItem(w,36))edit.slash=IsDlgButtonChecked(w,36);
     if(GetDlgItem(w,30))edit.hidden=IsDlgButtonChecked(w,30);
     if(GetDlgItem(w,31)){
         GetDlgItemTextA(w,31,edit.dynamic,112);CharUpperBuffA(edit.dynamic,lstrlenA(edit.dynamic));
@@ -271,14 +309,14 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
             char v[16]={0};GetDlgItemTextA(w,33,v,16);CharUpperBuffA(v,lstrlenA(v));
             edit.pitch=(v[1]-'0')*7+(*v-'A'+5)%7;
             if(lstrlenA(v)!=2||*v<'A'||*v>'G'||v[1]<'0'||v[1]>'9'||edit.pitch>MAXPITCH||
-                (p.pitch!=edit.pitch&&hasPitch(ev,edit.pitch))){
+                (!p.g&&p.pitch!=edit.pitch&&hasPitch(ev,edit.pitch))){
                 MessageBoxA(w,"Enter an available staff pitch such as E4.","Pitch",MB_OK);return TRUE;
             }
         }
         if(IsWindowEnabled(GetDlgItem(w,34))){
             char v[16];GetDlgItemTextA(w,34,v,16);edit.value=decimal(v);GetDlgItemTextA(w,35,v,16);edit.dots=decimal(v);
             if(edit.value<1||edit.value>8||edit.dots<0||edit.dots>4||
-               (16<<(edit.value-1))*(2*(1<<edit.dots)-1)/(1<<edit.dots)>capacity(p.a,p.t)){
+               (!p.g&&(16<<(edit.value-1))*(2*(1<<edit.dots)-1)/(1<<edit.dots)>capacity(p.a,p.t))){
                 MessageBoxA(w,"Use duration 1-8 and 0-4 dots within the available space.","Duration",MB_OK);return TRUE;
             }
         }
