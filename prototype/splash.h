@@ -1,4 +1,4 @@
-#define URSUS_VERSION "R0.2.0 alpha local"
+#define URSUS_VERSION "R0.2.1 alpha local"
 #define ABOUT_URSUS 840
 static HWND splash;
 /* The UI never waits for a file, mixer or audio driver. */

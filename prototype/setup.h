@@ -461,6 +461,7 @@ static void houseDialog(HWND owner);
 static void properties(HWND win);
 static int moveLabels(int align,int dx,int dy);
 static void pointDialog(HWND win,int category);
+static int unfilledArgument(const char *v);
 static void commandGuide(HWND win);
 static void switchWorkspace(HWND win,int k);
 static void openStyle(HWND win);
@@ -498,6 +499,9 @@ static void executeLine(HWND win){
     char value[256];
     GetWindowTextA(entry,value,sizeof value);
     commandError[0]=0;cleanLine(value);
+    if(stage==COMMAND&&unfilledArgument(value)){
+        rejectLine(win,"Replace the argument names in angle brackets before pressing Enter.");return;
+    }
     char verbatim[256];lstrcpyA(verbatim,value);
     CharUpperBuffA(value,lstrlenA(value));
     if(stage==COMMAND){

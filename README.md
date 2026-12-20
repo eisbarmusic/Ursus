@@ -1,12 +1,18 @@
 # Ursus Music Engraving System
 
-[Ursus R0.2.0](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.0) is the current Windows alpha. [Source revision](https://github.com/eisbarmusic/Ursus/tree/R0.2.0)
+[Ursus R0.2.1](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1) is the current Windows alpha. [Source revision](https://github.com/eisbarmusic/Ursus/tree/R0.2.1)
 
-[Windows setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Setup.exe) · [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Windows-38.zip) · [All build 38 downloads](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.0)
+[Windows setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) · [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip) · [All downloads](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1)
 
 [Spacing test guide](docs/SPACING_TESTS.md) · [Spacing rules](docs/SPACING.md)
 
-## R0.2.0 testing notes
+## R0.2.1 testing notes
+
+Press **F1** to search the command index. Replace names in angle brackets with your values. [Command guide](docs/COMMAND_INDEX.md)
+
+Use ordinary note commands to beam, slur and edit grace and cue notes. House Style controls small beam thickness and ledger line dimensions.
+
+**Save a copy first.** Grace beams, grace anchors and extended grace edits can require slice format 19. R0.2.0 cannot open those slices.
 
 Open examples/Spacing-Studies.urs and press F5 to compare eight systems on two pages. Slice 5 tests the four inner triplets and the even sixteenths beneath them. Use RSP after an edit to refit the music. Crowded means clearances have been compressed. Overfull means the protected distances exceed the available width.
 

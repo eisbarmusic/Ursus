@@ -1,16 +1,22 @@
 # Ursus build history
 
-[Windows setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Setup.exe) · [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.0/Ursus-R0.2.0-Windows-38.zip) · [All build 38 downloads](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.0)
+[Windows setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) · [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip) · [All downloads](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1)
 
 Each entry describes changes since the preceding successful Windows build on the same branch. Add the newest entry first. Include changes to commands, file compatibility and any testing limitations. Use the build number from Help > About when reporting a problem.
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
-## Pending tester build | R0.2.0
+## R0.2.1 | Alpha 0.2.1
+
+Press **F1** to search the command index. Replace names in angle brackets with your values. [Command guide](docs/COMMAND_INDEX.md)
+
+Use ordinary note commands to beam, slur and edit grace and cue notes. House Style controls small beam thickness and ledger line dimensions.
+
+**Save a copy first.** Grace beams, grace anchors and extended grace edits can require slice format 19. R0.2.0 cannot open those slices.
 
 - Fixed #7. Slashed grace notes use a fixed 0.12 sp stroke on screen, in print and in vector exports.
 - House Style > Staff and plate now offers Ledger protrusion (0.3 sp per side by default) and Ledger thickness (120% of staff-line thickness). Protrusion scales for cue and grace notes and shortens near accidentals. To restore the previous full-size dimensions use 0.4 sp and 100%.
-- Existing style files inherit defaults for missing keys. The score format is unchanged. At low zoom, pixel rounding can hide small differences in line weight.
+- Existing style files inherit defaults for missing keys. At low zoom, pixel rounding can hide small differences in line weight.
 
 ## R0.2.0 | Alpha 0.2.0
 

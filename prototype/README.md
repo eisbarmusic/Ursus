@@ -1,4 +1,10 @@
-# Ursus R0.2.0 alpha | Windows test build
+# Ursus R0.2.1 alpha | Windows test build
+
+Press **F1** to search the command index. Replace names in angle brackets with your values. [Command guide](COMMAND_INDEX.md)
+
+Use ordinary note commands to beam, slur and edit grace and cue notes. House Style controls small beam thickness and ledger line dimensions.
+
+**Save a copy first.** Grace beams, grace anchors and extended grace edits can require slice format 19. R0.2.0 cannot open those slices.
 
 The first note receives up to 0.4 sp more room after the staff signature. A leading accidental can use 0.1 sp of that allowance per column. The extra room contracts automatically on tight systems.
 
@@ -100,7 +106,7 @@ continuations require version 8 slice records. Other slices still save as v7.
 
 ## Tester build 22c
 
-Open Ursus.exe (local build Ursus-22c.exe). Press F1 for keyboard help or use the native menus. Save the draft with Ctrl+S before closing.
+Open Ursus.exe (local build Ursus-22c.exe). Press F1 for the command index or use the native menus. Save the draft with Ctrl+S before closing.
 The program opens in Setup. Click a workspace button or use the function keys.
 
 | Key | Workspace or action |

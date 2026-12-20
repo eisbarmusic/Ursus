@@ -1,11 +1,11 @@
-# Ursus workflow preview
+# Ursus R0.2.1 command index
 
 ## Find an action
 
 Press **F1** in Setup, Input, Engrave or Layout. You can also use Help > Command index, or type `HELP` or `?` in the command field. Try *beam*, *slashed grace*, *fermata*, *page margins* or *Ctrl+S*. Search accepts several words in any order.
 
 - Leave **This workspace only** off to see where an unfamiliar action belongs. Turn it on to narrow the results.
-- Tab to the list and use the arrow keys. Double-click a command or choose **Insert command** to replace the current draft with an example. Edit the highlighted arguments and press Enter to run it.
+- Tab to the list and use the arrow keys. Double-click a command or choose **Insert command** to insert its syntax. Replace the highlighted argument names, including the angle brackets, with your values. For `TUP <duration key> <notes> <in time of>`, type `5 3 2` over the highlighted part for an eighth-note triplet and press Enter to run it.
 - Keyboard and mouse references show how to perform the action. **Close index** returns to the editor.
 - Esc closes the index without replacing the draft. **Keyboard notes** opens the previous F1 reference for the current workspace.
 - During a multi-step prompt you can look things up. Finish the prompt or press Esc before inserting a new command.
@@ -25,7 +25,7 @@ Press **F1** in Setup, Input, Engrave or Layout. You can also use Help > Command
 
 **Undo.** On the score, use Ctrl+Z to undo and Ctrl+Shift+Z or Ctrl+Y to redo. Layout keeps its own placement history while open. Use Undo before leaving Layout if you want to revert a placement.
 
-**Compatibility.** The short names SET, INP, ENG and LAY work alongside SETUP, INPUT, ENGRAVE and LAYOUT. ASM still opens Layout. This preview incorporates the grace-note preview. Keep a backup of scores when comparing builds.
+**Compatibility.** The short names SET, INP, ENG and LAY work alongside SETUP, INPUT, ENGRAVE and LAYOUT. ASM still opens Layout. Grace beams and extended grace edits may require slice format 19, which R0.2.0 cannot open. Keep a backup of scores when comparing builds.
 
 ## Checks for testers
 

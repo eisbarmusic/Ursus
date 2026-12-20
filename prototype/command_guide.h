@@ -1,5 +1,5 @@
 /* F1 is a lookup and insertion tool. Execution always goes through submit. */
-typedef struct {int modes;const char *example,*action,*hint;} GuideItem;
+typedef struct {int modes;const char *syntax,*action,*hint;} GuideItem;
 static const GuideItem guide[]={
     {15,"SET","Setup","F2"},
     {15,"INP","Input","F3"},
@@ -9,39 +9,42 @@ static const GuideItem guide[]={
     {15,"HIS","Command history","F12"},
     {15,"KBD","Toggle keyboard monitor",""},
     {15,"PAG","Page setup",""},
-    {15,"PAG A4","Set paper format","Or specify width and height"},
-    {15,"MGN 18 20 18 20","Page margins","Left, top, right, bottom"},
-    {15,"UNT mm","Publication units","mm, cm, in, pt or pc"},
+    {15,"PAG <format>","Set paper format","Named paper size"},
+    {15,"PAG <width> <height>","Custom paper size","Publication units"},
+    {15,"MGN <left> <top> <right> <bottom>","Page margins","Left, top, right, bottom"},
+    {15,"UNT <unit>","Publication units","mm, cm, in, pt or pc"},
     {15,"SLC","Slice list",""},
-    {15,"SLC 1","Go to slice","Enter a slice number"},
+    {15,"SLC <slice number>","Go to slice","Enter a slice number"},
     {15,"NXT","Append slice from previous",""},
     {15,"PRE","Previous slice","Ctrl+PgUp"},
     {15,"NXS","Next slice","Ctrl+PgDn"},
-    {1,"SYS 2 10 0","System staves and margins","Count, left and right in spaces"},
-    {1,"BAR 2","Bar count","1 to 6"},
-    {1,"CLF TR BA","Initial clefs","One per staff. TR BA AL TE PE"},
-    {1,"KSG 0","Key signature","Flats negative, sharps positive"},
-    {1,"TSG 4/4","Time signature","Meter or COMMON"},
+    {1,"SYS <staves> <left margin> <right margin>","System staves and margins","Count, left and right in spaces"},
+    {1,"BAR <bar count>","Bar count","1 to 6"},
+    {1,"CLF <clefs in staff order>","Initial clefs","One per staff. TR BA AL TE PE"},
+    {1,"KSG <signed accidental count>","Key signature","Flats negative, sharps positive"},
+    {1,"TSG <meter>","Time signature","Meter or COMMON"},
     {1,"SBL","Toggle systemic barline",""},
-    {1,"BLC A B","Join barlines","Top and bottom staff or ALL or NONE"},
-    {1,"BLN LAST FINAL","Barline type","Position and type"},
-    {1,"VIS *1 TIME KEEP","Signature visibility",""},
-    {1,"BRK A B BRACE","Group staves","BRACKET, BRACE or SBK"},
+    {1,"BLC <top staff> <bottom staff>","Join barlines","Top and bottom staff or ALL or NONE"},
+    {1,"BLN <bar> <barline type>","Barline type","Position and type"},
+    {1,"VIS <location> <signature> <visibility>","Signature visibility",""},
+    {1,"BRK <top staff> <bottom staff> <type>","Group staves","BRACKET, BRACE or SBK"},
     {1,"BRK POP","Remove last bracket",""},
-    {1,"BRC A B AUTO","Brace size","1 to 4 or AUTO"},
-    {1,"VOI A B","Pair voices","Adjacent staves"},
-    {1,"VOI A OFF","Split voices",""},
-    {1,"KSC *2 2","Change key at bar","* for all staves"},
-    {1,"TSC B2 6/8","Change meter at bar",""},
-    {1,"CLC ANEXT TE","Courtesy clef",""},
-    {1,"GAP A 10","Gap below staff","Staff and spaces"},
-    {1,"EDGE ALL 2 2","Staff margins","Staff or ALL, left and right"},
-    {1,"RAS A 1.375mm","Staff size",""},
-    {1,"PLT 82","Plate width","Spaces"},
-    {1,"TOP 6","Top staff inset","Spaces or AUTO"},
+    {1,"BRC <top staff> <bottom staff> <size>","Brace size","1 to 4 or AUTO"},
+    {1,"VOI <upper staff> <lower staff>","Pair voices","Adjacent staves"},
+    {1,"VOI <upper staff> OFF","Split voices",""},
+    {1,"KSC <staff and bar> <key>","Change key at bar","* for all staves"},
+    {1,"TSC <staff and bar> <meter>","Change meter at bar",""},
+    {1,"CLC <staff and bar> <clef>","Courtesy clef",""},
+    {1,"GAP <gap>","All staff gaps","Spaces"},
+    {1,"GAP <staff> <gap>","Gap below staff","Staff and spaces"},
+    {1,"EDGE <staff> <left inset> <right inset>","Staff margins","Staff or ALL, left and right"},
+    {1,"RAS <staff> <size>","Staff size",""},
+    {1,"PLT <plate width>","Plate width","Spaces"},
+    {1,"TOP <inset>","Top staff inset","Spaces or AUTO"},
     {1,"DONE","Finish system edit",""},
-    {7,"LBL A","Staff label","Add a second staff for a group"},
-    {2,"CLF TR","Change clef","TR BA AL TE PE or NONE"},
+    {7,"LBL <staff>","Staff label","Add a second staff for a group"},
+    {2,"CLF NEXT <clef>","Courtesy clef at system end","TR BA AL TE PE or NONE"},
+    {2,"CLF <clef>","Change clef","TR BA AL TE PE or NONE"},
     {2,"CHD","Chord entry","Tab"},
     {2,"HR","Hidden rest entry","Then enter duration"},
     {2,"MBR","Centered bar rest",""},
@@ -52,21 +55,22 @@ static const GuideItem guide[]={
     {2,"CUE ON","Begin cue note entry",""},
     {2,"CUE OFF","End cue note entry",""},
     {6,"CUE","Toggle cue size","Note or selection"},
-    {2,"TUP 5 3 2","Tuplet entry","Duration key, count, in time of"},
+    {2,"TUP <duration key> <notes> <in time of>","Tuplet entry","Duration key, count, in time of"},
     {2,"TUP OFF","End tuplet entry",""},
     {2,"TUP DEL","Delete tuplet",""},
-    {6,"TUB SHOW","Tuplet bracket","SHOW HIDE LEFT RIGHT UP DOWN RESET"},
-    {6,"TUN SHOW","Tuplet number","Use IN before action for nested tuplets"},
+    {6,"TUB <action>","Tuplet bracket","SHOW HIDE LEFT RIGHT UP DOWN RESET"},
+    {6,"TUN <action>","Tuplet number","Use IN before action for nested tuplets"},
     {6,"BEM","Beam notes including grace notes","Shift+B"},
     {6,"UNB","Remove beam",""},
     {6,"BSB","Break secondary beams","Optional level"},
+    {6,"BSB <level>","Break beams at level","Keep the outer levels connected"},
     {6,"BSB 0","Reconnect beams",""},
-    {6,"GRP 3","Beam passage in groups",""},
+    {6,"GRP <notes per group>","Beam passage in groups",""},
     {6,"SU","Stem up",""},
     {6,"SD","Stem down",""},
     {6,"SO","Automatic stem direction",""},
-    {6,"TRM 2","Single note tremolo","1 to 4 strokes or 0 to remove"},
-    {6,"TR2 2","Two note tremolo","Select a pair"},
+    {6,"TRM <strokes>","Single note tremolo","1 to 4 strokes or 0 to remove"},
+    {6,"TR2 <strokes>","Two note tremolo","Select a pair"},
     {6,"XST UP","Cross-staff above",""},
     {6,"XST DOWN","Cross-staff below",""},
     {6,"XST HOME","Return to home staff",""},
@@ -77,17 +81,17 @@ static const GuideItem guide[]={
     {6,"MRK","Point mark chooser",""},
     {6,"CRE","Crescendo hairpin",""},
     {6,"DIM","Diminuendo hairpin",""},
-    {6,"DYN mf","Dynamic",""},
+    {6,"DYN <dynamic>","Dynamic",""},
     {6,"TXT","Text editor",""},
-    {6,"TXT Allegro","Insert plain text",""},
+    {6,"TXT <text>","Insert plain text",""},
     {6,"ARP","Arpeggio",""},
-    {6,"GLI slide","Glissando",""},
-    {6,"POR -","Portamento",""},
-    {6,"LIN 8va","Line with label",""},
+    {6,"GLI <label>","Glissando",""},
+    {6,"POR <label>","Portamento",""},
+    {6,"LIN <label>","Line with label",""},
     {6,"CPY","Copy selection","Ctrl+C"},
     {6,"PST","Paste selection","Ctrl+V"},
-    {6,"PST B","Paste to staff",""},
-    {2,"RPT 1","Repeat passage",""},
+    {6,"PST <destination staff>","Paste to staff",""},
+    {2,"RPT <repetitions>","Repeat passage",""},
     {2,"DEV","Delete events in range",""},
     {6,"DEL","Delete marks or focused grace note",""},
     {6,"FLP","Flip selection","X"},
@@ -97,20 +101,21 @@ static const GuideItem guide[]={
     {6,"PRP","Properties","Alt+Enter"},
     {6,"SPC","Line up and justify","Space"},
     {6,"RSP","Respace with offsets",""},
-    {6,"SPR 1.5","Spacer before onset","Spaces or 0 to remove"},
+    {6,"SPR <width>","Spacer before onset","Spaces or 0 to remove"},
     {4,"ALN","Align text to first label",""},
     {4,"EXT","Toggle staff guides",""},
     {8,"PTX","Edit page text","Double-click text"},
-    {8,"PTX CENTER 10mm","New centered page text","Or enter x and y"},
+    {8,"PTX CENTER <vertical position>","New centered page text","Or enter x and y"},
+    {8,"PTX <x> <y>","New page text","Measured from the page origin"},
     {8,"PXC","Center selected page text",""},
     {8,"PTD","Delete selected page text",""},
     {8,"PBK","Toggle page break","B"},
     {8,"DST","Distribute systems","D after selecting endpoints on one page"},
-    {8,"YOF -2mm","Vertical slice offset",""},
+    {8,"YOF <vertical offset>","Vertical slice offset",""},
     {8,"RST","Reset slice offset","Home"},
     {8,"SLU","Move slice earlier",""},
     {8,"SLN","Move slice later",""},
-    {8,"SLM 1","Move slice to position",""},
+    {8,"SLM <destination slice>","Move slice to position",""},
     {8,"SLD","Remove selected slice","Ctrl+Z to undo"},
     {6,"SLR PREV","Slur from previous system",""},
     {6,"SLR NEXT","Slur to next system",""},
@@ -180,7 +185,7 @@ static const char *guideMode(int modes){
 }
 static int guideMatches(GuideItem q,const char *query){
     char words[384],term[96];
-    wsprintfA(words,"%s %s %s %s",q.example,q.action,q.hint,guideMode(q.modes));
+    wsprintfA(words,"%s %s %s %s",q.syntax,q.action,q.hint,guideMode(q.modes));
     CharUpperBuffA(words,lstrlenA(words));
     lstrcpynA(term,query,sizeof term);CharUpperBuffA(term,lstrlenA(term));
     for(char *p=term;*p;){
@@ -258,11 +263,11 @@ static void guideFilter(HWND w){
         GuideItem q=guideItem(i);
         int here=!!(guideModeNow()&q.modes);
         if((local&&!here)||!guideMatches(q,query))continue;
-        char row[256];wsprintfA(row,"%s\t%s\t%s",q.action,q.example,guideMode(q.modes));
+        char row[256];wsprintfA(row,"%s\t%s",q.action,q.syntax);
         int j=SendMessageA(list,LB_ADDSTRING,0,(LPARAM)row);
         if(j<0)break;
         SendMessageA(list,LB_SETITEMDATA,j,i);
-        int rank=here+2*(!lstrcmpiA(query,q.example)||!lstrcmpiA(query,q.action));
+        int rank=here+2*(!lstrcmpiA(query,q.syntax)||!lstrcmpiA(query,q.action));
         if(rank>best){best=rank;pick=j;}
     }
     SendMessageA(list,LB_SETCURSEL,pick,0);
@@ -278,9 +283,10 @@ static INT_PTR CALLBACK guideProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         SendMessageA(search,EM_SETLIMITTEXT,95,0);
         field(w,LOCAL_ONLY,"BUTTON","This &workspace only",right-164,30,164,BS_AUTOCHECKBOX);
         HWND list=field(w,RESULT_LIST,"LISTBOX","",12,62,right-12,
-            WS_BORDER|WS_VSCROLL|LBS_NOTIFY|LBS_USETABSTOPS|LBS_NOINTEGRALHEIGHT);
+            WS_BORDER|WS_VSCROLL|LBS_NOTIFY|LBS_USETABSTOPS|WS_HSCROLL|LBS_NOINTEGRALHEIGHT);
         MoveWindow(list,12,62,right-12,bottom-117,TRUE);
-        int tabs[]={128,210};SendMessageA(list,LB_SETTABSTOPS,2,(LPARAM)tabs);
+        SendMessageA(list,LB_SETHORIZONTALEXTENT,640,0);
+        int tabs[]={125};SendMessageA(list,LB_SETTABSTOPS,1,(LPARAM)tabs);
         CreateWindowA("STATIC","",WS_CHILD|WS_VISIBLE,12,bottom-49,right-12,40,w,
             (HMENU)(UINT_PTR)GUIDE_HINT,GetModuleHandleA(NULL),NULL);
         SendDlgItemMessageA(w,GUIDE_HINT,WM_SETFONT,(WPARAM)ui,TRUE);
@@ -309,13 +315,21 @@ static INT_PTR CALLBACK guideProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
 static const struct {DLGTEMPLATE d;WORD menu,cls,title;} guideTemplate={
     {WS_POPUP|WS_CAPTION|WS_SYSMENU|DS_MODALFRAME|DS_CENTER,0,0,0,0,354,220},0,0,0
 };
-static void insertExample(const char *v){
-    int start=0;while(v[start]&&v[start]!=' ')start++;
+static void insertSyntax(const char *v){
+    int start=0,end=lstrlenA(v);
+    while(v[start]&&v[start]!='<')start++;
+    if(v[start])while(end>start&&v[end-1]!='>')end--;
     recall=-1;SetWindowTextA(entry,v);SetFocus(entry);
-    SendMessageA(entry,EM_SETSEL,start+!!v[start],-1);
+    SendMessageA(entry,EM_SETSEL,start,end);
 }
 static void commandGuide(HWND win){
     int i=DialogBoxIndirectParamA(GetModuleHandleA(NULL),&guideTemplate.d,win,guideProc,0);
-    if(i>0&&i<=FIRST_GESTURE)insertExample(guideItem(i-1).example);
+    if(i>0&&i<=FIRST_GESTURE)insertSyntax(guideItem(i-1).syntax);
     if(i<0)MessageBoxA(win,"Could not open the command index.","Ursus",MB_ICONERROR);
+}
+static int unfilledArgument(const char *v){
+    for(int i=0;i<COUNT_OF(guide);i++)if(!lstrcmpA(v,guide[i].syntax)){
+        for(;*v;v++)if(*v=='<')return 1;
+    }
+    return 0;
 }

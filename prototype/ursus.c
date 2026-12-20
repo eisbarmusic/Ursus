@@ -913,7 +913,7 @@ static void invokeTool(HWND win,int id){
         int choice=TrackPopupMenu(dyn,TPM_RETURNCMD|TPM_RIGHTBUTTON,pt.x,pt.y,0,win,NULL);
         if(choice)SendMessageA(win,WM_COMMAND,choice,0);
     }else if(id==810){
-        insertExample("TUP 5 3 2");
+        insertSyntax("TUP <duration key> <notes> <in time of>");
     }else{
         if(!setup)SetFocus(win);
         SendMessageA(win,WM_COMMAND,id,0);
@@ -1196,7 +1196,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             if(wp==LOCAL_MARK){signStaff=-1;localMark(0);}
             if(wp==END_TUPLET&&!s.preview)inputCommand("TUP OFF");
             if(wp==GROUP_BEAMS||wp==REPEAT_PASSAGE){
-                insertExample(wp==GROUP_BEAMS?"GRP 3":"RPT 1");
+                insertSyntax(wp==GROUP_BEAMS?"GRP <notes per group>":"RPT <repetitions>");
             }
             InvalidateRect(win,NULL,FALSE);return 0;
         }
@@ -1596,7 +1596,7 @@ static int test(HWND win){
     }
     for(int i=0;i<GUIDE_COUNT;i++){
         GuideItem item=guideItem(i);
-        CHECK(*item.example&&*item.action&&item.modes&&guideMatches(item,item.example));
+        CHECK(*item.syntax&&*item.action&&item.modes&&guideMatches(item,item.syntax));
     }
     {
         char text[80]="  tXt   Allegro  molto";cleanLine(text);
@@ -1604,9 +1604,9 @@ static int test(HWND win){
         HWND panel=CreateDialogIndirectParamA(GetModuleHandleA(NULL),&guideTemplate.d,win,guideProc,0);
         CHECK(panel&&SendDlgItemMessageA(panel,RESULT_LIST,LB_GETCOUNT,0,0)==GUIDE_COUNT);
         SetDlgItemTextA(panel,SEARCH_BOX,"grace slashed");
-        CHECK(guideDetails(panel)>=0&&!lstrcmpA(guideItem(guideSelection(panel)).example,"GRS"));
+        CHECK(guideDetails(panel)>=0&&!lstrcmpA(guideItem(guideSelection(panel)).syntax,"GRS"));
         SetDlgItemTextA(panel,SEARCH_BOX,"fermata");
-        CHECK(guideSelection(panel)>=0&&!lstrcmpA(guideItem(guideSelection(panel)).example,"FER"));
+        CHECK(guideSelection(panel)>=0&&!lstrcmpA(guideItem(guideSelection(panel)).syntax,"FER"));
         SetDlgItemTextA(panel,SEARCH_BOX,"save project as");
         CHECK(guideDetails(panel)>=FIRST_GESTURE);
         SetDlgItemTextA(panel,SEARCH_BOX,"YOF");
@@ -1614,8 +1614,11 @@ static int test(HWND win){
         SendDlgItemMessageA(panel,LOCAL_ONLY,BM_CLICK,0,0);
         CHECK(guideSelection(panel)<0);
         DestroyWindow(panel);
-        insertExample("TUP 5 3 2");
-        CHECK(SendMessageA(entry,EM_GETSEL,0,0)==MAKELONG(4,9));
+        insertSyntax("TUP <duration key> <notes> <in time of>");
+        CHECK(SendMessageA(entry,EM_GETSEL,0,0)==MAKELONG(4,GetWindowTextLengthA(entry)));
+        submit(win);CHECK(*commandError&&GetWindowTextLengthA(entry));
+        insertSyntax("VOI <upper staff> OFF");CHECK(SendMessageA(entry,EM_GETSEL,0,0)==MAKELONG(4,17));
+        insertSyntax("GRA OFF");CHECK(SendMessageA(entry,EM_GETSEL,0,0)==MAKELONG(7,7));
         SetWindowTextA(entry,"");
     }
     CHECK(rhythmWeight(16)==100&&rhythmWeight(32)==160&&rhythmWeight(48)==208);

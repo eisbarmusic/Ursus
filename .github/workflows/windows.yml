@@ -31,7 +31,7 @@ jobs:
           $previous = gh api --method GET "repos/$repo/actions/workflows/windows.yml/runs" -f branch="$branch" -f status=success -f per_page=1 --jq '.workflow_runs[0]'
           if ($LASTEXITCODE) { throw 'Cannot determine previous Windows build' }
           $base = $previous | ConvertFrom-Json
-          @("Ursus R0.2.0 alpha Windows #$run", "Branch $branch", "Commit $sha", "https://github.com/$repo/actions/runs/$env:GITHUB_RUN_ID") | Set-Content BUILD.txt
+          @("Ursus R0.2.1 alpha Windows #$run", "Branch $branch", "Commit $sha", "https://github.com/$repo/actions/runs/$env:GITHUB_RUN_ID") | Set-Content BUILD.txt
           if ($base) {
             $from = $base.head_sha
             "Previous build #$($base.run_number)  $from" >> BUILD.txt
@@ -67,7 +67,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -Type Directory -Path test-build
-          Copy-Item CHANGELOG.md,BUILD.txt,docs/manuals/manual.txt,docs/manuals/Ursus-R0-*.md test-build
+          Copy-Item docs/COMMAND_INDEX.md,CHANGELOG.md,BUILD.txt,docs/manuals/manual.txt,docs/manuals/Ursus-R0-*.md test-build
           Copy-Item prototype/Ursus-22c.exe test-build/Ursus.exe
           Copy-Item prototype/Fonts,examples test-build -Recurse
           Copy-Item prototype/HouseStyle.ini,prototype/README.md,prototype/Ursus.ini test-build
@@ -103,65 +103,81 @@ jobs:
             Ursus-R0-Windows.zip
             Ursus-R0-Windows.zip.sha256
           retention-days: 7
-  publish-r0-2-0:
+      - name: Build and test the per-user installer
+        if: github.repository == 'eisbarmusic/Ursus' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Ursus R0.2.1 (alpha 0.2.1)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -Type Directory assets
+          Copy-Item Ursus-R0-Windows.zip assets/Ursus-R0.2.1-Windows.zip
+          Copy-Item smoke/Ursus.exe assets/Ursus.exe
+          Rename-Item smoke payload
+          $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) {
+            choco install nsis -y --no-progress
+            if ($LASTEXITCODE) { throw 'NSIS installation failed' }
+          }
+          Copy-Item packaging/R021.nsi .
+          & $compiler /V2 "/DBUILD=$env:GITHUB_RUN_NUMBER" R021.nsi
+          if ($LASTEXITCODE) { throw 'Installer compilation failed' }
+          $setup = 'Ursus-R0.2.1-Setup.exe'
+          $dest = "$env:RUNNER_TEMP\Ursus smoke test"
+          $proc = Start-Process ".\$setup" -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ($proc.ExitCode) { throw 'Installation failed' }
+          Get-ChildItem payload -Recurse -File | ForEach-Object {
+            $rel = [IO.Path]::GetRelativePath((Resolve-Path payload).Path, $_.FullName)
+            if ((Get-FileHash $_.FullName).Hash -ne (Get-FileHash "$dest\$rel").Hash) { throw $rel }
+          }
+          $test = Start-Process "$dest\Ursus.exe" -WorkingDirectory $dest -ArgumentList '--test' -Wait -PassThru
+          if ($test.ExitCode) { throw "Installed tests failed at $($test.ExitCode)" }
+          'preserve' | Set-Content "$dest\HouseStyle.ini"
+          $again = Start-Process ".\$setup" -ArgumentList "/S /D=$dest" -Wait -PassThru
+          if ((Get-Content "$dest\HouseStyle.ini" -Raw).Trim() -ne 'preserve') { throw 'Settings overwritten' }
+          Move-Item $setup assets
+          Get-ChildItem assets -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content SHA256SUMS.txt -Encoding ascii
+          Move-Item SHA256SUMS.txt assets
+      - uses: actions/upload-artifact@v4
+        if: github.repository == 'eisbarmusic/Ursus' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Ursus R0.2.1 (alpha 0.2.1)'
+        with:
+          name: verified-downloads
+          path: assets/
+  publish:
+    if: github.repository == 'eisbarmusic/Ursus' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Ursus R0.2.1 (alpha 0.2.1)'
     needs: windows
-    if: >-
-      github.repository == 'eisbarmusic/Ursus' &&
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.before == '130fcff2142e9eff904e2a46158b6bfc91e139c0' &&
-      github.event.head_commit.message == 'Publish Ursus R0.2.0 (alpha 0.2.0)'
     runs-on: ubuntu-latest
     permissions:
       contents: write
       actions: read
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          sparse-checkout: docs/manuals
       - uses: actions/download-artifact@v4
         with:
-          name: R0-package-${{ github.run_number }}
-          path: package
-      - name: Append the verified Windows package to R0
+          name: verified-downloads
+          path: assets
+      - name: Publish verified downloads
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          export GH_REPO="$GITHUB_REPOSITORY"
-          gh release view R0 --json isDraft,isPrerelease,body > prior.json
-          jq -e '.isDraft == false and .isPrerelease == true' prior.json
-          (cd package && sha256sum -c Ursus-R0-Windows.zip.sha256)
-          tag=R0.2.0
-          if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" > tag.json 2>/dev/null; then
-            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > tag.json
-          fi
-          test "$(jq -r .object.sha tag.json)" = "$GITHUB_SHA"
-          mkdir assets
-          prefix=Ursus-R0.2.0
-          zip="$prefix-Windows-$GITHUB_RUN_NUMBER.zip"
-          cp package/Ursus-R0-Windows.zip "assets/$zip"
-          (cd assets && sha256sum "$zip" > "$zip.sha256")
-          for lang in English Chinese; do
-            cp "docs/manuals/Ursus-R0-$lang.md" "assets/$prefix-$lang.md"
-          done
-          for file in assets/*; do
-            name=$(basename "$file")
-            if gh release download R0 --pattern "$name" --dir existing 2>/dev/null; then
-              cmp "$file" "existing/$name"
-            else
-              gh release upload R0 "$file"
-            fi
-          done
-          gh release download R0 --pattern "$prefix-*" --dir check
-          for file in assets/*; do cmp "$file" "check/$(basename "$file")"; done
-          if ! jq -r .body prior.json | grep -F "$zip" >/dev/null; then
-            echo "## R0.2.0 · Alpha 0.2.0 · Windows build $GITHUB_RUN_NUMBER" > notes.md
-            echo >> notes.md
-            echo "Download **$zip**. Extract the entire folder. Includes English and Chinese manuals. Back up projects before saving in the new format." >> notes.md
-            echo >> notes.md
-            echo "Test regular and nested rhythms with examples/Spacing-Studies.urs. Includes cross-staff beam and tremolo fixes. Flipped tuplet brackets require format 18. [Changelog](https://github.com/$GH_REPO/blob/$tag/CHANGELOG.md)" >> notes.md
-            echo >> notes.md
-            jq -r .body prior.json >> notes.md
-            gh release edit R0 --notes-file notes.md
-          fi
+          (cd assets && sha256sum -c SHA256SUMS.txt)
+
+          tag=R0.2.1
+          cat > notes.md <<'NOTES'
+          **Windows alpha 0.2.1**
+
+          - [Setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) installs in a new writable folder without administrator rights.
+          - [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip) includes fonts, settings, examples and manuals. Extract the entire archive.
+          - Ursus.exe alone needs the other files from the matching package. The downloads are unsigned. SHA256SUMS.txt covers all three binaries.
+
+          Press F1 to find commands by name, shortcut or purpose. Angle brackets describe the arguments to replace. Grace and cue editing now uses familiar note commands. House Style includes reduced beam thickness and ledger line controls.
+
+          **Save a copy first.** Grace beams and extended grace edits can require slice format 19, which R0.2.0 cannot read. Windows NT 4.0 remains unverified.
+
+          [Command guide](https://github.com/eisbarmusic/Ursus/blob/R0.2.1/docs/COMMAND_INDEX.md) · [Changelog](https://github.com/eisbarmusic/Ursus/blob/R0.2.1/CHANGELOG.md)
+          NOTES
+          gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease --title "Ursus R0.2.1 · Windows alpha 0.2.1 (build $GITHUB_RUN_NUMBER)" --notes-file notes.md assets/*
+          gh release download "$tag" -D check
+          for f in assets/*; do cmp "$f" "check/$(basename "$f")"; done
+          gh release edit "$tag" --draft=false --prerelease
+          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view "$tag" --json isDraft,isPrerelease,assets | jq -e '(.isDraft == false) and .isPrerelease and (.assets | length == 4)'
