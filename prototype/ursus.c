@@ -2162,15 +2162,17 @@ static int test(HWND win){
     }
     s.t=512;anchor=0;line(win,"TIE");CHECK(nmarks==3&&marks[1].side==1);
     {
-        int off=penStyle.tieOffset;penStyle.tieOffset=4;
-        CHECK(tieStemInset(a,pitches[2],-1,1,1,12,0)==9);
-        CHECK(tieStemInset(a,pitches[1],1,1,1,12,0)==9);
+        int off=penStyle.tieOffset,gap=penStyle.tieStemGap;
+        penStyle.tieOffset=4;penStyle.tieStemGap=5;
+        CHECK(tieStemInset(a,pitches[2],-1,1,1,12,0)==11);
+        CHECK(tieStemInset(a,pitches[1],1,1,1,12,0)==11);
         CHECK(!tieStemInset(a,pitches[0],1,1,1,12,0));
         CHECK(!tieStemInset(a,pitches[1],1,-1,1,12,0));
-        CHECK(tieStemInset(a,pitches[1],-1,-1,0,12,0)==9);
+        CHECK(tieStemInset(a,pitches[1],-1,-1,0,12,0)==11);
         CHECK(!tieStemInset(a,pitches[2],-1,-1,0,12,0));
         CHECK(!tieStemInset(a,pitches[2],-1,1,1,12,11));
-        penStyle.tieOffset=off;
+        penStyle.tieStemGap=0;CHECK(!tieStemInset(a,pitches[2],-1,1,1,12,0));
+        penStyle.tieOffset=off;penStyle.tieStemGap=gap;
     }
     key(UNDO_EDIT,0);CHECK(!nmarks);
     a[0].stem=a[512].stem=-1;
@@ -2286,6 +2288,9 @@ static int test(HWND win){
     SendDlgItemMessageW(hs,HS_INPUT,CB_SETCURSEL,5,0);
     SetDlgItemTextW(hs,HS_FONT,L"Arial");
     for(int j=0;j<FIELD_COUNT;j++){
+        if(fields[j].live==&penStyle.tieStemGap){
+            CHECK(fields[j].initial==5);SetDlgItemTextW(hs,HS_INPUT+j,L"0.7");
+        }
         if(fields[j].live==&ledgerExtension)SetDlgItemTextW(hs,HS_INPUT+j,L"0.4");
         if(fields[j].live==&graceBeamPercent)SetDlgItemTextW(hs,HS_INPUT+j,L"80");
         if(fields[j].live==&cueBeamPercent)SetDlgItemTextW(hs,HS_INPUT+j,L"60");
@@ -2301,6 +2306,7 @@ static int test(HWND win){
     hsFill(hs,&reloaded,path);
     SendMessageW(hs,WM_COMMAND,HS_APPLY,0);
     CHECK(style.reference==rastral[5]&&style.plate==1234&&!style.french&&penStyle.belly==28&&penStyle.tip==5);
+    CHECK(penStyle.tieStemGap==7);
     CHECK(ledgerExtension==4&&ledgerPercent==110&&graceBeamPercent==80&&cueBeamPercent==60);
     CHECK(!lstrcmpW(path,activeStylePath)&&IsWindow(hs));
     SetDlgItemTextW(hs,HS_INPUT+1,L"65.5");DestroyWindow(hs);CHECK(style.plate==1234);

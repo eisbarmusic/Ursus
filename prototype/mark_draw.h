@@ -149,7 +149,7 @@ static int tieStemInset(Event *e,int pitch,int side,int direction,int up,int wid
     if(up?dy>0:dy<0)return 0;
     int edge=(up?width:0)-width/2;
     int reach=direction*(edge-shift);
-    return reach>0?reach+SP(0.3):0;
+    return reach>0&&penStyle.tieStemGap?reach+penStyle.tieStemGap:0;
 }
 static int tieAnchor(int a,int t,int grace,Event *e,int pitch,int side,int direction,int *x){
     int up=endpointUp(a,t,grace),d=written(e),scale=e->cue?cuePercent*100:10000;
@@ -226,6 +226,10 @@ static void renderMarks(int a,int staffLeft){
                 y2=graceBaseline(a,m->end,m->endGrace)+(pitchCenter(a,m->end)-m->pitch)*5;
                 int left=m->edge<0?0:tieAnchor(a,m->t,m->startGrace,l,m->pitch,side,1,&x);
                 int right=m->edge>0?0:tieAnchor(a,m->end,m->endGrace,r,m->pitch,side,-1,&end);
+                /* The normal quarter-space snap must not round a tie tip
+                   back into the required stem clearance. */
+                if(left&&snapUnit(4*(x+left)-origin,10)<4*(x+left)-origin)left++;
+                if(right&&snapUnit(4*(end-right)-origin,10)>4*(end-right)-origin)right++;
                 int inset=penStyle.tieInset+(l->n>1||r->n>1?5:0);
                 if(m->edge>=0)left=max(left,inset);
                 if(m->edge<=0)right=max(right,inset);

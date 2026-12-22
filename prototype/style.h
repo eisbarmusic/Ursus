@@ -17,7 +17,7 @@ static int layerGap=2,braceGap=1,subGap=10,labelGap=10,bracketGap=0;
 static int staffSpace(int a){if(merged(a))a--;return cfg.ras[a]?cfg.ras[a]:style.reference;}
 static int scaled(int a,int v){return MulDiv(v,staffSpace(a),sliceSpace());}
 static int local(int a,int v){return MulDiv(v,sliceSpace(),staffSpace(a));}
-static struct {int gap,snap,tip,belly,lift,tieInset,tieOffset,tieLift;} penStyle;
+static struct {int gap,snap,tip,belly,lift,tieInset,tieOffset,tieLift,tieStemGap;} penStyle;
 static int incomingGap=50,outgoingGap=75; /* hundredths of local sp */
 static int gracePercent=65,cuePercent=75,graceGap=10;
 static int ledgerExtension=3,ledgerPercent=120;
@@ -51,6 +51,7 @@ static const StyleField fields[]={
  {4,L"TieInset",L"Horizontal inset",HS_SP,0,9,3,&penStyle.tieInset},
  {4,L"TieOffset",L"Vertical offset",HS_SP,0,25,4,&penStyle.tieOffset},
  {4,L"TieLift",L"Tie lift",HS_SP,1,30,7,&penStyle.tieLift},
+ {4,L"TieStemGap",L"Tie stem gap",HS_SP,0,20,5,&penStyle.tieStemGap},
  {5,L"GracePercent",L"Grace note size",HS_INT,40,100,65,&gracePercent},
  {5,L"CuePercent",L"Cue size",HS_INT,40,100,75,&cuePercent},
  {5,L"GraceToNoteGap",L"Grace to note gap",HS_SP,0,50,10,&graceGap},

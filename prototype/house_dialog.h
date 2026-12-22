@@ -6,7 +6,7 @@ static const WCHAR *hints[]={
  L"Balance evens short runs. Crossing offset applies to thirds and wider intervals.",
  L"French beaming stops inner stems at the nearest beam. The grid takes priority over beam snapping.",
  L"Tip and center thickness control the shared S-shaped taper of slurs and ties. Lift affects slurs only.",
- L"Inset moves both ends inward. Offset moves the tips away from the pitch. Lift controls the arch.",
+ L"Inset moves both ends inward. Stem gap sets the minimum clearance where a tie tip faces a stem.",
  L"Beam thickness is a percentage of normal. Cue graces multiply both percentages. The gap is between notehead edges.",
  L"Point sizes apply to newly entered text and templates. Existing text keeps its own formatting.",
  L"Overlap moves the hooks inward. Extra gap moves the bracket outward. Subbracket gap is measured between shafts."

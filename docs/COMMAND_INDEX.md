@@ -44,6 +44,10 @@ Press Alt+Enter on a line and select Dashed. **Fit dash gaps to hooks** is on by
 
 Save a copy before sharing with older builds. Ottavas, dashed hooks and opting out of fitting require slice format 20, which R0.2.1 cannot open. Group movement of tuplets uses existing number and bracket offsets.
 
+## Tie clearance
+
+House Style > Ties > Tie stem gap defaults to 0.5 sp. It applies separately at each endpoint facing a stem, including strokes running through chords. The ordinary horizontal inset still applies if it provides more room. Set the gap to zero to use only the ordinary inset. Very short ties can compress to retain a visible curve. Manual edits remain relative to the automatic anchors.
+
 ## Checks for testers
 
 - Open F1 from the command field with a half-written command, then cancel and verify the draft. Repeat from the score and the history list.
