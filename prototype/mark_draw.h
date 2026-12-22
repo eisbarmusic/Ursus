@@ -141,11 +141,34 @@ static POINT placed(int i,int j,int x,int y,int origin){
     if(j){q.x+=m->delta[j].x;q.y+=m->delta[j].y;}
     return q;
 }
-static int tieHead(int a,int t,int pitch){
-    Event *e=&s.notes[a][t];
-    int d=written(e),width=advance(d>=WHOLE?0xe0a2:d>=WHOLE/2?0xe0a3:0xe0a4);
-    for(int j=0;j<e->n;j++)if(e->p[j]==pitch)
-        return chordShift(e,j,stemPointsUp(a,t))*(width-1);
+/* Positive direction leaves the first note, negative enters the last.
+   Test against the shared stem, including a second on its far side.
+   The stem extends through the chord but stops at the distal head. */
+static int tieStemInset(Event *e,int pitch,int side,int direction,int up,int width,int shift){
+    int dy=(nearPitch(e,!up)-pitch)*5+side*penStyle.tieOffset;
+    if(up?dy>0:dy<0)return 0;
+    int edge=(up?width:0)-width/2;
+    int reach=direction*(edge-shift);
+    return reach>0?reach+SP(0.3):0;
+}
+static int tieAnchor(int a,int t,int grace,Event *e,int pitch,int side,int direction,int *x){
+    int up=endpointUp(a,t,grace),d=written(e),scale=e->cue?cuePercent*100:10000;
+    Event *host=&s.notes[a][t];
+    if(grace){
+        int cross=graceCross(a,host,grace-1);
+        if(cross)up=host->small[grace-1].cross==cross?cross>0:cross<0;
+        scale=graceScale(host->grace+grace-1);
+    }else if(d>=WHOLE/4&&d<=WHOLE/2){
+        int prev=t?previous(a,t):-1;
+        if((e->trem<0&&tremPair(a,t))||
+           (prev>=0&&s.notes[a][prev].trem<0&&prev+s.notes[a][prev].dur==t&&tremPair(a,prev)))d*=2;
+    }
+    int width=MulDiv(advance(d>=WHOLE?0xe0a2:d>=WHOLE/2?0xe0a3:0xe0a4),scale,10000);
+    for(int j=0;j<e->n;j++)if(e->p[j]==pitch){
+        int shift=chordShift(e,j,up)*(width-1);
+        *x+=shift;
+        return d>=WHOLE?0:tieStemInset(e,pitch,side,direction,up,width,shift);
+    }
     return 0;
 }
 #include "linear.h"
@@ -201,11 +224,18 @@ static void renderMarks(int a,int staffLeft){
                 if(!hasPitch(l,m->pitch)||!hasPitch(r,m->pitch))continue;
                 y=graceBaseline(a,m->t,m->startGrace)+(pitchCenter(a,m->t)-m->pitch)*5;
                 y2=graceBaseline(a,m->end,m->endGrace)+(pitchCenter(a,m->end)-m->pitch)*5;
-                if(m->edge>=0&&!m->startGrace)x+=tieHead(a,m->t,m->pitch);
-                if(m->edge<=0&&!m->endGrace)end+=tieHead(a,m->end,m->pitch);
-                int inset=min(penStyle.tieInset+(l->n>1||r->n>1?5:0),max(0,(end-x-5)/2));
-                if(m->edge>=0)x+=inset;
-                if(m->edge<=0)end-=inset;
+                int left=m->edge<0?0:tieAnchor(a,m->t,m->startGrace,l,m->pitch,side,1,&x);
+                int right=m->edge>0?0:tieAnchor(a,m->end,m->endGrace,r,m->pitch,side,-1,&end);
+                int inset=penStyle.tieInset+(l->n>1||r->n>1?5:0);
+                if(m->edge>=0)left=max(left,inset);
+                if(m->edge<=0)right=max(right,inset);
+                /* Leave a visible span on compressed systems. The normal
+                   per-handle and group deltas are applied afterwards. */
+                int room=max(0,end-x-5);
+                if(left+right>room){
+                    left=MulDiv(left,room,left+right);right=room-left;
+                }
+                x+=left;end-=right;
             }
             if(voice(a)&&!tie){
                 if(written(l)<WHOLE&&endpointUp(a,m->t,m->startGrace)==(side<0))y+=side*style.stem;

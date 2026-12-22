@@ -2161,6 +2161,17 @@ static int test(HWND win){
         key(VK_TAB,0);
     }
     s.t=512;anchor=0;line(win,"TIE");CHECK(nmarks==3&&marks[1].side==1);
+    {
+        int off=penStyle.tieOffset;penStyle.tieOffset=4;
+        CHECK(tieStemInset(a,pitches[2],-1,1,1,12,0)==9);
+        CHECK(tieStemInset(a,pitches[1],1,1,1,12,0)==9);
+        CHECK(!tieStemInset(a,pitches[0],1,1,1,12,0));
+        CHECK(!tieStemInset(a,pitches[1],1,-1,1,12,0));
+        CHECK(tieStemInset(a,pitches[1],-1,-1,0,12,0)==9);
+        CHECK(!tieStemInset(a,pitches[2],-1,-1,0,12,0));
+        CHECK(!tieStemInset(a,pitches[2],-1,1,1,12,11));
+        penStyle.tieOffset=off;
+    }
     key(UNDO_EDIT,0);CHECK(!nmarks);
     a[0].stem=a[512].stem=-1;
     s.t=0;anchor=512;line(win,"TIE");CHECK(nmarks==3&&marks[1].side==-1);
