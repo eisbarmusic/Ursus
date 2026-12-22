@@ -143,11 +143,26 @@ static int extraSignSpace(int a,int t){
 /* Widths in tenths of a local staff space, measured once at the nominal
    em. Use the same column rule as the painter, independent of view zoom. */
 static int signAdvance[5]={8,6,9,10,14},clefAdvance[C_COUNT]={27,28,27,27,13};
+static int chordHeadAdvance[3]={17,13,13};
+/* Accidentals are placed to the left of the outermost head, not the
+   rhythmic centre. A chain of seconds occupies just two head columns. */
+static int displacedHeadLeft(int a,int t){
+    Event *e=&s.notes[a][t];
+    if(e->n<2)return 0;
+    for(int j=0;j<e->n;j++)if(chordShift(e,j,0)<0){
+        if(stemPointsUp(a,t))return 0;
+        int d=written(e);
+        int w=chordHeadAdvance[d>=WHOLE?0:d>=WHOLE/2?1:2];
+        if(e->cue)w=MulDiv(w,cuePercent,100);
+        return max(0,w-1);
+    }
+    return 0;
+}
 static int signReach(int a,int t,int gap){
     Event *e=&s.notes[a][t];
     int cols[MAXNOTES],width[MAXNOTES+1]={0},n=signColumns(e,cols);
     if(!n)return 0;
-    int reach=extraSignSpace(a,t);
+    int reach=extraSignSpace(a,t)+displacedHeadLeft(a,t);
     for(int j=0;j<e->n;j++)if(cols[j]){
         int k=e->accidental[j]-0xe260;
         int w=(unsigned)k<5?signAdvance[k]:9;

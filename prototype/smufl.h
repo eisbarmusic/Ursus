@@ -91,6 +91,10 @@ static int loadMusic(void){
         }
         if(ok){
             SIZE size;
+            for(int j=0;j<3;j++){
+                WCHAR code=0xe0a2+j;
+                if(GetTextExtentPoint32W(screen,&code,1,&size)&&size.cx>0)chordHeadAdvance[j]=size.cx;
+            }
             for(int j=0;j<5+C_COUNT;j++){
                 WCHAR code=j<5?0xe260+j:clefs[j-5].glyph;
                 if(GetTextExtentPoint32W(screen,&code,1,&size)&&size.cx>0){

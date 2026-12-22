@@ -2518,6 +2518,33 @@ static int test(HWND win){
     CHECK(clefSlot(&a[WHOLE],1)==MulDiv(clefAdvance[1],style.small,100)+10);
     layout(100,185);
     CHECK(lines[0][1]-xpos[0][WHOLE/2]>=scaled(0,clefSlot(&a[WHOLE],1))+7+style.tightGap);
+    /* A down-stem second moves all accidental columns left, even if
+       the displaced head itself carries no sign. Test actual paint bounds. */
+    {
+        Event *ch=a+WHOLE;ch->clef=0;ch->n=3;
+        ch->p[0]=33;ch->p[1]=34;ch->p[2]=36;
+        ch->accidental[0]=0;ch->accidental[1]=ch->accidental[2]=0xe261;
+        ch->stem=1;layout(100,950);
+        int plain=signReach(0,WHOLE,style.normalGap);
+        CHECK(!displacedHeadLeft(0,WHOLE));
+        ch->stem=-1;
+        CHECK(signReach(0,WHOLE,style.normalGap)==plain+chordHeadAdvance[2]-1);
+        for(int narrow=0;narrow<2;narrow++){
+            layout(100,narrow?185:950);
+            int gap=onsetGap[0][WHOLE];
+            CHECK(xpos[0][WHOLE]-lines[0][1]>=rules[BL_SINGLE].width+
+                scaled(0,6+signReach(0,WHOLE,gap)+gap));
+        }
+        InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+        int found=0;
+        for(int i=0;i<signCount;i++)if(signHits[i].a==0&&signHits[i].t==WHOLE){
+            CHECK(signHits[i].bounds.left+1>=scoreX(lines[0][1]+rules[BL_SINGLE].width));
+            found++;
+        }
+        CHECK(found==2);
+        ch->cue=1;CHECK(displacedHeadLeft(0,WHOLE)==MulDiv(chordHeadAdvance[2],cuePercent,100)-1);
+        ch->cue=0;ch->p[1]=35;ch->p[2]=37;CHECK(!displacedHeadLeft(0,WHOLE));
+    }
     /* Equal quarters must have the same closing interval at simple,
        repeat and system-final rules, measured to the leftmost ink. */
     clearSlices();cfg=initial;cfg.bars=3;cfg.rule[0][2]=BL_BOTH;cfg.rule[0][3]=BL_FINAL;reset();
