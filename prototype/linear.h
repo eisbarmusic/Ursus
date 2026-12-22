@@ -90,13 +90,14 @@ static void drawLinear(int i,int x,int end,int origin){
     if(ottava(m)){
         /* Independent anchors share delta[0]. Delta[3] moves only the
            label, delta[4] translates the shaft and both hooks. */
-        int ht=MulDiv(62,scale,100),chars=lstrlenA(m->text);
+        int ht=MulDiv(93,scale,100),chars=lstrlenA(m->text);
         font=CreateFontA(-ht,0,0,0,600,TRUE,0,0,DEFAULT_CHARSET,0,0,0,0,"Times New Roman");
         SelectObject(dc,font);SetTextColor(dc,INK);SetBkMode(dc,TRANSPARENT);SetTextAlign(dc,TA_LEFT|TA_BASELINE);
         SIZE sz={0};GetTextExtentPoint32A(dc,m->text,chars,&sz);
         POINT at=placed(i,3,x*4,y*4,origin);
         int inset=min(sz.cx+12,max(0,(end-x)*4-24));
-        at.x+=inset-sz.cx-12;at.y+=ht/3;
+        /* TA_BASELINE puts the text on the shaft before the independent offsets. */
+        at.x+=inset-sz.cx-12;
         TextOutA(dc,at.x,at.y,m->text,chars);
         SetRect(&bounds[i],at.x,at.y-ht,at.x+sz.cx,at.y+ht/5);
         LPtoDP(dc,(POINT *)&bounds[i],2);

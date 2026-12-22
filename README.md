@@ -1,12 +1,14 @@
 # Ursus Music Engraving System
 
-[Ursus R0.2.1](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1) is the current Windows alpha. [Source revision](https://github.com/eisbarmusic/Ursus/tree/R0.2.1)
+**[Download the latest Windows build (portable ZIP)](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip)** · [Windows installer](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) · [Release notes and earlier builds](https://github.com/eisbarmusic/Ursus/releases)
 
-[Windows setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) · [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip) · [All downloads](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1)
+The current alpha is [R0.2.1](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1). Use Help > About to identify your build. The file BUILD.txt in the download links to its exact source revision and test run.
 
 [Spacing test guide](docs/SPACING_TESTS.md) · [Spacing rules](docs/SPACING.md)
 
 ## R0.2.1 testing notes
+
+Use `OTT 8va` or `OTT 15 BELOW` for octave lines. Click once to move an ottava or tuplet together. Double-click a component to move it independently. New ottavas, dashed hooks and fixed-gap overrides require slice format 20. Keep copies for build 42.
 
 Press **F1** to search the command index. Replace names in angle brackets with your values. [Command guide](docs/COMMAND_INDEX.md)
 

@@ -2501,6 +2501,13 @@ static int test(HWND win){
     CHECK(applyTarget(lin20,0,0,-1,0,LIN,48,0,&mod20));
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(markVisible[6]&&bounds[6].right>bounds[6].left);
+    /* Label bounds run from baseline - height to baseline + height/5.
+       Check both placements and the numeric variant in device space. */
+    for(int i=4;i<=6;i++){
+        RECT box=bounds[i];int h=box.bottom-box.top;
+        CHECK(h>0&&magnitude(box.bottom-h/6-grips[i][1].y)<=1);
+        CHECK(grips[i][3].y<grips[i][1].y);
+    }
     {
         POINT q=grips[6][3];LPARAM at=MAKELPARAM(q.x,q.y);
         SendMessageA(win,WM_LBUTTONDOWN,MK_LBUTTON,at);

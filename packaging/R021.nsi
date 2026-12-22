@@ -3,7 +3,7 @@ RequestExecutionLevel user
 SetCompressor /SOLID lzma
 Name "Ursus R0.2.1 (build ${BUILD})"
 OutFile "Ursus-R0.2.1-Setup.exe"
-InstallDir "$LOCALAPPDATA\Ursus\R0.2.1"
+InstallDir "$LOCALAPPDATA\Ursus\R0.2.1-build-${BUILD}"
 ShowInstDetails show
 !include "MUI2.nsh"
 

@@ -1,7 +1,7 @@
 name: Windows prototype
 on:
   push:
-    branches: [main, fix/spacing-and-glyphs, preview/ottava-lines]
+    branches: [main, fix/spacing-and-glyphs]
   workflow_dispatch:
 permissions:
   contents: read
@@ -104,7 +104,7 @@ jobs:
             Ursus-R0-Windows.zip.sha256
           retention-days: 7
       - name: Build and test the per-user installer
-        if: github.repository == 'eisbarmusic/Ursus' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Ursus R0.2.1 (alpha 0.2.1)'
+        if: github.repository == 'eisbarmusic/Ursus' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Windows update for Ursus R0.2.1'
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -137,12 +137,13 @@ jobs:
           Get-ChildItem assets -File | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLowerInvariant())  $($_.Name)" } | Set-Content SHA256SUMS.txt -Encoding ascii
           Move-Item SHA256SUMS.txt assets
       - uses: actions/upload-artifact@v4
-        if: github.repository == 'eisbarmusic/Ursus' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Ursus R0.2.1 (alpha 0.2.1)'
+        if: github.repository == 'eisbarmusic/Ursus' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Windows update for Ursus R0.2.1'
         with:
           name: verified-downloads
           path: assets/
   publish:
-    if: github.repository == 'eisbarmusic/Ursus' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Ursus R0.2.1 (alpha 0.2.1)'
+    concurrency: publish-r021
+    if: github.repository == 'eisbarmusic/Ursus' && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Publish Windows update for Ursus R0.2.1'
     needs: windows
     runs-on: ubuntu-latest
     permissions:
@@ -162,22 +163,66 @@ jobs:
           (cd assets && sha256sum -c SHA256SUMS.txt)
 
           tag=R0.2.1
-          cat > notes.md <<'NOTES'
-          **Windows alpha 0.2.1**
+          source="$tag-build-$GITHUB_RUN_NUMBER"
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh release view "$tag" --json name,isDraft,isPrerelease > prior.json
+          jq -e '(.isDraft == false) and .isPrerelease' prior.json
+          previous=$(jq -r '.name' prior.json | sed -nE 's/.*\(build ([0-9]+)\)$/\1/p')
+          [[ "$previous" =~ ^[0-9]+$ && "$previous" -lt "$GITHUB_RUN_NUMBER" ]]
+          # Keep the original tag immutable and record the precise source of each update.
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$source" > ref.json 2>/dev/null; then
+            gh api --method POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$source" -f sha="$GITHUB_SHA" > ref.json
+          fi
+          test "$(jq -r .object.sha ref.json)" = "$GITHUB_SHA"
+          # Verify and archive the prior downloads before refreshing the stable names.
+          mkdir prior archive
+          for file in assets/*; do
+            name=$(basename "$file")
+            gh release download "$tag" -p "$name" -D prior
+          done
+          (cd prior && sha256sum -c SHA256SUMS.txt)
+          for file in prior/*.exe prior/*.zip; do
+            cp "$file" "archive/build-$previous-$(basename "$file")"
+          done
+          (cd archive && sha256sum *.exe *.zip > "build-$previous-SHA256SUMS.txt")
+          for file in archive/*; do
+            name=$(basename "$file")
+            if ! gh release download "$tag" -p "$name" -D saved 2>/dev/null; then
+              gh release upload "$tag" "$file"
+              gh release download "$tag" -p "$name" -D saved
+            fi
+            cmp "$file" "saved/$name"
+          done
+          (cd saved && sha256sum -c "build-$previous-SHA256SUMS.txt")
+          rollback() {
+            echo 'Restoring the previous verified downloads'
+            gh release upload "$tag" prior/* --clobber
+          }
+          trap rollback ERR
+          gh release upload "$tag" assets/* --clobber
+          for file in assets/*; do
+            name=$(basename "$file")
+            gh release download "$tag" -p "$name" -D check
+            cmp "$file" "check/$name"
+          done
+          (cd check && sha256sum -c SHA256SUMS.txt)
+          cat > notes.md <<NOTES
+          **Windows alpha 0.2.1 · build $GITHUB_RUN_NUMBER**
 
-          - [Setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) installs in a new writable folder without administrator rights.
-          - [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip) includes fonts, settings, examples and manuals. Extract the entire archive.
-          - Ursus.exe alone needs the other files from the matching package. The downloads are unsigned. SHA256SUMS.txt covers all three binaries.
+          - [Download the latest Windows ZIP](https://github.com/$GH_REPO/releases/download/$tag/Ursus-R0.2.1-Windows.zip) and extract the entire folder.
+          - [Windows installer](https://github.com/$GH_REPO/releases/download/$tag/Ursus-R0.2.1-Setup.exe) creates a separate folder for this build without administrator rights.
+          - Ursus.exe alone needs the matching fonts and settings. The binaries are unsigned. SHA256SUMS.txt covers the current build. Older downloads carry their build number.
 
-          Press F1 to find commands by name, shortcut or purpose. Angle brackets describe the arguments to replace. Grace and cue editing now uses familiar note commands. House Style includes reduced beam thickness and ledger line controls.
+          Use OTT 8va or OTT 15 BELOW for octave lines. The label is 50% larger than in the preview and aligns with the dashed line at its baseline. Click once to move an ottava or tuplet together. Double-click to edit a component. Alt+Enter offers dashed hooks and automatic gap fitting.
 
-          **Save a copy first.** Grace beams and extended grace edits can require slice format 19, which R0.2.0 cannot read. Windows NT 4.0 remains unverified.
+          Systemic barlines match normal single barlines. Stacked accidentals clear displaced noteheads at the barline. House Style > Ties sets the tie stem gap, initially 0.5 sp.
 
-          [Command guide](https://github.com/eisbarmusic/Ursus/blob/R0.2.1/docs/COMMAND_INDEX.md) · [Changelog](https://github.com/eisbarmusic/Ursus/blob/R0.2.1/CHANGELOG.md)
+          **Save a copy first.** Ottavas, dashed hooks and fixed-gap overrides require slice format 20, which build 42 cannot open. Windows NT 4.0 remains unverified.
+
+          [Build source](https://github.com/$GH_REPO/tree/$source) · [Command guide](https://github.com/$GH_REPO/blob/$source/docs/COMMAND_INDEX.md) · [Changelog](https://github.com/$GH_REPO/blob/$source/CHANGELOG.md)
+
+          GitHub's automatic source archives refer to the original R0.2.1 tag (build 42). Use the build source link above for this update.
           NOTES
-          gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease --title "Ursus R0.2.1 · Windows alpha 0.2.1 (build $GITHUB_RUN_NUMBER)" --notes-file notes.md assets/*
-          gh release download "$tag" -D check
-          for f in assets/*; do cmp "$f" "check/$(basename "$f")"; done
-          gh release edit "$tag" --draft=false --prerelease
-          test "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
-          gh release view "$tag" --json isDraft,isPrerelease,assets | jq -e '(.isDraft == false) and .isPrerelease and (.assets | length == 4)'
+          gh release edit "$tag" --title "Ursus R0.2.1 · Windows alpha 0.2.1 (build $GITHUB_RUN_NUMBER)" --notes-file notes.md
+          trap - ERR
+          gh release view "$tag" --json name,isDraft,isPrerelease,assets | jq -e --arg run "$GITHUB_RUN_NUMBER" '(.isDraft == false) and .isPrerelease and (.name | endswith("(build " + $run + ")")) and (.assets | length >= 8)'

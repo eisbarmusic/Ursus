@@ -6,6 +6,13 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
+## R0.2.1 | Windows update after build 42
+
+- OTT adds lettered and numeric octave lines. Labels are 50% larger than the preview and their baseline sits on the line by default. In Engrave, single-click to move a group and double-click to edit an individual part of an ottava or tuplet.
+- Dashed lines fit their gaps to the hooks by default. Alt+Enter offers dashed hooks and an option to keep the exact nominal gap.
+- Systemic barlines match single barlines. Accidentals clear displaced chord heads at barlines. House Style > Ties controls stem clearance, initially 0.5 sp.
+- Save copies for earlier builds. Ottavas, dashed hooks and opting out of gap fitting need slice format 20. Build 42 cannot open these slices.
+
 ## R0.2.1 | Alpha 0.2.1
 
 Press **F1** to search the command index. Replace names in angle brackets with your values. [Command guide](docs/COMMAND_INDEX.md)

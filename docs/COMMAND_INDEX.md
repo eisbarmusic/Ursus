@@ -38,7 +38,7 @@ Select a span, or enter the command on the first note and press Enter at the oth
 
 The spellings 8vb, 15mb and 22mb also work. OTT is an engraving mark and leaves pitches unchanged. LIN keeps its centered label.
 
-In Engrave, click once and drag the whole ottava or tuplet. Double-click and drag the label, line, number or bracket to move it separately. Double-click a line endpoint to reshape the line. Tab cycles editing handles. X flips placement. The ottava label remains editable in Properties.
+In Engrave, click once and drag the whole ottava or tuplet. Double-click and drag the label, line, number or bracket to move it separately. Double-click a line endpoint to reshape the line. Tab cycles editing handles. X flips placement. The ottava label starts on the baseline of the dashed line. Double-click the label to adjust it independently or edit its text in Properties.
 
 Press Alt+Enter on a line and select Dashed. **Fit dash gaps to hooks** is on by default. Ursus keeps the dash length and chooses the nearest even gap that puts ink at both ends of the span. A span too short for two dashes and a gap becomes a single stroke. Turn fitting off to keep exactly the entered gap. **Dashed hooks** is independent and off by default. Hooks start with ink at the corner and follow the shaft spacing. A hook shorter than one dash remains solid.
 
