@@ -66,11 +66,12 @@ static void statusLine(char *b,int width){
         Mark *m=marks+selected;
         const char *names[]={"","Slur","Flat slur","Tie","Articulation","Dynamic","Text","Ornament","Crescendo","Diminuendo","Arpeggio","Glissando","Portamento","Line","Spacer","Staff label"};
         const char *parts[]={"Shoulders","Start","Left shoulder","Right shoulder","End","Whole"};
-        const char *part=m->kind<=TIE?parts[handle]:handle==1?"Start":handle==2?"End":"Whole";
+        const char *part=m->kind<=TIE?parts[handle]:ottava(m)&&handle==3?"Label":
+            ottava(m)&&handle==4?"Line":handle==1?"Start":handle==2?"End":"Whole";
         int j=handle==5?0:handle;
         POINT d=m->delta[j];
         spanLabel(pos,m->a,m->t,m->end);
-        wsprintfA(b,"%s   %s   %s   %s",mode,pos,names[m->kind],m->hidden?"Hidden":part);
+        wsprintfA(b,"%s   %s   %s   %s",mode,pos,ottava(m)?"Ottava":names[m->kind],m->hidden?"Hidden":part);
         if(m->kind==SPACER){formatSP(x,4*m->code);wsprintfA(b+lstrlenA(b),"   %s sp   SPR width to resize   Del removes",x);return;}
         if(m->kind<=TIE&&!handle){
             formatSP(x,m->delta[2].y);formatSP(y,m->delta[3].y);

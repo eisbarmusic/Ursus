@@ -13,6 +13,45 @@ static int axisLength(int dx,int dy){
     for(int i=0;i<4;i++)r=(r+(1000000+ratio*ratio)/r)/2;
     return max(1,MulDiv(big,r,1000));
 }
+/* With n gaps the pitch is (length - dash) / n. It decreases
+   monotonically, so compare the two neighbours of the ideal count.
+   Keep the pitch rational until positioning each dash to avoid drift. */
+typedef struct {int span,count,ink;} DashPlan;
+static DashPlan dashPlan(int length,int dash,int gap,int fit){
+    if(!fit)return (DashPlan){dash+gap,1,dash};
+    if(length<=2*dash)return (DashPlan){max(length,dash+gap),1,length};
+    int span=length-dash,pitch=dash+gap,n=max(1,span/pitch);
+    if(span>(n+1)*dash&&span>n*pitch&&
+       (long long)(span-n*pitch)*(n+1)>(long long)((n+1)*pitch-span)*n)n++;
+    return (DashPlan){span,n,dash};
+}
+static int dashAt(DashPlan plan,int j){return MulDiv(plan.span,j,plan.count);}
+static void dashRect(Axis *a,int x1,int y1,int x2,int y2){
+    POINT pts[]={along(a,x1,y1),along(a,x2,y1),along(a,x2,y2),along(a,x1,y2)};
+    Polygon(dc,pts,4);
+}
+static void dashedRun(Axis *axis,int lo,int hi,int startHook,int endHook,LineStyle q,unsigned flags,int thickness){
+    int fit=(startHook||endHook)&&!(flags&FIXED_GAP);
+    DashPlan plan=dashPlan(hi-lo,q.dash,q.gap,fit);
+    int left=thickness/2,right=thickness-left;
+    HGDIOBJ old=SelectObject(dc,GetStockObject(NULL_PEN));
+    for(int j=0;;j++){
+        int x=lo+dashAt(plan,j);if(x>=hi)break;
+        dashRect(axis,x,-left,min(hi,x+plan.ink),right);
+    }
+    /* Both hooks start in ink at their corner. Reuse the shaft pitch
+       and clip only the free tip. A short hook remains one stroke. */
+    for(int i=0;i<2;i++){
+        int h=i?endHook:startHook,x=i?hi:lo,dir=h<0?-1:1;
+        for(int j=0;h;j++){
+            int d=dashAt(plan,j);if(d>=magnitude(h))break;
+            int end=(flags&DASH_HOOKS)?min(magnitude(h),d+q.dash):magnitude(h);
+            dashRect(axis,x-left,j?dir*d:(h<0?right:-left),x+right,dir*end);
+            if(!(flags&DASH_HOOKS))break;
+        }
+    }
+    SelectObject(dc,old);
+}
 static void drawLinear(int i,int x,int end,int origin){
     Mark *m=marks+i;int a=m->a;
     Event *l=&s.notes[a][m->t],*r=&s.notes[a][m->end];
@@ -44,15 +83,29 @@ static void drawLinear(int i,int x,int end,int origin){
     LineStyle q=m->line;
     HPEN pen=CreatePen(PS_SOLID,max(2,MulDiv(4,scale,100)),INK);
     SelectObject(dc,pen);SelectObject(dc,GetStockObject(BLACK_BRUSH));
-    for(int j=0;j<2;j++){
-        int hook=j?q.endHook:q.startHook;
-        if(hook){
-            POINT segment[]={p[j+1],along(&axis,j?len:0,hook)};
-            Polyline(dc,segment,2);
-        }
-    }
     int blank=0;HFONT font=NULL;
-    if(*m->text){
+    if(ottava(m)){
+        /* Independent anchors share delta[0]. Delta[3] moves only the
+           label, delta[4] translates the shaft and both hooks. */
+        int ht=MulDiv(62,scale,100),chars=lstrlenA(m->text);
+        font=CreateFontA(-ht,0,0,0,600,TRUE,0,0,DEFAULT_CHARSET,0,0,0,0,"Times New Roman");
+        SelectObject(dc,font);SetTextColor(dc,INK);SetBkMode(dc,TRANSPARENT);SetTextAlign(dc,TA_LEFT|TA_BASELINE);
+        SIZE sz={0};GetTextExtentPoint32A(dc,m->text,chars,&sz);
+        POINT at=placed(i,3,x*4,y*4,origin);
+        int inset=min(sz.cx+12,max(0,(end-x)*4-24));
+        at.x+=inset-sz.cx-12;at.y+=ht/3;
+        TextOutA(dc,at.x,at.y,m->text,chars);
+        SetRect(&bounds[i],at.x,at.y-ht,at.x+sz.cx,at.y+ht/5);
+        LPtoDP(dc,(POINT *)&bounds[i],2);
+        p[3]=(POINT){at.x+sz.cx/2,at.y-ht/3};
+        bases[i][3].x+=inset-sz.cx/2-12;
+        p[1].x+=inset;bases[i][1].x+=inset;
+        bases[i][4]=bases[i][1];
+        for(int j=1;j<=2;j++){p[j].x+=m->delta[4].x;p[j].y+=m->delta[4].y;}
+        p[4]=p[0]=(POINT){(p[1].x+p[2].x)/2,(p[1].y+p[2].y)/2};
+        axis=(Axis){p[1],p[2].x-p[1].x,p[2].y-p[1].y};
+        len=axis.length=axisLength(axis.dx,axis.dy);
+    }else if(*m->text){
         int ax=magnitude(axis.dx),ay=magnitude(axis.dy);
         int t=MulDiv(min(ax,ay),1000,max(1,max(ax,ay)));
         int angle=MulDiv(t,450+MulDiv(156,1000-t,1000),1000);
@@ -72,9 +125,20 @@ static void drawLinear(int i,int x,int end,int origin){
         SetRect(&bounds[i],center.x-w,center.y-h,center.x+w,center.y+h);
         LPtoDP(dc,(POINT *)&bounds[i],2);
     }
+    if(q.pattern!=DASHED)for(int j=0;j<2;j++){
+        int hook=j?q.endHook:q.startHook;
+        if(hook){
+            POINT segment[]={p[j+1],along(&axis,j?len:0,hook)};
+            Polyline(dc,segment,2);
+        }
+    }
     for(int j=0;j<(blank?2:1);j++){
         int lo=j?len/2+blank:0,hi=blank&&!j?len/2-blank:len;
-        if(q.pattern==WAVY){
+        if(q.pattern==DASHED){
+            int width=max(2,MulDiv(4,scale,100));
+            if(!vectorMode&&!printingScore)width=max(width,MulDiv(40,sliceSpace(),zoom*staffSpace(a)));
+            dashedRun(&axis,lo,hi,j?0:q.startHook,hi==len?q.endHook:0,q,m->lineFlags,width);
+        }else if(q.pattern==WAVY){
             static const int wave[]={0,4,7,8,7,4,0,-4,-7,-8,-7,-4};
             int cycles=max(1,MulDiv(hi-lo,100,40*scale));
             int steps=min(24000,cycles*12);
@@ -92,7 +156,7 @@ static void drawLinear(int i,int x,int end,int origin){
             }
         }
     }
-    LPtoDP(dc,p,3);RestoreDC(dc,state);DeleteObject(pen);if(font)DeleteObject(font);
+    LPtoDP(dc,p,ottava(m)?5:3);RestoreDC(dc,state);DeleteObject(pen);if(font)DeleteObject(font);
     for(int k=0;k<=40;k++)trace[i][k]=(POINT){blend(p[1].x,p[2].x,25*k),blend(p[1].y,p[2].y,25*k)};
     markVisible[i]=1;
 }

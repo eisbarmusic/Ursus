@@ -30,6 +30,7 @@ static void swapBatch(int slot){
 }
 static void mirrorMark(Mark *m){
     m->side*=-1;
+    if(ottava(m)){m->line.startHook*=-1;m->line.endHook*=-1;}
     for(int j=0;j<5;j++)m->delta[j].y=-m->delta[j].y;
 }
 enum {DROP_EVENTS,DROP_MARKS,FLIP_RANGE,FLIP_MARKS,UP_RANGE,DOWN_RANGE,AUTO_RANGE,UNBEAM_RANGE,FLIP_STEMS};

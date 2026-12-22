@@ -58,7 +58,7 @@ static int readOffset(const char *v,int *out){
     *out=sign*n*unit/25;return magnitude(*out)<=50000;
 }
 enum {PT_MARK,PT_BEAM,PT_SIGN,PT_TEXTS,PT_NOTE,PT_STAFF};
-typedef struct {int type,a,t,x,y,side,cue,g,slash,kind,opening,hidden,member,pitch,value,dots;LineStyle line;char desc[512],dynamic[112];} Properties;
+typedef struct {int type,a,t,x,y,side,cue,g,slash,kind,opening,hidden,member,pitch,value,dots;LineStyle line;unsigned lineFlags;char desc[512],dynamic[112];} Properties;
 static int readTarget(Properties *p){
     ZeroMemory(p,sizeof *p);p->a=s.staff;p->t=s.t;
     if(staffActive()){
@@ -77,7 +77,7 @@ static int readTarget(Properties *p){
     }else if(selected>=0){
         Mark *m=marks+selected;
         p->a=m->a;p->t=m->t;p->kind=m->kind;p->side=m->side;p->cue=m->cue;p->hidden=m->hidden;
-        if(linear(m->kind))p->line=m->line;
+        if(linear(m->kind)){p->line=m->line;p->lineFlags=m->lineFlags;}
         if(m->kind==DYNAMIC||linear(m->kind))lstrcpyA(p->dynamic,m->text);
         POINT off=m->delta[handle==5?0:handle];
         if(!handle&&m->kind<=TIE)off=(POINT){0,0};
@@ -147,9 +147,9 @@ static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int op
     if(p.type==PT_MARK){
         Mark *m=marks+selected;
         nudgeMark(x-p.x,y-p.y,mirror);
+        if(linear(kind)){m->line=edit->line;m->lineFlags=edit->lineFlags;}
         if(side!=m->side)mirrorMark(m);
         m->cue=cue;m->kind=kind;m->hidden=edit->hidden;
-        if(linear(kind))m->line=edit->line;
         if(kind==DYNAMIC||linear(kind))lstrcpyA(m->text,edit->dynamic);
         if(wedge(kind))m->code=opening/2;
     }else{
@@ -195,7 +195,7 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(msg==WM_INITDIALOG){
         p=*(Properties *)lp;
         SetWindowTextA(w,"Ursus - Properties");
-        SetWindowPos(w,NULL,0,0,440,linear(p.kind)?406:294,SWP_NOZORDER|SWP_NOMOVE);
+        SetWindowPos(w,NULL,0,0,440,linear(p.kind)?426:294,SWP_NOZORDER|SWP_NOMOVE);
         field(w,0,"STATIC",p.desc,12,10,404,SS_NOPREFIX|SS_ENDELLIPSIS);
         int beam=p.type==PT_BEAM,mark=p.type==PT_MARK;
         int relative=p.type==PT_TEXTS||(mark&&!handle&&p.kind<=TIE);
@@ -260,7 +260,7 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(p.type==PT_TEXTS)field(w,28,"BUTTON","Align to first label",12,104,200,BS_AUTOCHECKBOX);
         int bottom=209;
         if(linear(p.kind)){
-            bottom=320;
+            bottom=342;
             const char *choices[]={"Solid","Dashed","Dotted","Wavy"};
             for(int j=0;j<4;j++){
                 field(w,40+j,"BUTTON",choices[j],12+j*99,158,96,BS_AUTORADIOBUTTON|(j?0:WS_GROUP));
@@ -276,7 +276,11 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
                 field(w,0,"STATIC",headers[j],12+j*100,222,98,0);
                 field(w,45+j,"EDIT",val,12+j*100,242,90,ES_AUTOHSCROLL);
             }
-            field(w,0,"STATIC","Hooks in sp. Zero omits a hook. Negative reverses it.",12,276,402,0);
+            field(w,0,"STATIC","Hooks in sp. Zero omits a hook. Negative reverses it.",12,272,402,0);
+            field(w,49,"BUTTON","Dashed hooks",12,298,142,BS_AUTOCHECKBOX|WS_GROUP);
+            field(w,50,"BUTTON","Fit dash gaps to hooks",168,298,236,BS_AUTOCHECKBOX);
+            CheckDlgButton(w,49,!!(p.lineFlags&DASH_HOOKS));
+            CheckDlgButton(w,50,!(p.lineFlags&FIXED_GAP));
         }
         if(enabled||(s.preview&&p.type==PT_NOTE))field(w,29,"BUTTON","Zero fields",12,bottom,100,BS_PUSHBUTTON);
         field(w,IDOK,"BUTTON","Apply",213,bottom,96,BS_DEFPUSHBUTTON);
@@ -292,6 +296,8 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(linear(p.kind)){
         for(int j=0;j<4;j++)if(IsDlgButtonChecked(w,40+j))edit.line.pattern=j;
         GetDlgItemTextA(w,44,edit.dynamic,sizeof edit.dynamic);
+        edit.lineFlags=(p.lineFlags&OTTAVA)|(IsDlgButtonChecked(w,49)?DASH_HOOKS:0)|
+            (IsDlgButtonChecked(w,50)?0:FIXED_GAP);
         if(!fieldValue(w,45,&edit.line.dash)||!fieldValue(w,46,&edit.line.gap)||
            !fieldValue(w,47,&edit.line.startHook)||!fieldValue(w,48,&edit.line.endHook)||!validLine(edit.line)){
             MessageBoxA(w,"Dash and gap must be 0.05 to 20 sp. Hooks may be -20 to 20 sp.","Line",MB_OK);return TRUE;

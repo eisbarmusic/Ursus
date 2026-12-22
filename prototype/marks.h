@@ -44,7 +44,21 @@ typedef struct {
     LineStyle line;
     int edge; /* -1 from previous, +1 to next. Both ticks stay on the real event. */
     unsigned short startGrace,endGrace;
+    unsigned lineFlags; /* Appended in slice 20. Zero keeps automatic fitting on. */
 } Mark;
+enum {OTTAVA=1,DASH_HOOKS=2,FIXED_GAP=4};
+static int ottava(const Mark *m){return m->kind==LIN&&(m->lineFlags&OTTAVA);}
+static const char *octaveLabels[]={"8va","8ba","8vb","15ma","15ba","15mb","22ma","22ba","22mb","8","15","22"};
+static int octaveIndex(const char *v){
+    for(unsigned j=0;j<sizeof octaveLabels/sizeof *octaveLabels;j++)
+        if(!lstrcmpiA(v,octaveLabels[j]))return (int)j;
+    return -1;
+}
+static int octaveSide;
+static void setOctave(Mark *m,int side){
+    m->lineFlags|=OTTAVA;m->side=side;
+    m->line=(LineStyle){DASHED,40,20,0,-side*40};
+}
 #define OLD_MARK_SIZE ((unsigned)FIELD_OFFSET(Mark,rich))
 static int wedge(int kind){return kind==CRESC||kind==DIMIN;}
 static Mark marks[MAXMARK];
@@ -439,6 +453,7 @@ static int addMark(int kind,int a,int t,int end,int code,const char *text){
     if(linear(kind))m->line=lineDefaults(kind);
     freezeLineHeight(m);
     if(text)lstrcpynA(m->text,text,sizeof m->text);
+    if(kind==LIN&&text&&octaveSide&&octaveIndex(text)>=0)setOctave(m,octaveSide);
     if(kind==WORDS&&text&&*text){
         RichLabel *q=&m->rich;
         if(MultiByteToWideChar(CP_ACP,0,m->text,-1,q->chars,256)){
@@ -902,11 +917,23 @@ static int markCommand(const char *v,const char *original){
         marks[i].code=width;selectMark(i);
         notice="Spacer before onset    SPR width to resize    SPR 0 to remove";return 1;
     }
+    if(!lstrcmpA(v,"OTT")||!prefix4(v,"OTT ")){
+        char arg[32];lstrcpynA(arg,v[3]?v+4:"8va",sizeof arg);
+        char *place=arg;while(*place&&*place!=' ')place++;
+        if(*place)*place++=0;
+        int j=octaveIndex(arg);
+        if(j<0||(*place&&lstrcmpA(place,"ABOVE")&&lstrcmpA(place,"BELOW"))){
+            notice="Use OTT 8va, 8ba, 15ma, 15mb, 22ma or a number with ABOVE or BELOW.";return 1;
+        }
+        octaveSide=*place?(!lstrcmpA(place,"BELOW")?1:-1):(j<9&&j%3?1:-1);
+        lstrcpyA(lineText,octaveLabels[j]);beginRange(LIN);return 1;
+    }
     if(boundaryMark(v))return 1;
     static const char *verbs[]={"ARP","GLI","POR","LIN"};
     for(int j=0;j<4;j++)if(lstrlenA(v)>=3&&(!v[3]||v[3]==' ')&&v[0]==verbs[j][0]&&v[1]==verbs[j][1]&&v[2]==verbs[j][2]){
         int kind=ARP+j;
         lstrcpynA(lineText,v[3]&&original?original+4:kind==GLI?"gliss.":kind==POR?"port.":"",sizeof lineText);
+        octaveSide=0; /* LIN retains generic, centered text, including legacy LIN 8va. */
         if(!lstrcmpA(lineText,"-"))lineText[0]=0;
         if(kind==ARP){
             startFromTail();

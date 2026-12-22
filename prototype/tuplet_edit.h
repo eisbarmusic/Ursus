@@ -13,6 +13,7 @@ static void tremHandle(int a,int t,int part,int x,int y,int limit){
         RestoreDC(dc,state);
     }
 }
+static int tupleWhole;
 static POINT tupleMouse;
 static Event tupleOriginal;
 static int tupleOffset(Event *e,int inner,int k){
@@ -38,7 +39,7 @@ static void tupleRegion(int a,int t,int inner,int part,int x,int y,int w,int h){
 }
 static void tuplePaint(int a,int t,int inner,int last,int l,int r,Event *e,int below){
     int sel=!assembly&&!setup&&s.preview&&!vectorMode&&!printingScore&&tupleStaff==a&&tupleTick==t&&tupleInner==inner;
-    COLORREF blue=RGB(0,100,225),ink=sel&&tuplePart?blue:INK;
+    COLORREF blue=RGB(0,100,225),ink=sel&&(tupleWhole||tuplePart)?blue:INK;
     int nx=tupleOffset(e,inner,0),ny=tupleOffset(e,inner,1);
     int bx=tupleOffset(e,inner,2),by=tupleOffset(e,inner,3);
     int hide=inner?e->innerHide:e->hideNumber,mode=inner?e->innerMode:e->bracketMode;
@@ -61,19 +62,20 @@ static void tuplePaint(int a,int t,int inner,int last,int l,int r,Event *e,int b
     RestoreDC(dc,state);
     if(!hide){
         SetViewportOrgEx(dc,p.x,p.y,NULL);
-        centered(0,0,0xe880+(inner?e->slot.n:e->actual),sel&&!tuplePart?blue:INK);
+        centered(0,0,0xe880+(inner?e->slot.n:e->actual),sel&&(tupleWhole||!tuplePart)?blue:INK);
     }
 }
-static int tuplePick(HWND win,int x,int y){
+static int tuplePick(HWND win,int x,int y,int element){
     POINT p={x,y};
     for(int part=0;part<=1;part++)for(int i=tupleCount-1;i>=0;i--){
         TupleHit h=tupleHits[i];
         if(h.part!=part||!PtInRect(&h.r,p)||(h.inner==2?s.notes[h.a][h.t].trem>=0:!s.notes[h.a][h.t].actual))continue;
         selected=editA=-1;clearMarked();cancelSpan();noteFocus=0;
         tupleStaff=s.staff=h.a;tupleTick=s.t=h.t;tuplePart=part;tupleInner=h.inner;
+        tupleWhole=h.inner!=2&&!element;
         tupleMouse=p;tupleOriginal=s.notes[h.a][h.t];tupleDrag=1;SetCapture(win);
         if(h.inner==2)tremLimit=tremLimits[i];
-        notice=h.inner==2?"TR2   Tab switches ends, Shift mirrors, Home resets":part?"Tuplet bracket   X flips, Arrows move, Home resets, Delete hides":"Tuplet number   Arrows move, Home resets, Delete hides";
+        notice=tupleWhole?"Tuplet   Drag together, double-click number or bracket to edit separately":h.inner==2?"TR2   Tab switches ends, Shift mirrors, Home resets":part?"Tuplet bracket   X flips, Arrows move, Home resets, Delete hides":"Tuplet number   Arrows move, Home resets, Delete hides";
         InvalidateRect(win,NULL,FALSE);return 1;
     }
     return 0;
@@ -82,6 +84,11 @@ static void tupleMove(Event *e,Event *base,int dx,int dy,int snap,int mirror){
     for(int i=0;i<2;i++){
         int k=tuplePart*2+i,d=i?dy:dx,v=tupleOffset(base,tupleInner,k);
         int value=d&&snap?snapUnit(v+d,grid):v+d;
+        if(tupleInner!=2&&tupleWhole){
+            int b=tupleOffset(base,tupleInner,k^2);
+            int shift=max(-480-min(v,b),min(480-max(v,b),value-v));
+            tupleSet(e,k^2,b+shift);value=v+shift;
+        }
         if(tupleInner==2){
             int other=k^2,b=base->tremDelta[other];
             if(!i){
@@ -119,20 +126,28 @@ static int tupleInput(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         int d=grid?grid:4;
         if(GetKeyState(VK_CONTROL)<0){tupleStaff=-1;return 0;}
         if(wp==VK_ESCAPE||wp==VK_RETURN)tupleStaff=-1;
-        else if(wp==VK_TAB)tuplePart=!tuplePart;
-        else if(wp=='X'&&tupleInner!=2&&tuplePart){
+        else if(wp==VK_TAB){tupleWhole=0;tuplePart=!tuplePart;}
+        else if(wp=='X'&&tupleInner!=2&&(tupleWhole||tuplePart)){
             if((lp&(1L<<30))||!saveBatch(a))return 1;
             if(tupleInner)e->innerMode^=TUP_FLIP;else e->bracketMode^=TUP_FLIP;
             draft.notes[a][t]=*e;
         }
         else if(wp==VK_HOME||wp==VK_DELETE||(wp=='H'&&tupleInner!=2)||(wp>=VK_LEFT&&wp<=VK_DOWN)){
             if(!saveBatch(a))return 1;
-            if(wp==VK_HOME){tupleSet(e,2*tuplePart,0);tupleSet(e,2*tuplePart+1,0);}
+            if(wp==VK_HOME){
+                for(int j=0;j<4;j++)if((tupleWhole&&tupleInner!=2)||j/2==tuplePart)tupleSet(e,j,0);
+            }
             else if(wp==VK_DELETE||wp=='H'){
                 if(tupleInner==2){e->trem=0;ZeroMemory(e->tremDelta,sizeof e->tremDelta);tupleStaff=-1;}
                 else{
+                if(tupleWhole){
+                    unsigned char *br=tupleInner?&e->innerMode:&e->bracketMode;
+                    unsigned char *num=tupleInner?&e->innerHide:&e->hideNumber;
+                    int show=(*br&3)==1&&*num;
+                    *br=(*br&TUP_FLIP)|(show?2:1);*num=!show;
+                }else{
                 unsigned char *mode=tupleInner?(tuplePart?&e->innerMode:&e->innerHide):(tuplePart?&e->bracketMode:&e->hideNumber);
-                *mode=(*mode&TUP_FLIP)|(((*mode&3)==1)?(tuplePart?2:0):1); }
+                *mode=(*mode&TUP_FLIP)|(((*mode&3)==1)?(tuplePart?2:0):1); }}
             }else tupleMove(e,e,d*((wp==VK_RIGHT)-(wp==VK_LEFT)),d*((wp==VK_DOWN)-(wp==VK_UP)),0,GetKeyState(VK_SHIFT)<0);
             draft.notes[a][t]=*e;
         }else{tupleStaff=-1;return 0;}

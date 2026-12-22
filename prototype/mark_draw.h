@@ -283,13 +283,15 @@ static void markHandles(void){
         POINT p=grips[i][wholeGrip(marks[i].kind)];box(p.x-4,p.y-4,9,9,TEAL);
     }
     if(!markVisible[selected])return;
-    for(int j=0;j<=(s.preview?lastGrip(marks[selected].kind):0);j++){
+    int oct=ottava(marks+selected);
+    for(int j=0;j<=(s.preview?(oct?4:lastGrip(marks[selected].kind)):0);j++){
+        if(oct&&((j==4&&handle!=4)||(!j&&handle==4)))continue;
         POINT p=grips[selected][j];
         if(j==5){
             box(p.x-5,p.y-5,11,11,TEAL);box(p.x-4,p.y-4,9,9,PAPER);
         }
         box(p.x-3,p.y-3,7,7,TEAL);
-        if(handle!=j)box(p.x-2,p.y-2,5,5,PAPER);
+        if(handle!=j&&!(oct&&!handle&&j==3))box(p.x-2,p.y-2,5,5,PAPER);
     }
 }
 static int cycleHit;
@@ -408,6 +410,7 @@ static void moveOnGrid(int dx,int dy,int mirror){
     POINT pos=bases[selected][j];
     if(m->kind==STAFFLABEL)pos=(POINT){0,0};
     pos.x+=m->delta[0].x;pos.y+=m->delta[0].y;
+    if(ottava(m)&&j<3){pos.x+=m->delta[4].x;pos.y+=m->delta[4].y;}
     if(j){pos.x+=m->delta[j].x;pos.y+=m->delta[j].y;}
     if(grid&&(dx||dy)){
         if(dx||m->kind!=STAFFLABEL)dx=snapUnit(pos.x+dx,grid)-pos.x;
@@ -425,7 +428,7 @@ static int markKey(int k,int shift){
         selected=-1;return 0;
     }
     Mark prior=*m;
-    int count=lastGrip(m->kind)+1,step=grid?grid:4;
+    int count=ottava(m)?5:lastGrip(m->kind)+1,step=grid?grid:4;
     if(k==VK_TAB)handle=(handle+(shift?count-1:1))%count;
     else if(k>=VK_LEFT&&k<=VK_DOWN)moveOnGrid(step*((k==VK_RIGHT)-(k==VK_LEFT)),step*((k==VK_DOWN)-(k==VK_UP)),shift);
     else if(k==VK_ESCAPE){

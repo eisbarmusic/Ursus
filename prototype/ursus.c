@@ -169,8 +169,8 @@ static void ruleStroke(int x,int y,int width,int height){
 }
 static void drawRule(int kind,int x,int top,int height,int staff){
     const Rule *r=rules+kind;
-    ruleStroke(x+r->thin,top,1,height);
-    if(r->second>=0)ruleStroke(x+r->second,top,1,height);
+    ruleStroke(x+r->thin,top,rules[BL_SINGLE].width,height);
+    if(r->second>=0)ruleStroke(x+r->second,top,rules[BL_SINGLE].width,height);
     if(r->thick>=0)ruleStroke(x+r->thick,top,5,height);
     if(staff<0)return;
     for(int i=0;i<2;i++){
@@ -376,7 +376,7 @@ static void staffFrame(int x,int right,int *posY,int systemic){
     for(int a=0;a<cfg.count;a++)if(!merged(a)&&!cfg.leftInset[a]&&!cfg.rightInset[a]){if(first<0)first=a;last=a;}
     if(systemic&&first>=0&&first!=last){
         int top=staffEdge(first,posY[first],-20),bottom=staffEdge(last,posY[last],21);
-        int l=scoreX(x),r=scoreX(x+2);
+        int l=scoreX(x),r=scoreX(x+rules[BL_SINGLE].width);
         if(vectorMode)addInkRect(p,types,&n,l,top,r,bottom);
         else{
             int state=deviceSpace();
@@ -847,6 +847,13 @@ static HMENU menus(void){
     AppendMenuA(lineMenu,MF_STRING,853,"Glissando\tGLI");
     AppendMenuA(lineMenu,MF_STRING,854,"Portamento\tPOR");
     AppendMenuA(lineMenu,MF_STRING,855,"Line with hooks...\tLIN");
+    HMENU octaves=CreatePopupMenu();
+    for(int i=0;i<COUNT_OF(octaveLabels)+3;i++){
+        char label[80];const char *v=octaveLabels[i<COUNT_OF(octaveLabels)?i:i-3];
+        wsprintfA(label,"%s%s\tOTT %s%s",v,i<9?"":i<12?" above":" below",v,i<12?"":" BELOW");
+        AppendMenuA(octaves,MF_STRING,960+i,label);
+    }
+    AppendMenuA(lineMenu,MF_POPUP,(UINT_PTR)octaves,"Ottava");
     AppendMenuA(curves,MF_STRING,731,"Diminuendo (DIM)");
     dyn=CreatePopupMenu();
     for(int i=12;i<22;i++)AppendMenuA(dyn,MF_STRING,730+i,markActions[i]+4);
@@ -1025,12 +1032,17 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             int x=(short)LOWORD(lp),y=(short)HIWORD(lp);
             signStaff=-1;
             dropStaffChoice();
-            if(s.preview&&!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&tuplePick(win,x,y))return 0;
+            if(s.preview&&!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&tuplePick(win,x,y,msg==WM_LBUTTONDBLCLK))return 0;
             if(!selecting&&(wp&MK_SHIFT)&&toggleMarkHit(x,y)){}
             else if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&staffHit(x,y,msg==WM_LBUTTONDBLCLK,1)){SetCapture(win);}
             else if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&hitSign(x,y)){SetCapture(win);}
             else if(!selecting&&!(wp&MK_SHIFT)&&hitMark(x,y)){
                 if(markedCount()>1)selectMark(selected);
+                if(ottava(marks+selected)&&!cycleHit){
+                    if(msg==WM_LBUTTONDOWN)handle=0;
+                    else if(PtInRect(&bounds[selected],(POINT){x,y}))handle=3;
+                    else if(!handle)handle=4;
+                }
                 if(!cycleHit&&msg==WM_LBUTTONDBLCLK&&(marks[selected].kind==WORDS||marks[selected].kind==STAFFLABEL))textDialog(win);
                 else if(s.preview&&!cycleHit){markDrag=1;SetCapture(win);}
             }
@@ -1245,6 +1257,17 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             if(wp==765){guides=!guides;CheckMenuItem(gridMenu,765,guides?MF_CHECKED:MF_UNCHECKED);}
             else{grid=grids[wp-760];CheckMenuRadioItem(gridMenu,760,764,wp,MF_BYCOMMAND);}
             InvalidateRect(win,NULL,FALSE);return 0;
+        }
+        if(wp==856||(wp>=960&&wp<960+COUNT_OF(octaveLabels)+3)){
+            if(!setup&&!assembly){
+                if(wp==856)insertSyntax("OTT <label>");
+                else{
+                    int i=wp-960;char v[40];
+                    wsprintfA(v,"OTT %s%s",octaveLabels[i<12?i:i-3],i<12?"":" BELOW");
+                    CharUpperBuffA(v,lstrlenA(v));markCommand(v,v);SetFocus(win);InvalidateRect(win,NULL,FALSE);
+                }
+            }
+            return 0;
         }
         if(wp>=850&&wp<=855){
             static const char *verbs[]={"ARP","GLI","POR","LIN"};
@@ -1585,6 +1608,12 @@ static int testSmallStrokes(void){
 }
 static int test(HWND win){
     CHECK(testSmallStrokes());
+    {
+        DashPlan p=dashPlan(197,40,20,1);
+        CHECK(p.count==3&&dashAt(p,3)==157&&dashAt(p,2)==105);
+        CHECK(dashAt(dashPlan(197,40,20,0),2)==120);
+        CHECK(dashPlan(60,40,20,1).ink==60);
+    }
     /* Audit every palette binding and the live command index without executing examples. */
     CHECK(COUNT_OF(pointNames)==COUNT_OF(symbols));
     for(int i=0;i<COUNT_OF(groups);i++){
@@ -2442,6 +2471,32 @@ static int test(HWND win){
     CHECK(hitMark(grips[3][2].x,grips[3][2].y)&&handle==2);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
     CHECK(openProject(path)&&DeleteFileW(path)&&nmarks==4&&marks[3].line.endHook==60&&a->xOffset==40);
+    CHECK(!marks[3].lineFlags);
+    if(!s.preview)preview();
+    s.t=192;anchor=0;line(win,"OTT 8ba");
+    CHECK(nmarks==5&&selected==4&&ottava(marks+4)&&marks[4].side==1&&marks[4].line.endHook==-40);
+    s.t=192;anchor=0;line(win,"OTT 15 BELOW");
+    CHECK(nmarks==6&&marks[5].side==1&&!lstrcmpA(marks[5].text,"15"));
+    s.t=192;anchor=0;line(win,"OTT 15ma");
+    CHECK(nmarks==7&&marks[6].side==-1&&marks[6].line.pattern==DASHED);
+    CHECK(readTarget(&lin20));mod20=lin20;mod20.lineFlags|=DASH_HOOKS;
+    CHECK(applyTarget(lin20,0,0,-1,0,LIN,48,0,&mod20));
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(markVisible[6]&&bounds[6].right>bounds[6].left);
+    {
+        POINT q=grips[6][3];LPARAM at=MAKELPARAM(q.x,q.y);
+        SendMessageA(win,WM_LBUTTONDOWN,MK_LBUTTON,at);
+        CHECK(markDrag&&selected==6&&!handle);SendMessageA(win,WM_LBUTTONUP,0,at);
+        SendMessageA(win,WM_LBUTTONDBLCLK,MK_LBUTTON,at);
+        CHECK(markDrag&&handle==3);SendMessageA(win,WM_LBUTTONUP,0,at);
+        nudgeMark(12,5,0);handle=4;nudgeMark(0,-9,0);handle=0;nudgeMark(8,0,0);
+        CHECK(marks[6].delta[3].x==12&&marks[6].delta[4].y==-9&&marks[6].delta[0].x==8);
+    }
+    marks[3].lineFlags=FIXED_GAP;
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==20);
+    CHECK(openProject(path)&&DeleteFileW(path)&&marks[3].lineFlags==FIXED_GAP&&
+        marks[6].lineFlags==(OTTAVA|DASH_HOOKS)&&marks[6].delta[3].x==12&&marks[6].delta[4].y==-9);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     /* A boundary clef occupies the outgoing bar, never the incoming
        accidental clearance. Check a reduced staff and a narrow natural. */
     clearSlices();cfg=initial;cfg.bars=2;cfg.ras[0]=1375;reset();
@@ -2968,7 +3023,10 @@ static int test(HWND win){
         CHECK(i<tupleCount);
         RECT r=tupleHits[i].r;int x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
         SendMessageA(win,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));
-        CHECK(tupleDrag&&tuplePart==part&&tupleStaff==0);
+        CHECK(tupleDrag&&tupleWhole&&tuplePart==part&&tupleStaff==0);
+        SendMessageA(win,WM_LBUTTONUP,0,MAKELPARAM(x,y));
+        SendMessageA(win,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(x,y));
+        CHECK(tupleDrag&&!tupleWhole&&tuplePart==part&&tupleStaff==0);
         SendMessageA(win,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x+10,y));
         SendMessageA(win,WM_LBUTTONUP,0,MAKELPARAM(x+10,y));
         CHECK(!tupleDrag&&tupleOffset(a,0,part*2)==40);
