@@ -21,7 +21,7 @@ static DashPlan dashPlan(int length,int dash,int gap,int fit){
     if(!fit)return (DashPlan){dash+gap,1,dash};
     if(length<=2*dash)return (DashPlan){max(length,dash+gap),1,length};
     int span=length-dash,pitch=dash+gap,n=max(1,span/pitch);
-    if(span>(n+1)*dash&&span>n*pitch&&
+    if(span>=(n+1)*(dash+1)&&span>n*pitch&&
        (long long)(span-n*pitch)*(n+1)>(long long)((n+1)*pitch-span)*n)n++;
     return (DashPlan){span,n,dash};
 }
@@ -33,6 +33,8 @@ static void dashRect(Axis *a,int x1,int y1,int x2,int y2){
 static void dashedRun(Axis *axis,int lo,int hi,int startHook,int endHook,LineStyle q,unsigned flags,int thickness){
     int fit=(startHook||endHook)&&!(flags&FIXED_GAP);
     DashPlan plan=dashPlan(hi-lo,q.dash,q.gap,fit);
+    /* A single solid span has no fitted gap to inherit on its hooks. */
+    DashPlan hookPlan=fit&&hi-lo<=2*q.dash?dashPlan(hi-lo,q.dash,q.gap,0):plan;
     int left=thickness/2,right=thickness-left;
     HGDIOBJ old=SelectObject(dc,GetStockObject(NULL_PEN));
     for(int j=0;;j++){
@@ -44,7 +46,7 @@ static void dashedRun(Axis *axis,int lo,int hi,int startHook,int endHook,LineSty
     for(int i=0;i<2;i++){
         int h=i?endHook:startHook,x=i?hi:lo,dir=h<0?-1:1;
         for(int j=0;h;j++){
-            int d=dashAt(plan,j);if(d>=magnitude(h))break;
+            int d=dashAt(hookPlan,j);if(d>=magnitude(h))break;
             int end=(flags&DASH_HOOKS)?min(magnitude(h),d+q.dash):magnitude(h);
             dashRect(axis,x-left,j?dir*d:(h<0?right:-left),x+right,dir*end);
             if(!(flags&DASH_HOOKS))break;
@@ -52,6 +54,7 @@ static void dashedRun(Axis *axis,int lo,int hi,int startHook,int endHook,LineSty
     }
     SelectObject(dc,old);
 }
+static POINT hookTips[MAXMARK][2];
 static void drawLinear(int i,int x,int end,int origin){
     Mark *m=marks+i;int a=m->a;
     Event *l=&s.notes[a][m->t],*r=&s.notes[a][m->end];
@@ -156,6 +159,9 @@ static void drawLinear(int i,int x,int end,int origin){
             }
         }
     }
+    hookTips[i][0]=along(&axis,0,q.startHook);
+    hookTips[i][1]=along(&axis,len,q.endHook);
+    LPtoDP(dc,hookTips[i],2);
     LPtoDP(dc,p,ottava(m)?5:3);RestoreDC(dc,state);DeleteObject(pen);if(font)DeleteObject(font);
     for(int k=0;k<=40;k++)trace[i][k]=(POINT){blend(p[1].x,p[2].x,25*k),blend(p[1].y,p[2].y,25*k)};
     markVisible[i]=1;

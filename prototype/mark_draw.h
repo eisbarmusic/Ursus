@@ -310,8 +310,8 @@ static int hitMark(int x,int y){
                 if(d<cost){best=i;grip=i==selected?j:wholeGrip(marks[i].kind);cost=d;}
             }
         }
-        if(marks[i].kind<=TIE||wedge(marks[i].kind)||linear(marks[i].kind))for(int k=1;k<=40;k++){
-            POINT a=trace[i][k-1],b=trace[i][k];
+        if(marks[i].kind<=TIE||wedge(marks[i].kind)||linear(marks[i].kind))for(int k=1;k<=(linear(marks[i].kind)?42:40);k++){
+            POINT a=k<=40?trace[i][k-1]:grips[i][k-40],b=k<=40?trace[i][k]:hookTips[i][k-41];
             int dx=b.x-a.x,dy=b.y-a.y;
             int t=dx||dy?MulDiv((x-a.x)*dx+(y-a.y)*dy,1000,dx*dx+dy*dy):0;
             t=max(0,min(1000,t));

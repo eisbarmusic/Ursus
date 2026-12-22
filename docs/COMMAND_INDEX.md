@@ -27,6 +27,23 @@ Press **F1** in Setup, Input, Engrave or Layout. You can also use Help > Command
 
 **Compatibility.** The short names SET, INP, ENG and LAY work alongside SETUP, INPUT, ENGRAVE and LAYOUT. ASM still opens Layout. Grace beams and extended grace edits may require slice format 19, which R0.2.0 cannot open. Keep a backup of scores when comparing builds.
 
+## Ottavas and dashed lines
+
+Select a span, or enter the command on the first note and press Enter at the other end. Use the Ottava submenu under Lines and arpeggios or type a command.
+
+| Placement | With letters | Numerals only |
+| --- | --- | --- |
+| Above | `OTT 8va`, `OTT 15ma`, `OTT 22ma` | `OTT 8`, `OTT 15`, `OTT 22` |
+| Below | `OTT 8ba`, `OTT 15ba`, `OTT 22ba` | `OTT 8 BELOW`, `OTT 15 BELOW`, `OTT 22 BELOW` |
+
+The spellings 8vb, 15mb and 22mb also work. OTT is an engraving mark and leaves pitches unchanged. LIN keeps its centered label.
+
+In Engrave, click once and drag the whole ottava or tuplet. Double-click and drag the label, line, number or bracket to move it separately. Double-click a line endpoint to reshape the line. Tab cycles editing handles. X flips placement. The ottava label remains editable in Properties.
+
+Press Alt+Enter on a line and select Dashed. **Fit dash gaps to hooks** is on by default. Ursus keeps the dash length and chooses the nearest even gap that puts ink at both ends of the span. A span too short for two dashes and a gap becomes a single stroke. Turn fitting off to keep exactly the entered gap. **Dashed hooks** is independent and off by default. Hooks start with ink at the corner and follow the shaft spacing. A hook shorter than one dash remains solid.
+
+Save a copy before sharing with older builds. Ottavas, dashed hooks and opting out of fitting require slice format 20, which R0.2.1 cannot open. Group movement of tuplets uses existing number and bracket offsets.
+
 ## Checks for testers
 
 - Open F1 from the command field with a half-written command, then cancel and verify the draft. Repeat from the score and the history list.

@@ -1613,6 +1613,7 @@ static int test(HWND win){
         CHECK(p.count==3&&dashAt(p,3)==157&&dashAt(p,2)==105);
         CHECK(dashAt(dashPlan(197,40,20,0),2)==120);
         CHECK(dashPlan(60,40,20,1).ink==60);
+        CHECK(dashPlan(22,7,2,1).count==1); /* No sub-unit gaps. */
     }
     /* Audit every palette binding and the live command index without executing examples. */
     CHECK(COUNT_OF(pointNames)==COUNT_OF(symbols));
@@ -2489,7 +2490,13 @@ static int test(HWND win){
         CHECK(markDrag&&selected==6&&!handle);SendMessageA(win,WM_LBUTTONUP,0,at);
         SendMessageA(win,WM_LBUTTONDBLCLK,MK_LBUTTON,at);
         CHECK(markDrag&&handle==3);SendMessageA(win,WM_LBUTTONUP,0,at);
-        nudgeMark(12,5,0);handle=4;nudgeMark(0,-9,0);handle=0;nudgeMark(8,0,0);
+        nudgeMark(12,5,0);
+        q=grips[6][0];at=MAKELPARAM(q.x,q.y);
+        SendMessageA(win,WM_LBUTTONDOWN,MK_LBUTTON,at);
+        CHECK(markDrag&&!handle);SendMessageA(win,WM_LBUTTONUP,0,at);
+        SendMessageA(win,WM_LBUTTONDBLCLK,MK_LBUTTON,at);
+        CHECK(markDrag&&handle==4);SendMessageA(win,WM_LBUTTONUP,0,at);
+        nudgeMark(0,-9,0);handle=0;nudgeMark(8,0,0);
         CHECK(marks[6].delta[3].x==12&&marks[6].delta[4].y==-9&&marks[6].delta[0].x==8);
     }
     marks[3].lineFlags=FIXED_GAP;
@@ -3024,7 +3031,11 @@ static int test(HWND win){
         RECT r=tupleHits[i].r;int x=(r.left+r.right)/2,y=(r.top+r.bottom)/2;
         SendMessageA(win,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));
         CHECK(tupleDrag&&tupleWhole&&tuplePart==part&&tupleStaff==0);
+        int number=tupleOffset(a,0,0),bracket=tupleOffset(a,0,2);
+        SendMessageA(win,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x+10,y));
+        CHECK(tupleOffset(a,0,0)==number+40&&tupleOffset(a,0,2)==bracket+40);
         SendMessageA(win,WM_LBUTTONUP,0,MAKELPARAM(x,y));
+        CHECK(tupleOffset(a,0,0)==number&&tupleOffset(a,0,2)==bracket);
         SendMessageA(win,WM_LBUTTONDBLCLK,MK_LBUTTON,MAKELPARAM(x,y));
         CHECK(tupleDrag&&!tupleWhole&&tuplePart==part&&tupleStaff==0);
         SendMessageA(win,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(x+10,y));
