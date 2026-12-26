@@ -253,9 +253,9 @@ static void drawStaff(int a,int x,int y,int right){
             staffMeter(a,slot,t,left+9,y,q.common,q.num,q.den);
         }
     }
+    endClip(signatureClip);
     }
     /* Underpaint the candidate so committed notes and lines stay black. */
-    endClip(signatureClip);
     if(!setup&&!s.preview&&a==s.staff)shadowNote(a,staffX(a,s.t),y);
     int last=tail(a);
     for(int t=0;t<last;){

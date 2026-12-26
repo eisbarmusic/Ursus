@@ -51,7 +51,7 @@ enum { MASK_STAFF=1,MASK_BAR=2,MASK_SIGNATURE=4,MASK_NOTE=8,MASK_REST=16,MASK_SI
     MASK_BEAM=64,MASK_TUPLET=128,MASK_CURVE=256,MASK_LINE=512,MASK_SYMBOL=1024,MASK_TEXT=2048,MASK_ALL=4095 };
 static int markMask(int k){
     return k<=TIE?MASK_CURVE:k==WORDS||k==DYNAMIC||k==STAFFLABEL?MASK_TEXT:
-        linear(k)||wedge(k)?MASK_LINE:MASK_SYMBOL;
+        linear(k)||k==CRESC||k==DIMIN?MASK_LINE:MASK_SYMBOL;
 }
 enum {OTTAVA=1,DASH_HOOKS=2,FIXED_GAP=4};
 static int ottava(const Mark *m){return m->kind==LIN&&(m->lineFlags&OTTAVA);}
