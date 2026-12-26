@@ -3,7 +3,7 @@
 enum { P_STAFF=1,P_CLEF,P_RAS,P_GAP,P_X,P_Y,P_CUE,P_HIDE,P_STEM,P_SIGN,P_LENGTH,
     P_WEIGHT,P_CLEAR,P_SLASH,P_EXEMPT,P_WIDTH,P_HEIGHT,P_PATTERN,P_DASH,P_SPACE,
     P_START,P_END,P_FIT,P_DASHHOOK,P_OPEN,P_DIRECTION,P_REACH,P_GROUP_HIDE,P_GROUP_CUE,
-    P_GROUP_EXEMPT,P_TUPLE,P_TARGET=100 };
+    P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_PART=60,P_TARGET=100 };
 typedef struct {int id,value;const char *name,*choices;} Cell;
 static Cell cells[48];
 static int cellCount,cellTop,cellPage,editing=-1,selectionKind=-1,inspectorBusy;
@@ -26,8 +26,14 @@ static const char *collectRows(void){
         if(a+1<cfg.count)row(P_GAP,"Gap below",4*cfg.gaps[a],NULL);
         return "Staves";
     }
-    if(tupleStaff>=0&&tupleInner<2){
+    if(tupleStaff>=0){
         Event *t=&s.notes[tupleStaff][tupleTick];
+        row(P_TUPLE_X,"X offset",tupleOffset(t,tupleInner,2*tuplePart),NULL);
+        row(P_TUPLE_Y,"Y offset",tupleOffset(t,tupleInner,2*tuplePart+1),NULL);
+        if(tupleInner==2){
+            row(P_PART+INK_TREM,"Tremolo",(t->partVisibility>>(2*INK_TREM))&3,"Inherit|Hidden|Visible");return "Tremolo";
+        }
+        row(P_TUPLE_FREE,"Tape exempt",(t->tupleExempt>>tupleInner)&1,boolList);
         row(P_TUPLE,"Hidden",(t->tupletHidden>>tupleInner)&1,boolList);
         return "Tuplet";
     }
@@ -67,6 +73,7 @@ static const char *collectRows(void){
     row(P_X,beam?"Left end":"X offset",p.x,NULL);
     if((!note&&p.type!=PT_SIGN)||rest||freeTip)row(P_Y,beam?"Right end":freeTip?"Stem tip":"Y offset",p.y,NULL);
     if(p.type==PT_SIGN){
+        row(P_SIGN_FREE,"Tape exempt",(e->signExempt>>signMember)&1,boolList);
         row(P_SIGN,"Visibility",(e->signVisibility>>(2*signMember))&3,"Inherit|Hidden|Visible");return "Accidental";
     }
     if(beam)p.hidden=p.g?(e->graceBeamHidden>>(p.g-1))&1:e->beamHidden;
@@ -78,6 +85,14 @@ static const char *collectRows(void){
     }
     if(beam||freeTip)row(P_STEM,"Stem",p.side+1,"Down|Auto|Up");
     if(freeTip&&!p.g)row(P_LENGTH,"Stem length",4*e->stemOverride,NULL);
+    if(note&&!rest&&!p.g){
+        static const char *names[]={"Head","Stem","Flag","Dots","Ledgers","Tremolo"};
+        for(int j=0;j<6;j++){
+            if((j==INK_FLAG&&(!freeTip||written(e)>=WHOLE/4))||(j==INK_STEM&&written(e)>=WHOLE)||
+               (j==INK_DOTS&&!e->dots)||(j==INK_TREM&&!e->trem))continue;
+            row(P_PART+j,names[j],(e->partVisibility>>(2*j))&3,"Inherit|Hidden|Visible");
+        }
+    }
     if(note&&p.g)row(P_SLASH,"Slash",p.slash,boolList);
     if(beam&&!p.g){
         row(P_WEIGHT,"Thickness",4*e->weightOverride,NULL);
@@ -119,10 +134,21 @@ static int setCell(int id,int v){
         if(id==P_GAP)cfg.gaps[a]=v/4;
         s.aligned=0;return 1;
     }
-    if(id==P_TUPLE){
+    if(id>=P_PART&&id<P_PART+6){
+        int a=tupleStaff>=0?tupleStaff:current.a,t=tupleStaff>=0?tupleTick:current.t;
+        if(!saveBatch(a))return 0;
+        int shift=2*(id-P_PART);Event *e=&s.notes[a][t];
+        e->partVisibility=(e->partVisibility&~(3u<<shift))|(v<<shift);draft.notes[a][t]=*e;return 1;
+    }
+    if(id==P_TUPLE||id==P_TUPLE_FREE||id==P_TUPLE_X||id==P_TUPLE_Y){
         if(tupleStaff<0||!saveBatch(tupleStaff))return 0;
         Event *e=&s.notes[tupleStaff][tupleTick];
-        e->tupletHidden=(e->tupletHidden&~(1<<tupleInner))|(v<<tupleInner);
+        if(id==P_TUPLE_X||id==P_TUPLE_Y){
+            Event orig=*e;
+            int d=v-tupleOffset(e,tupleInner,2*tuplePart+(id==P_TUPLE_Y));
+            tupleMove(e,&orig,id==P_TUPLE_X?d:0,id==P_TUPLE_Y?d:0,0,0);
+        }else if(id==P_TUPLE_FREE)e->tupleExempt=(e->tupleExempt&~(1<<tupleInner))|(v<<tupleInner);
+        else e->tupletHidden=(e->tupletHidden&~(1<<tupleInner))|(v<<tupleInner);
         draft.notes[tupleStaff][tupleTick]=*e;return 1;
     }
     if(id>=P_GROUP_HIDE&&id<=P_GROUP_EXEMPT){
@@ -166,12 +192,13 @@ static int setCell(int id,int v){
             unsigned bit=1u<<(id-P_TARGET);m->targets=(m->targets&~bit)|(v?bit:0);}
         return 1;
     }
-    if(id==P_SIGN||id==P_LENGTH||id==P_REACH||id==P_WEIGHT||id==P_CLEAR||id==P_EXEMPT||(id==P_HIDE&&p.type==PT_BEAM)){
+    if(id==P_SIGN_FREE||id==P_SIGN||id==P_LENGTH||id==P_REACH||id==P_WEIGHT||id==P_CLEAR||id==P_EXEMPT||(id==P_HIDE&&p.type==PT_BEAM)){
         if(id==P_LENGTH&&v&&(v%4||v<80||v>280))return 0;
         if(id==P_WEIGHT&&v&&(v%4||v<8||v>28))return 0;
         if(id==P_CLEAR&&v!=-1&&(v%4||v<0||v>200))return 0;
         if(id==P_REACH&&magnitude(v)>120)return 0;
         if(!saveBatch(p.a))return 0;
+        if(id==P_SIGN_FREE)e->signExempt=(e->signExempt&~(1<<signMember))|(v<<signMember);
         if(id==P_SIGN)e->signVisibility=(e->signVisibility&~(3u<<(2*signMember)))|((unsigned)v<<(2*signMember));
         if(id==P_LENGTH)e->stemOverride=v/4;
         if(id==P_WEIGHT)e->weightOverride=v/4;

@@ -219,7 +219,7 @@ static Project *packSlice(DWORD *bytes){
     for(int i=0;i<nmarks;i++)if(marks[i].edge)version=8;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&src->notes[a][t];
-        if(e->signVisibility||e->beamEdge||e->beamReach||e->beamHidden||e->graceBeamHidden||e->exempt||
+        if(e->signVisibility||e->partVisibility||e->signExempt||e->tupleExempt||e->beamEdge||e->beamReach||e->beamHidden||e->graceBeamHidden||e->exempt||
            e->graceExempt||e->beamExempt||e->tupletHidden||e->stemOverride||e->weightOverride||e->restClearance||(e->hidden&&e->n))modern=1;
         if(e->clef>2)version=8;
         for(int j=0;j<e->countGrace;j++){

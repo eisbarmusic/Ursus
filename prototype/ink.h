@@ -4,6 +4,14 @@ typedef struct {RECT rect;unsigned targets;int id;} TapeBox;
 static TapeBox tapes[MAXMARK];
 static int tapeCount,clipSerial;
 static int shadows(void){return showHidden&&!vectorMode&&!printingScore;}
+enum { INK_HEAD,INK_STEM,INK_FLAG,INK_DOTS,INK_LEDGER,INK_TREM };
+static int partHidden(const Event *e,int part){
+    unsigned v=(e->partVisibility>>(2*part))&3;
+    return v?v==1:e->hidden;
+}
+static int visiblePart(const Event *e,int part){
+    ghost=partHidden(e,part);return !ghost||shadows();
+}
 static int signHidden(const Event *e,int index,int parent){
     unsigned v=(e->signVisibility>>(2*index))&3;
     return v?v==1:parent;

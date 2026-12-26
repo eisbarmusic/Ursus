@@ -148,7 +148,8 @@ typedef struct {
     signed char beamEdge,beamReach;
     unsigned char beamHidden,graceBeamHidden;
     unsigned char exempt,graceExempt,beamExempt,tupletHidden;
-    unsigned char stemOverride,weightOverride,restClearance,reserved21;
+    unsigned char stemOverride,weightOverride,restClearance,tupleExempt;
+    unsigned short partVisibility,signExempt;
 } Event;
 typedef struct {
     Event notes[STAVES][LIMIT+1];
@@ -569,6 +570,7 @@ static void key(int k,int shift){
             for(int i=0;i<e->n;i++)if(e->p[i]==s.pitch&&e->n>1){
                 if(!deleting(a,t,s.pitch))return;e->p[i]=e->p[--e->n];e->accidental[i]=e->accidental[e->n];e->signX[i]=e->signX[e->n];e->signX[e->n]=0;
                 unsigned vis=(e->signVisibility>>(2*e->n))&3;
+                e->signExempt=(e->signExempt&~((1<<i)|(1<<e->n)))|(((e->signExempt>>e->n)&1)<<i);
                 e->signVisibility=(e->signVisibility&~((3u<<(2*i))|(3u<<(2*e->n))))|(vis<<(2*i));s.aligned=0;return;
             }
             notice="Point at a member of a chord";

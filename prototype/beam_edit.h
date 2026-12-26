@@ -1,6 +1,10 @@
 typedef struct {int a,t,left,right,g;POINT p[2];} BeamHit;
 static BeamHit hits[512];
-static int hitCount,dragging,originY,originL,originR;
+static int hitCount,dragging,originY,originL,originR,beamMouseX,beamDragX;
+static int virtualHandle(void){
+    if(editA<0||editGrace||!editSide)return 0;
+    return s.notes[editA][editT].beamEdge==(editSide==1?-1:1);
+}
 static int autoL,autoR,baseL,baseR;
 static void rememberBeam(int a,int t,int l,int r){
     baseL=l;baseR=r;
@@ -54,7 +58,7 @@ static int hitBeam(int x,int y){
         int at=p[0].y+MulDiv(x-p[0].x,p[1].y-p[0].y,max(1,p[1].x-p[0].x));
         if(magnitude(y-at)>9)continue;
         chooseBeam(i,magnitude(x-p[0].x)<8?1:magnitude(x-p[1].x)<8?2:0);
-        originY=y;originL=editL;originR=editR;
+        beamMouseX=x;beamDragX=s.notes[editA][editT].beamReach;originY=y;originL=editL;originR=editR;
         return 1;
     }
     return 0;
@@ -78,9 +82,10 @@ static void commitBeamPosition(void){
     }
     if(editL!=e->adjustL)editL=snapOffset(editL,autoL,0);
     if(editR!=e->adjustR)editR=snapOffset(editR,autoR,0);
-    if(editL==e->adjustL&&editR==e->adjustR)return;
+    int reach=dragging&&virtualHandle()?beamDragX:e->beamReach;
+    if(editL==e->adjustL&&editR==e->adjustR&&reach==e->beamReach)return;
     if(!saveBatch(editA)){editL=e->adjustL;editR=e->adjustR;return;}
-    e->adjustL=editL;e->adjustR=editR;
+    e->adjustL=editL;e->adjustR=editR;e->beamReach=reach;
     draft.notes[editA][editT]=*e;
     notice="Beam moved    Ctrl+Z to undo";
 }

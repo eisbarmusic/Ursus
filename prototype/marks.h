@@ -227,6 +227,8 @@ static void removeGraceAt(int j){
         e->grace[i]=e->grace[i+1];e->small[i]=e->small[i+1];
     }
     unsigned mask=(1u<<j)-1,signMask=(1u<<(16+2*j))-1;
+    unsigned signBits=(1u<<(8+j))-1;
+    e->signExempt=(e->signExempt&signBits)|((e->signExempt>>1)&~signBits);
     e->signVisibility=(e->signVisibility&signMask)|((e->signVisibility>>2)&~signMask);
     e->graceExempt=(e->graceExempt&mask)|((e->graceExempt>>1)&~mask);
     e->graceBeamHidden=(e->graceBeamHidden&mask)|((e->graceBeamHidden>>1)&~mask);
@@ -310,6 +312,7 @@ static void copySelection(void){
             if(q.end)q.end=q.end>last?0:q.end-first;
             if(i==first||graceOwner(e,i)<first)q.cut=0;
             if(i==last&&q.trem<0)q.trem=0;
+            graceClip.signExempt|=((e->signExempt>>(8+i))&1)<<(8+i-first);
             graceClip.signVisibility|=((e->signVisibility>>(16+2*i))&3)<<(16+2*(i-first));
             graceClip.graceExempt|=((e->graceExempt>>i)&1)<<(i-first);
             graceClip.graceBeamHidden|=((e->graceBeamHidden>>i)&1)<<(i-first);
@@ -452,6 +455,7 @@ static int pasteSelection(void){
         for(int i=0;i<graceClip.countGrace;i++){
             GraceEdit q=graceClip.small[i];
             if(q.end)q.end+=offset;
+            e->signExempt|=((graceClip.signExempt>>(8+i))&1)<<(8+offset+i);
             e->signVisibility|=((graceClip.signVisibility>>(16+2*i))&3)<<(16+2*(offset+i));
             e->graceExempt|=((graceClip.graceExempt>>i)&1)<<(offset+i);
             e->graceBeamHidden|=((graceClip.graceBeamHidden>>i)&1)<<(offset+i);

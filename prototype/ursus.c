@@ -302,7 +302,7 @@ static void drawStaff(int a,int x,int y,int right){
                     SetViewportOrgEx(dc,point.x,point.y,NULL);
                     int hidden=(e->tupletHidden>>inner)&1;
                     if(!hidden||shadows()){
-                        ghost=hidden;WITH_INK(objectKey(MASK_TUPLET,a,t,inner),e->exempt)tuplePaint(a,t,inner,lastTime,l-m,r-m,e,below);ghost=0;
+                        ghost=hidden;WITH_INK(objectKey(MASK_TUPLET,a,t,inner),e->tupleExempt&(1<<inner))tuplePaint(a,t,inner,lastTime,l-m,r-m,e,below);ghost=0;
                     }
                     RestoreDC(dc,tupletDC);
                 }
@@ -350,7 +350,7 @@ static int panning,startPan,startScroll;
 static POINT panOrigin;
 static void zoomAt(HWND win,int target,int x,int y){
     RECT r;GetClientRect(win,&r);
-    y-=TOPBAR;
+    x-=LEFT_PANEL;y-=TOPBAR;
     int next=max(1,min(48,target));
     panX+=MulDiv(x,10,zoom)-MulDiv(x,10,next);
     scrollY+=MulDiv(y,10,zoom)-MulDiv(y,10,next);
@@ -756,6 +756,9 @@ static int projectCommand(HWND win,const char *v){
                 if(editGrace)e->graceBeamHidden^=1<<(editGrace-1);else e->beamHidden^=1;
                 if(s.preview)draft.notes[editA][editT]=*e;
             }
+        }else if(tupleStaff>=0&&tupleInner==2){
+            Event *e=&s.notes[tupleStaff][tupleTick];
+            if(saveBatch(tupleStaff)){e->partVisibility=(e->partVisibility&~(3u<<(2*INK_TREM)))|((partHidden(e,INK_TREM)?2u:1u)<<(2*INK_TREM));draft.notes[tupleStaff][tupleTick]=*e;}
         }else if(tupleStaff>=0&&tupleInner<2){
             Event *e=&s.notes[tupleStaff][tupleTick];
             if(saveBatch(tupleStaff)){e->tupletHidden^=1<<tupleInner;draft.notes[tupleStaff][tupleTick]=*e;}
@@ -1163,6 +1166,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 dragUnits(mouseMark.a,(short)HIWORD(lp)-mouseStart.y),wp&MK_SHIFT);
             InvalidateRect(win,NULL,FALSE);
         }else if(dragging&&s.preview&&editA>=0){
+            if(virtualHandle())beamDragX=max(-120,min(120,s.notes[editA][editT].beamReach+dragDelta(editA,(short)LOWORD(lp)-beamMouseX)));
             adjustBeam(originL,originR,MulDiv(dragDelta(editA,(short)HIWORD(lp)-originY),1,2));
             InvalidateRect(win,NULL,FALSE);
         }
@@ -1175,8 +1179,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             ReleaseCapture();InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(dragging&&s.preview&&editA>=0){
+            if(virtualHandle())beamDragX=max(-120,min(120,s.notes[editA][editT].beamReach+dragDelta(editA,(short)LOWORD(lp)-beamMouseX)));
             adjustBeam(originL,originR,MulDiv(dragDelta(editA,(short)HIWORD(lp)-originY),1,2));
-            dragging=0;commitBeamPosition();ReleaseCapture();InvalidateRect(win,NULL,FALSE);return 0;
+            commitBeamPosition();dragging=0;ReleaseCapture();InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(markDrag&&selected>=0){
             marks[selected]=mouseMark;
@@ -2745,6 +2750,8 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&openProject(path)&&DeleteFileW(path));
     CHECK(a->beamEdge==-1&&beamable(0,0,0));
     if(!s.preview)preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);CHECK(hitCount);
+    chooseBeam(0,1);CHECK(virtualHandle()&&editBeamKey(VK_LEFT,0)&&a->beamReach==-10);
+    CHECK(editBeamKey(VK_RIGHT,0)&&!a->beamReach);
     cfg=initial;cfg.bars=4;cfg.num=1;cfg.den=4;reset();
     for(int j=0;j<4;j++)key('5',0);
     s.t=0;anchor=768;line(win,"GRP 4");line(win,"RPT 1");
@@ -3298,6 +3305,8 @@ static int test(HWND win){
     for(int i=0;i<4;i++)a[i*256].n=draft.notes[0][i*256].n;
     s.t=0;signStaff=editA=selected=tupleStaff=-1;cancelSpan();dropStaffChoice();
     a->accidental[0]=0xe262;projectCommand(win,"HID");CHECK(a->hidden&&signHidden(a,0,1));
+    collectRows();CHECK(setCell(P_PART+INK_HEAD,2)&&!partHidden(a,INK_HEAD)&&partHidden(a,INK_STEM));
+    CHECK(setCell(P_PART+INK_HEAD,0)&&partHidden(a,INK_HEAD));
     signStaff=signTimeIndex=signMember=0;projectCommand(win,"HID");CHECK(!signHidden(a,0,1));
     signStaff=-1;editA=editT=editGrace=0;projectCommand(win,"HID");CHECK(a->beamHidden);
     collectRows();CHECK(setCell(P_WEIGHT,24)&&a->weightOverride==6);
@@ -3305,6 +3314,14 @@ static int test(HWND win){
     CHECK(setCell(P_CLEAR,-1)&&!a->restClearance);
     editA=-1;line(win,"TAPE");CHECK(nmarks==1&&marks[0].kind==TAPE);
     collectRows();CHECK(setCell(P_WIDTH,212)&&setCell(P_TARGET+6,0)&&!(marks->targets&MASK_BEAM));
+    CHECK(setCell(P_WIDTH,0)&&tapeSize(marks).x==4*tapeWidth);
+    CHECK(setCell(P_WIDTH,212)&&tapeSize(marks).x==212);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    int heightCell=0;while(heightCell<cellCount&&cells[heightCell].id!=P_HEIGHT)heightCell++;
+    CHECK(heightCell<cellCount);openCell(win,heightCell);SetWindowTextA(cellText,"1.75");closeCell(win,1);
+    CHECK(marks->delta[1].y==70&&!(marks->inherit&AUTO_SECOND));
+    HWND choices=CreateWindowA("LISTBOX","",WS_CHILD|LBS_MULTIPLESEL,0,0,1,1,win,NULL,GetModuleHandleA(NULL),NULL);
+    CHECK(choices);listTargets(choices,3);CHECK(SendMessageA(choices,LB_GETCOUNT,0,0)==4);DestroyWindow(choices);
     unsigned picked=objectKey(MASK_NOTE,0,256,0);
     CHECK(covers(marks,picked)&&!covers(marks,objectKey(MASK_BEAM,0,0,0)));
     marks->exceptions[0]=picked;
@@ -3318,6 +3335,14 @@ static int test(HWND win){
     for(int i=0;i<3;i++){
         int formats[]={OUT_PDF,OUT_SVG,OUT_EPS};
         CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,formats[i],1)&&DeleteFileW(path));
+    }
+    for(int step=0;step<24;step++){
+        SendMessageA(win,WM_VSCROLL,(step&1)?SB_TOP:SB_BOTTOM,(LPARAM)paletteScroll);
+        InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+        for(int i=4;i<COUNT_OF(buttons);i++)if(buttons[i].visible){
+            char expected[64],actual[64];paletteLabel(expected,buttons+i);
+            GetWindowTextA(buttons[i].control,actual,64);CHECK(!lstrcmpA(expected,actual));
+        }
     }
     clearSlices();
     return 0;
