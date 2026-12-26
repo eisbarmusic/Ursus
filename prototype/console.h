@@ -27,7 +27,7 @@ static void arrangeConsole(HWND win,int w,int h){
     if(commandX!=left||cmdWidth!=w||cmdHeight!=h||lh!=logHeight){
         commandX=left;cmdWidth=w;cmdHeight=h;logHeight=lh;
         MoveWindow(entry,left,h-STRIP+4,max(50,w-left-6),16,TRUE);
-        MoveWindow(cmdLog,0,h-STRIP-lh,max(80,w-DOCK),lh,TRUE);
+        MoveWindow(cmdLog,LEFT_PANEL,h-STRIP-lh,max(80,w-LEFT_PANEL-RIGHT_PANEL),lh,TRUE);
     }
 }
 static void toggleLog(HWND win){
@@ -64,7 +64,7 @@ static void statusLine(char *b,int width){
     }else if(selected>=0&&selected<nmarks){
         if(markedCount()>1){wsprintfA(b,"%s   %d marks selected   Ctrl+C copies   Del removes",mode,markedCount());return;}
         Mark *m=marks+selected;
-        const char *names[]={"","Slur","Flat slur","Tie","Articulation","Dynamic","Text","Ornament","Crescendo","Diminuendo","Arpeggio","Glissando","Portamento","Line","Spacer","Staff label"};
+        const char *names[]={"","Slur","Flat slur","Tie","Articulation","Dynamic","Text","Ornament","Crescendo","Diminuendo","Arpeggio","Glissando","Portamento","Line","Spacer","Staff label","Tape"};
         const char *parts[]={"Shoulders","Start","Left shoulder","Right shoulder","End","Whole"};
         const char *part=m->kind<=TIE?parts[handle]:ottava(m)&&handle==3?"Label":
             ottava(m)&&handle==4?"Line":handle==1?"Start":handle==2?"End":"Whole";

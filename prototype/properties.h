@@ -77,7 +77,7 @@ static int readTarget(Properties *p){
     }else if(selected>=0){
         Mark *m=marks+selected;
         p->a=m->a;p->t=m->t;p->kind=m->kind;p->side=m->side;p->cue=m->cue;p->hidden=m->hidden;
-        if(linear(m->kind)){p->line=m->line;p->lineFlags=m->lineFlags;}
+        if(linear(m->kind)){p->line=resolvedLine(m);p->lineFlags=m->lineFlags;}
         if(m->kind==DYNAMIC||linear(m->kind))lstrcpyA(p->dynamic,m->text);
         POINT off=m->delta[handle==5?0:handle];
         if(!handle&&m->kind<=TIE)off=(POINT){0,0};
@@ -96,7 +96,7 @@ static int readTarget(Properties *p){
             Grace q=ev->grace[j];GraceEdit d=ev->small[j];
             int dir=ev->small[owner<0?j:owner].stem;
             p->type=PT_NOTE;p->g=j+1;p->side=dir==2?-1:dir;
-            p->slash=q.slash;p->dots=d.dots;p->hidden=d.hidden;p->x=d.x;p->y=d.tip;p->cue=q.cue;p->pitch=q.pitch;p->value=8-q.level;
+            p->slash=q.slash;p->dots=d.dots;p->hidden=ev->graceNeglect&(1<<j)?NEGLECT:d.hidden;p->x=d.x;p->y=d.tip;p->cue=q.cue;p->pitch=q.pitch;p->value=8-q.level;
             wsprintfA(p->desc,"Grace %d of %d    %s",j+1,ev->countGrace,q.slash?"Slashed":"Unslashed");
             return 1;
         }
@@ -126,7 +126,8 @@ static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int op
             if(edit->slash!=p.slash&&owner>=0){
                 for(int i=owner;i<=host->small[owner].end;i++)host->grace[i].slash=edit->slash;
             }else host->grace[j].slash=edit->slash;
-            host->small[j].dots=edit->dots;host->small[j].hidden=edit->hidden;
+            host->small[j].dots=edit->dots;host->small[j].hidden=!!edit->hidden;
+            host->graceNeglect=(host->graceNeglect&~(1<<j))|((edit->hidden==NEGLECT)<<j);
             host->small[j].x=x;host->small[j].tip=y;host->grace[j].cue=cue;
             host->grace[j].pitch=s.pitch=edit->pitch;host->grace[j].level=8-edit->value;
         }
@@ -147,7 +148,10 @@ static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int op
     if(p.type==PT_MARK){
         Mark *m=marks+selected;
         nudgeMark(x-p.x,y-p.y,mirror);
-        if(linear(kind)){m->line=edit->line;m->lineFlags=edit->lineFlags;}
+        if(linear(kind)){
+            if(p.line.dash!=edit->line.dash)m->inherit&=~AUTO_FIRST;
+            if(p.line.gap!=edit->line.gap)m->inherit&=~AUTO_SECOND;
+            m->line=edit->line;m->lineFlags=edit->lineFlags;}
         if(side!=m->side)mirrorMark(m);
         m->cue=cue;m->kind=kind;m->hidden=edit->hidden;
         if(kind==DYNAMIC||linear(kind))lstrcpyA(m->text,edit->dynamic);
@@ -157,7 +161,7 @@ static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int op
         Event *e=&s.notes[p.a][owner];
         if(p.type==PT_BEAM){e->adjustL=editL=x/2;e->adjustR=editR=y/2;}
         else{
-            Event *at=&s.notes[p.a][p.t];at->cue=cue;at->xOffset=x;if(!at->n){at->hidden=edit->hidden;at->restSteps=y/20;}
+            Event *at=&s.notes[p.a][p.t];at->cue=cue;at->xOffset=x;at->hidden=edit->hidden;if(!at->n){at->restSteps=y/20;}
             if(s.preview&&freeStem(p.a,p.t)){
                 Event next=*at;next.stem=side;
                 int up=stemUp(p.a,&next,nearPitch(at,0)+nearPitch(at,1)<2*pitchCenter(p.a,p.t));
@@ -207,7 +211,7 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         field(w,0,"STATIC",rest?"Rest Y in 0.5 sp steps":tip?"Stem Y +/-8 sp, down +":beam?"0.05 sp steps, +/-4 sp":p.type==PT_SIGN?"Y locked, X +/-80 sp":relative?"Relative to current position":"Positive Y moves down",246,41,172,0);
         if(p.type==PT_STAFF){
             field(w,30,"BUTTON","Hidden",12,103,112,BS_AUTOCHECKBOX);
-            CheckDlgButton(w,30,p.hidden);
+            CheckDlgButton(w,30,!!p.hidden);
         }
         if(mark||beam||p.type==PT_NOTE){
             field(w,0,"STATIC",mark?"Placement":"Stem direction",12,103,128,0);
@@ -225,8 +229,8 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
                 field(w,36,"BUTTON","Slashed",148,129,130,BS_AUTOCHECKBOX);
                 CheckDlgButton(w,36,p.slash);
             }
-            if(mark||(p.type==PT_NOTE&&(p.g||!s.notes[p.a][p.t].n))){
-                field(w,30,"BUTTON","Hidden",315,129,94,BS_AUTOCHECKBOX);CheckDlgButton(w,30,p.hidden);
+            if(mark||p.type==PT_NOTE){
+                field(w,30,"BUTTON","Hidden",315,129,94,BS_AUTOCHECKBOX);CheckDlgButton(w,30,!!p.hidden);
             }
             if(mark&&p.kind==DYNAMIC){
                 field(w,0,"STATIC","Dynamic",12,165,118,0);
@@ -304,7 +308,7 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         }
     }
     if(GetDlgItem(w,36))edit.slash=IsDlgButtonChecked(w,36);
-    if(GetDlgItem(w,30))edit.hidden=IsDlgButtonChecked(w,30);
+    if(GetDlgItem(w,30))edit.hidden=IsDlgButtonChecked(w,30)?(p.hidden?p.hidden:1):0;
     if(GetDlgItem(w,31)){
         GetDlgItemTextA(w,31,edit.dynamic,112);CharUpperBuffA(edit.dynamic,lstrlenA(edit.dynamic));
         if(!validDynamic(edit.dynamic)){MessageBoxA(w,"Use dynamic letters p, m, f, s, z, r and n.","Dynamic",MB_OK);return TRUE;}

@@ -1,6 +1,6 @@
 /* A single history slot swaps all changes made by one range command.
    Store just the active staff, and the marks needed on either side. */
-typedef struct {int a,count,len;StaffEdits edits;Event events[1];} Batch;
+typedef struct {int a,count,len,clef,ras,gap;StaffEdits edits;Event events[1];} Batch;
 /* The key handler enables merging only for repeated nudges of one target. */
 static int mergeNudge;
 static int saveBatch(int a){
@@ -8,6 +8,7 @@ static int saveBatch(int a){
     int len=endOf(a)+1;
     Batch *b=GlobalAlloc(GPTR,sizeof(Batch)+len*sizeof(Event)+MAXMARK*sizeof(Mark));
     if(!b){notice="Insufficient memory for undo.";return 0;}
+    b->clef=cfg.bass[a];b->ras=cfg.ras[a];b->gap=cfg.gaps[a];
     b->edits=staffEdits;b->a=a;b->count=nmarks;b->len=len;
     CopyMemory(b->events,(s.preview?draft.notes[a]:s.notes[a]),len*sizeof(Event));
     CopyMemory(b->events+len,marks,nmarks*sizeof(Mark));
@@ -16,6 +17,9 @@ static int saveBatch(int a){
 }
 static void swapBatch(int slot){
     Batch *b=batchHistory[slot];
+    int a=b->a,clef=cfg.bass[a],ras=cfg.ras[a],gap=cfg.gaps[a];
+    cfg.bass[a]=b->clef;cfg.ras[a]=b->ras;cfg.gaps[a]=b->gap;
+    b->clef=clef;b->ras=ras;b->gap=gap;
     static StaffEdits tmpEdits;tmpEdits=staffEdits;staffEdits=b->edits;b->edits=tmpEdits;dropStaffChoice();
     Event *events=s.preview?draft.notes[b->a]:s.notes[b->a];
     for(int i=0;i<b->len;i++){
@@ -65,12 +69,12 @@ static int applyRange(int op){
             Event *e=&s.notes[a][i];
             if(!e->dur)continue;
             if(op==DROP_EVENTS){
-                if(i<l)e->beamEnd=0;
+                if(i<l)e->beamEdge=e->beamEnd=0;
                 else eraseEvent(e);
             }else{
-                if(!e->n)continue;
+                if(!e->n&&!e->beamEnd&&!e->beamEdge)continue;
                 int last=e->beamEnd;
-                if(op==UNBEAM_RANGE)e->beamEnd=0;
+                if(op==UNBEAM_RANGE)e->beamReach=e->beamHidden=e->beamEdge=e->beamEnd=0;
                 else if(op==FLIP_RANGE||op==FLIP_STEMS){
                     e->stem=stemPointsUp(a,i)?-1:1;
                     e->stemY=-e->stemY;e->adjustL=-e->adjustL;e->adjustR=-e->adjustR;

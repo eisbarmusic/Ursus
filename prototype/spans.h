@@ -13,18 +13,21 @@ static void startFromTail(void){
     int t=rangeStart(s.staff,s.t);
     if(t!=s.t){s.t=t;if(s.notes[s.staff][t].n)s.pitch=s.notes[s.staff][t].p[0];}
 }
-static int beamable(int a,int first,int last){
-    if(first<0||first>=last||last>=endOf(a))return 0;
+static int beamRange(int a,int first,int last,int edge){
+    if(first<0||(edge?first>last:first>=last)||last>=endOf(a))return 0;
     for(int t=first;t<=last;){
         Event *e=&s.notes[a][t];
-        if(!e->n||!e->dur||written(e)>=WHOLE/4)return 0;
+        if(!e->dur||written(e)<=0||written(e)>=WHOLE/4)return 0;
         if(t==last)return 1;
         t+=e->dur;
     }
     return 0;
 }
+static int beamable(int a,int first,int last){
+    return beamRange(a,first,last,first>=0&&first<endOf(a)&&s.notes[a][first].beamEdge);
+}
 static int beamOwner(int a,int t){
-    for(int i=t;i>=0;i--)if(s.notes[a][i].beamEnd&&s.notes[a][i].beamEnd>=t)return i;
+    for(int i=t;i>=0;i--)if((s.notes[a][i].beamEnd||s.notes[a][i].beamEdge)&&s.notes[a][i].beamEnd>=t)return i;
     return -1;
 }
 static void anchorHere(void){
@@ -58,14 +61,21 @@ static void commitBeam(void){
         syncGrace();cancelSpan();notice="Beam applied";return;
     }
     int a=s.staff,l=min(anchor,s.t),r=max(anchor,s.t);
-    if(!beamable(a,l,r)){
-        notice="Choose consecutive pitched notes shorter than a quarter on one staff.";return;
+    if(spanEdge&&s.preview&&l>=0&&r<endOf(a)){
+        /* Engrave fills the unused tail with temporary rests. Do not anchor
+           a continuation to an event that will vanish on return to Input. */
+        if(spanEdge>0)while(r>l&&!draft.notes[a][r].dur)r=previous(a,r);
+        else while(l<r&&!draft.notes[a][l].dur&&s.notes[a][l].dur)l+=s.notes[a][l].dur;
+    }
+    if(!beamRange(a,l,r,spanEdge)){
+        notice="Choose consecutive notes or rests shorter than a quarter on one staff.";return;
     }
     for(int i=l;i<=r;i+=s.notes[a][i].dur){
         int owner=beamOwner(a,i);
         if(owner>=0&&owner!=l){notice="Remove the overlapping beam with UNB first.";return;}
     }
-    if(!saveBatch(a))return;s.notes[a][l].beamEnd=r;s.notes[a][l].adjustL=s.notes[a][l].adjustR=0;
+    if(!saveBatch(a))return;s.notes[a][l].beamEdge=spanEdge;s.notes[a][l].beamReach=0;
+    s.notes[a][l].beamEnd=r;s.notes[a][l].adjustL=s.notes[a][l].adjustR=0;
     if(s.preview)draft.notes[a][l]=s.notes[a][l];
     cancelSpan();notice="Beam applied";
 }
@@ -93,7 +103,7 @@ static int graceCommand(const char *v){
         GraceEdit *q=e->small+(owner<0?i:owner);
         if(owner>=0)i=q->end;
         if(unbeam){
-            if(owner>=0){for(int k=owner;k<=i;k++)e->small[k].cross=e->small[k].cut=0;q->end=0;}
+            if(owner>=0){e->graceBeamHidden&=~(1<<owner);for(int k=owner;k<=i;k++)e->small[k].cross=e->small[k].cut=0;q->end=0;}
         }else q->stem=flip?(q->stem==2?1:2):v[1]=='U'?1:v[1]=='D'?2:0;
     }
     syncGrace();cancelSpan();notice="Selection updated";return 1;
@@ -116,15 +126,15 @@ static int inputCommand(const char *v){
         tupletN=v[4]-'0';tupletD=v[6]-'0';notice="Tuplet ready. Enter the first duration.";
     }else if(!lstrcmpA(v,"CHD")){if(s.chord)s.t+=e->dur;s.chord=!s.chord;}
     else if(!lstrcmpA(v,"BEM")){
-        if(anchor>=0&&anchor!=t)commitBeam();
-        else if(e->n&&written(e)<WHOLE/4){anchorHere();selecting=1;notice="Choose other endpoint and press Enter or double-click.";}
-        else notice="Start on an eighth note or shorter.";
+        if(anchor>=0&&(anchor!=t||spanEdge))commitBeam();
+        else if(e->dur&&written(e)<WHOLE/4){anchorHere();selecting=1;notice="Choose other endpoint and press Enter or double-click.";}
+        else notice="Start on an eighth note or rest, or shorter.";
     }else if(!lstrcmpA(v,"UNB")){
         int owner=beamOwner(a,t);
         if(owner>=0){if(!saveBatch(a))return 1;for(int i=owner;i<=s.notes[a][owner].beamEnd;i++){
             s.notes[a][i].cut=0;if(s.preview)draft.notes[a][i].cut=0;
         }
-        s.notes[a][owner].beamEnd=0;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];}
+        s.notes[a][owner].beamHidden=s.notes[a][owner].beamReach=s.notes[a][owner].beamEdge=s.notes[a][owner].beamEnd=0;if(s.preview)draft.notes[a][owner]=s.notes[a][owner];}
         cancelSpan();notice="Beam selection cleared";
     }else if(!lstrcmpA(v,"SU")||!lstrcmpA(v,"SD")||!lstrcmpA(v,"SO")){
         int direction=v[1]=='U'?1:v[1]=='D'?-1:0;
@@ -160,8 +170,9 @@ static int outerOnset(int a,int side){
 }
 static int spanToEdge(int side){
     int a=s.staff,t=anchor>=0?anchor:rangeStart(a,s.t);
-    if(selecting==1||t>=endOf(a)||!s.notes[a][t].dur)return 0;
-    anchor=t;spanEdge=side;s.t=outerOnset(a,side);
+    if(graceRange()||t>=endOf(a)||!s.notes[a][t].dur)return 0;
+    int edgeTime=outerOnset(a,side);if(edgeTime<0||edgeTime>=endOf(a))return 0;
+    anchor=t;spanEdge=side;s.t=edgeTime;
     s.dots=s.rest=s.pendingSign=0;
     return 1;
 }
@@ -186,7 +197,7 @@ static int spanKey(int k,int shift){
             s.dots=s.rest=s.pendingSign=0;
             return 1;
         }
-        if(anchor>=0&&selecting!=1&&!graceRange()&&(side<0?previous(a,old)<0:old>=outerOnset(a,1))&&spanToEdge(side))return 1;
+        if(anchor>=0&&!graceRange()&&(side<0?previous(a,old)<0:old>=outerOnset(a,1))&&spanToEdge(side))return 1;
         if(k==VK_LEFT){
             int p=previous(a,old);
             s.t=p<0?0:old<=p+s.notes[a][p].dur?p:p+s.notes[a][p].dur;

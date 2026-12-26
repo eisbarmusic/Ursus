@@ -31,8 +31,8 @@ static int patternCommand(const char *v){
     for(int t=l;t<end;t+=row[t].dur){
         if(!row[t].dur||row[t].beamEnd>r){notice="Select a continuous passage with complete beams.";return 1;}
         if(group){
-            if(!row[t].n||written(row+t)>=WHOLE/4){
-                notice="Each group needs consecutive short pitched notes.";return 1;
+            if(written(row+t)>=WHOLE/4){
+                notice="Each group needs consecutive short notes or rests.";return 1;
             }
         }
         n++;
@@ -42,7 +42,7 @@ static int patternCommand(const char *v){
         if(!saveBatch(a))return 1;
         n=0;
         for(int t=l;t<end;t+=row[t].dur){
-            row[t].beamEnd=0;row[t].adjustL=row[t].adjustR=0;
+            row[t].beamEdge=row[t].beamEnd=0;row[t].adjustL=row[t].adjustR=0;
             if(!(n%count))first=t;
             if(!(++n%count))row[first].beamEnd=t;
         }
@@ -63,7 +63,7 @@ static int patternCommand(const char *v){
     if(!saveBatch(a))return 1;
     for(int i=1;i<=count;i++)for(int t=l;t<end;t+=row[t].dur){
         Event *e=row+t+i*len;*e=row[t];
-        if(e->beamEnd)e->beamEnd+=i*len;
+        if(e->beamEnd||e->beamEdge)e->beamEnd+=i*len;
     }
     cancelSpan();s.t=end+len*count;s.aligned=s.chord=s.rest=0;notice="Passage repeated with beams";return 1;
 }

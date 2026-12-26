@@ -15,9 +15,10 @@ typedef struct {
    the deficit keeps earlier constraints valid, including overlapping ones. */
 static void spanMinimum(SpacingSpring *v,int count,int distance){
     int target=distance;
-    for(int i=0;i<count;i++)distance-=v[i].minimum;
-    for(int i=0;i<count&&distance>0;i++){
-        int add=distance/(count-i);
+    int active=0;
+    for(int i=0;i<count;i++){distance-=v[i].minimum;if(v[i].weight)active++;}
+    for(int i=0;i<count&&distance>0;i++)if(v[i].weight){
+        int add=distance/active--;
         v[i].minimum+=add;distance-=add;
     }
     /* Preserve the span during compression without locking every interval
@@ -43,7 +44,7 @@ static void balanceShortRuns(SpacingSpring *v,int n,const int *ticks,
     for(int i=0;i<n;i++)v[i].optical=0;
     for(int i=0;i<n;){
         int end=i,peak=0,d=ticks[i+1]-ticks[i];
-        while(end+1<n&&d<=128&&!rulesAt[ticks[end+1]]){
+        while(end+1<n&&v[end].weight&&d<=128&&!rulesAt[ticks[end+1]]){
             int duration=ticks[end+1]-ticks[end];
             if(duration!=d&&(d<16||duration<d-1||duration>d+1))break;
             if(signs[ticks[end+1]])peak=max(peak,min(cap,v[end].minimum));
@@ -98,7 +99,7 @@ static int justifySprings(SpacingSpring *v,int n,int room){
     /* Cumulative rounding keeps the final edge exact. Reserve the remaining
        minima so rounding cannot steal a unit from a later spring. */
     int used=0,last=0;
-    for(int i=0;i<n;i++)if(!v[i].width){
+    for(int i=0;i<n;i++)if(!v[i].width&&v[i].weight){
         used+=v[i].weight;minimum-=v[i].minimum;
         int edge=MulDiv(used,room,total);
         edge=min(room-minimum,max(last+v[i].minimum,edge));

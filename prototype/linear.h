@@ -83,9 +83,9 @@ static void drawLinear(int i,int x,int end,int origin){
     int len=axis.length=axisLength(axis.dx,axis.dy);
     int state=SaveDC(dc);ScaleWindowExtEx(dc,4,1,4,1,NULL);
     int scale=m->cue?cuePercent:100;
-    LineStyle q=m->line;
+    LineStyle q=resolvedLine(m);
     HPEN pen=CreatePen(PS_SOLID,max(2,MulDiv(4,scale,100)),INK);
-    SelectObject(dc,pen);SelectObject(dc,GetStockObject(BLACK_BRUSH));
+    SelectObject(dc,pen);SelectObject(dc,GetStockObject(ghost?LTGRAY_BRUSH:BLACK_BRUSH));
     int blank=0;HFONT font=NULL;
     if(ottava(m)){
         /* Independent anchors share delta[0]. Delta[3] moves only the

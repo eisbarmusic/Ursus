@@ -2,8 +2,10 @@
 #define STRIP 40
 #define TOPBAR 30
 static int showPalette=1;
-#define DOCK (showPalette?160:0)
-#define LEFT_PANEL (assembly?154:0)
+#define DOCK (showPalette?172:0)
+#define LEFT_PANEL DOCK
+static int inspectorWidth;
+#define RIGHT_PANEL (assembly?154:inspectorWidth)
 static HWND zoomTools[3];
 static int zoomFit;
 #define BLUE RGB(35,87,137)
@@ -95,9 +97,11 @@ static ToolButton buttons[]={
     {619,"page","Page size","PAG"},
     {517,"hidden-rest","Hidden rest","HR"},
     {518,"hide","Hide / show","HID"},
+    {519,"neglect","Hide and Neglect","HNG"},
     {766,"extensions","Guides","EXT"},
     {616,"rule","Barline type","BLN"},
     {617,"visibility","Visibility","VIS"},
+    {982,"tape","Tape","TAPE"},
     {830,"properties","Properties","PRP"},
     {831,"align","Align text","ALN"},
     {832,"passage","Repeat range","RPT"},
@@ -138,7 +142,7 @@ static const ToolGroup groups[]={
     {"Rests",2,{517,850}},
     {"Clef changes",2,{705,706,707}},
     {"Grace and cue entry",2,{520,521,522,523,525,526}},
-    {"Selection",6,{910,911,830,723,518,524}},
+    {"Selection",6,{910,911,830,723,518,519,524}},
     {"Passage",2,{832,32}},
     {"Beams and stems",6,{700,701,833,702,703,704,940,941}},
     {"Cross-staff",6,{951,952,953}},
@@ -147,7 +151,7 @@ static const ToolGroup groups[]={
     {"Expression",4,{811,730,731}},
     {"Lines",6,{852,853,854,855,856}},
     {"Text",6,{724}},
-    {"Mark editing",4,{831,725}},
+    {"Mark editing",4,{831,725,982}},
     {"Sequence",8,{913,914,919,912}},
     {"Placement",8,{DISTRIBUTE,920,921,619}},
     {"Page text",8,{922,916,917,918}},
@@ -256,7 +260,9 @@ static int createControls(HWND win,HINSTANCE inst){
 }
 static void placeTool(int id,int x,int y){
     ToolButton *b=findButton(id);
-    SetWindowPos(b->control,NULL,x,y,y<TOPBAR?BUTTON_SIZE:DOCK-scrollWidth-8,y<TOPBAR?BUTTON_SIZE:ROW-1,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    SetWindowPos(b->control,NULL,x,y,y<TOPBAR?BUTTON_SIZE:DOCK-scrollWidth-19,y<TOPBAR?BUTTON_SIZE:ROW-1,SWP_NOCOPYBITS|SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    /* A row may occupy another button's previous rectangle. Never blit its pixels. */
+    InvalidateRect(b->control,NULL,TRUE);
     b->visible=1;
 }
 static void setChecked(HWND control,int on){
@@ -265,6 +271,7 @@ static void setChecked(HWND control,int on){
 static void syncControls(HWND win,int w){
     int mode=workspace(),tab=mode==1?0:mode==2?1:mode==4?2:3;
     RECT r;GetClientRect(win,&r);
+    inspectorWidth=!assembly&&(setup?setup!=ENGRAVE_LAYOUT:s.preview)&&w-DOCK>=440?204:0;
     int height=r.bottom-TOPBAR-STRIP-6,page=max(1,height/ROW);
     if(pathChanged||mode!=shownMode){
         const WCHAR *leaf=projectPath;
@@ -282,7 +289,7 @@ static void syncControls(HWND win,int w){
             MoveWindow(modes[i],121+i*tabWidth,3,tabWidth-1,24,TRUE);
         }
         for(int i=0;i<3;i++)MoveWindow(zoomTools[i],trail+(i==2?81:i*25),3,i==1?55:24,24,TRUE);
-        if(assembly)SetWindowPos(sliceList,NULL,4,TOPBAR+25,LEFT_PANEL-8,max(30,height-26),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        if(assembly)SetWindowPos(sliceList,NULL,w-RIGHT_PANEL+4,TOPBAR+25,RIGHT_PANEL-8,max(30,height-26),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
         else ShowWindow(sliceList,SW_HIDE);
         int rows=0;
         for(int i=1;i<COUNT_OF(groups);i++)if(groups[i].modes&mode){
@@ -294,7 +301,7 @@ static void syncControls(HWND win,int w){
         if(scrollWidth){
             SCROLLINFO info={sizeof info,SIF_RANGE|SIF_PAGE|SIF_POS,0,rows-1,page,shownRow};
             SetScrollInfo(paletteScroll,SB_CTL,&info,TRUE);
-            SetWindowPos(paletteScroll,NULL,w-scrollWidth,TOPBAR+3,scrollWidth,height,SWP_NOZORDER|SWP_SHOWWINDOW|SWP_NOACTIVATE);
+            SetWindowPos(paletteScroll,NULL,DOCK-scrollWidth,TOPBAR+3,scrollWidth,height,SWP_NOZORDER|SWP_SHOWWINDOW|SWP_NOACTIVATE);
         }else ShowWindow(paletteScroll,SW_HIDE);
         shownPalette=showPalette;
         hot=-1;
@@ -308,7 +315,7 @@ static void syncControls(HWND win,int w){
             groupY[i]=row>=0&&row<page?TOPBAR+6+row*ROW:-1;
             row++;if(folded[i])continue;
             for(int j=0;g->ids[j];j++,row++)
-                if(row>=0&&row<page)placeTool(g->ids[j],w-DOCK+5,TOPBAR+3+row*ROW);
+                if(row>=0&&row<page)placeTool(g->ids[j],15,TOPBAR+3+row*ROW);
         }
         for(int i=0;i<COUNT_OF(buttons);i++)
             if(!buttons[i].visible)ShowWindow(buttons[i].control,SW_HIDE);
@@ -359,9 +366,9 @@ static void toolHover(HWND win,MSG *m){
     InvalidateRect(win,&status,FALSE);
 }
 static void chrome(int w,int h){
-    int mode=workspace(),x=w-DOCK;
+    int mode=workspace(),x=0;
     COLORREF text=GetSysColor(COLOR_BTNTEXT);
-    RECT toolbar={0,0,w,TOPBAR},palette={x,TOPBAR,w,h-STRIP};
+    RECT toolbar={0,0,w,TOPBAR},palette={x,TOPBAR,DOCK,h-STRIP};
     FillRect(dc,&toolbar,GetSysColorBrush(COLOR_BTNFACE));
     DrawEdge(dc,&toolbar,EDGE_RAISED,BF_BOTTOM|BF_TOP);
     for(int i=0;i<2;i++){
@@ -377,12 +384,12 @@ static void chrome(int w,int h){
     static int shownZoom;
     if(shownZoom!=zoom){char z[16];wsprintfA(z,"%d%%",zoom*10);SetWindowTextA(zoomTools[1],z);shownZoom=zoom;}
     FillRect(dc,&palette,GetSysColorBrush(COLOR_BTNFACE));
-    DrawEdge(dc,&palette,EDGE_RAISED,BF_LEFT);
+    DrawEdge(dc,&palette,EDGE_RAISED,BF_RIGHT);
     if(assembly){
-        RECT panel={0,TOPBAR,LEFT_PANEL,h-STRIP};
+        RECT panel={w-RIGHT_PANEL,TOPBAR,w,h-STRIP};
         FillRect(dc,&panel,GetSysColorBrush(COLOR_BTNFACE));DrawEdge(dc,&panel,EDGE_RAISED,BF_RIGHT);
         wsprintfA(summary,"Slices    Page %d/%d",assemblyPage+1,pageCount);
-        label(6,TOPBAR+5,ui,text,summary);
+        label(w-RIGHT_PANEL+6,TOPBAR+5,ui,text,summary);
     }
     for(int i=1;showPalette&&i<COUNT_OF(groups);i++){
         const ToolGroup *g=groups+i;
@@ -390,7 +397,7 @@ static void chrome(int w,int h){
         int y=groupY[i];if(y<0)continue;SIZE sz;
         label(x+5,y,ui,text,folded[i]?"+":"-");label(x+17,y,ui,text,g->title);
         GetTextExtentPoint32A(dc,g->title,lstrlenA(g->title),&sz);
-        RECT line={x+21+sz.cx,y+6,w-scrollWidth-5,y+8};DrawEdge(dc,&line,EDGE_ETCHED,BF_TOP);
+        RECT line={x+21+sz.cx,y+6,DOCK-scrollWidth-5,y+8};DrawEdge(dc,&line,EDGE_ETCHED,BF_TOP);
     }
 }
 static void switchWorkspace(HWND win,int k){

@@ -20,6 +20,7 @@ static int local(int a,int v){return MulDiv(v,sliceSpace(),staffSpace(a));}
 static struct {int gap,snap,tip,belly,lift,tieInset,tieOffset,tieLift,tieStemGap;} penStyle;
 static int incomingGap=50,outgoingGap=75; /* hundredths of local sp */
 static int gracePercent=65,cuePercent=75,graceGap=10;
+static int beamRestGap=4,tapeWidth=30,tapeHeight=15,defaultDash=75,defaultSpace=40,ottDash=100,ottSpace=50;
 static int ledgerExtension=3,ledgerPercent=120;
 static int graceBeamPercent=65,cueBeamPercent=75;
 static int evenTuplets=1,grid=10,guides=1,referenceIndex=3;
@@ -71,7 +72,14 @@ static const StyleField fields[]={
  {0,L"LedgerExtension",L"Ledger protrusion",HS_SP,0,10,3,&ledgerExtension},
  {0,L"LedgerThicknessPercent",L"Ledger thickness",HS_INT,50,300,120,&ledgerPercent},
  {5,L"GraceBeamPercent",L"Grace beam thickness",HS_INT,10,100,65,&graceBeamPercent},
- {5,L"CueBeamPercent",L"Cue beam thickness",HS_INT,10,100,75,&cueBeamPercent}
+ {5,L"CueBeamPercent",L"Cue beam thickness",HS_INT,10,100,75,&cueBeamPercent},
+ {2,L"BeamRestGap",L"Minimum rest clearance",HS_SP,0,50,4,&beamRestGap},
+ {8,L"LineDash",L"Line dash",HS_FINE,5,2000,75,&defaultDash},
+ {8,L"LineSpace",L"Line gap",HS_FINE,5,2000,40,&defaultSpace},
+ {8,L"OttavaDash",L"Ottava dash",HS_FINE,5,2000,100,&ottDash},
+ {8,L"OttavaSpace",L"Ottava gap",HS_FINE,5,2000,50,&ottSpace},
+ {8,L"TapeWidth",L"Tape width",HS_SP,1,5000,30,&tapeWidth},
+ {8,L"TapeHeight",L"Tape height",HS_SP,1,5000,15,&tapeHeight}
 };
 #define FIELD_COUNT ((int)(sizeof fields/sizeof fields[0]))
 typedef struct {int v[FIELD_COUNT];WCHAR family[LF_FACESIZE];} StyleValues;

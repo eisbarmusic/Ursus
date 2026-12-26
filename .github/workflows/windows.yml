@@ -1,7 +1,7 @@
 name: Windows prototype
 on:
   push:
-    branches: [main, fix/spacing-and-glyphs]
+    branches: [main, fix/spacing-and-glyphs, feature/engraving-tools]
   workflow_dispatch:
 permissions:
   contents: read

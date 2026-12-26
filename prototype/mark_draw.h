@@ -4,11 +4,24 @@ static POINT trace[MAXMARK][41];
 static int markVisible[MAXMARK];
 static RECT bounds[MAXMARK];
 static int lastGrip(int kind){return kind<=TIE?5:(wedge(kind)||linear(kind))?2:0;}
+enum {BOX_LEFT=1,BOX_RIGHT,BOX_TOP,BOX_BOTTOM};
+static int boxEdge;
+static void guideLine(int vertical,int at,int w,int h,COLORREF color){
+    if(vertical)box(at,0,1,h,color);else box(0,at,w,1,color);
+}
+static void boxGuides(RECT r,int w,int h,int active){
+    int at[]={0,r.left,r.right,r.top,r.bottom};
+    for(int i=1;i<=4;i++)guideLine(i<=2,at[i],w,h,i==active?RGB(0,104,40):RGB(0,180,78));
+}
 static void crosshair(POINT p,int w,int h){
     if(!guides||!s.preview||setup||p.x<0||p.y<0||p.x>=w||p.y>=h)return;
-    box(0,p.y,w,1,RED);box(p.x,0,1,h,RED);
+    guideLine(0,p.y,w,h,RED);guideLine(1,p.x,w,h,RED);
 }
 static void drawGuides(int w,int h){
+    if(selected>=0&&marks[selected].kind==TAPE){
+        if(markVisible[selected]&&s.preview&&!setup)boxGuides(bounds[selected],w,h,boxEdge);
+        return;
+    }
     if(selected>=0&&markVisible[selected])crosshair(grips[selected][handle],w,h);
     else for(int i=0;i<hitCount;i++)if(hits[i].a==editA&&hits[i].t==editT){
         POINT *p=hits[i].p;
@@ -120,9 +133,9 @@ static void ribbon(POINT *p,int flat,int cue,int staff){
     }
     int state=SaveDC(dc);
     ScaleWindowExtEx(dc,20,1,20,1,NULL);
-    SelectObject(dc,GetStockObject(BLACK_BRUSH));SelectObject(dc,GetStockObject(NULL_PEN));
+    SelectObject(dc,GetStockObject(ghost?LTGRAY_BRUSH:BLACK_BRUSH));SelectObject(dc,GetStockObject(NULL_PEN));
     Polygon(dc,band,2*n);
-    if(!printingScore){SelectObject(dc,GetStockObject(BLACK_PEN));Polyline(dc,path,n);}
+    if(!printingScore&&!ghost){SelectObject(dc,GetStockObject(BLACK_PEN));Polyline(dc,path,n);}
     RestoreDC(dc,state);
 }
 /* Staff-relative anchors in fortieths. Quantize the nominal anchor
@@ -182,11 +195,14 @@ static void renderMarks(int a,int staffLeft){
     int origin=staffLeft*4;
     for(int i=0;i<nmarks;i++){
         Mark *m=&marks[i];
-        if(m->hidden||m->kind==STAFFLABEL||m->a!=a||m->end>=endOf(a))continue;
+        if((m->hidden&&!shadows())||m->kind==TAPE||m->kind==STAFFLABEL||m->a!=a||m->end>=endOf(a))continue;
         Event left,right;
         Event *l=endpoint(a,m->t,m->startGrace,&left),*r=endpoint(a,m->end,m->endGrace,&right);
         if((m->startGrace&&!l->n)||(m->endGrace&&!r->n))continue;
         if(!byTime(m->kind)&&((!l->dur&&!m->startGrace)||(!r->dur&&!m->endGrace)))continue;
+        ghost=m->hidden;
+        measureMark=i;
+        WITH_INK(markKeyId(m),m->exempt){
         POINT *p=grips[i];
         int side=m->side,x=staffX(a,m->t),end=staffX(a,m->end);
         if(byTime(m->kind)){x=local(a,rhythmX[a][m->t]);end=local(a,rhythmX[a][m->end]);}
@@ -309,6 +325,8 @@ static void renderMarks(int a,int staffLeft){
             RestoreDC(dc,state);
         }
         markVisible[i]=1;
+        }
+        ghost=0;
     }
 }
 static void markHandles(void){
@@ -316,7 +334,7 @@ static void markHandles(void){
     for(int i=0;i<nmarks;i++)if(i!=selected&&isMarked(i)&&markVisible[i]){
         POINT p=grips[i][wholeGrip(marks[i].kind)];box(p.x-4,p.y-4,9,9,TEAL);
     }
-    if(!markVisible[selected])return;
+    if(!markVisible[selected]||marks[selected].kind==TAPE)return;
     int oct=ottava(marks+selected);
     for(int j=0;j<=(s.preview?(oct?4:lastGrip(marks[selected].kind)):0);j++){
         if(oct&&((j==4&&handle!=4)||(!j&&handle==4)))continue;
