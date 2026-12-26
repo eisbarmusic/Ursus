@@ -3316,7 +3316,7 @@ static int test(HWND win){
     for(int i=0;i<4;i++)a[i*256].n=draft.notes[0][i*256].n;
     s.t=0;signStaff=editA=selected=tupleStaff=-1;cancelSpan();dropStaffChoice();
     anchor=768;
-    RECT spanInk=selectionBounds(win);
+    static RECT spanInk;spanInk=selectionBounds(win);
     CHECK(!IsRectEmpty(&spanInk)&&spanInk.left<=scoreX(xpos[0][0])&&spanInk.right>=scoreX(xpos[0][768]));
     cancelSpan();
     a->accidental[0]=0xe262;projectCommand(win,"HID");CHECK(a->hidden&&signHidden(a,0,1));
@@ -3332,7 +3332,7 @@ static int test(HWND win){
     coverageDraft=*marks;chooseFamily(6,0);CHECK(!familyState(6)&&marks->targets==MASK_ALL);
     chooseFamily(6,1);CHECK(familyState(6)==BST_CHECKED);
     {
-        struct {DLGTEMPLATE dlg;WORD menu,cls,title;} form={0};
+        static struct {DLGTEMPLATE dlg;WORD menu,cls,title;} form;
         form.dlg.style=WS_POPUP|WS_CAPTION|WS_SYSMENU;
         HWND panel=CreateDialogIndirectParamA(GetModuleHandleA(NULL),&form.dlg,win,coverageProc,0);
         CHECK(panel&&GetDlgItem(panel,211)&&IsDlgButtonChecked(panel,106)==BST_CHECKED);
@@ -3351,7 +3351,7 @@ static int test(HWND win){
     CHECK(heightCell<cellCount);openCell(win,heightCell);SetWindowTextA(cellText,"1.75");closeCell(win,1);
     CHECK(marks->delta[1].y==70&&!(marks->inherit&AUTO_SECOND));
     {
-        Mark sample=*marks;POINT origin=sample.delta[0];
+        static Mark sample;sample=*marks;POINT origin=sample.delta[0];
         resizeBox(&sample,BOX_LEFT,12,8);resizeBox(&sample,BOX_TOP,12,8);
         CHECK(sample.delta[0].x==origin.x+12&&sample.delta[0].y==origin.y+8);
         CHECK(tapeSize(&sample).x==200&&tapeSize(&sample).y==62);
