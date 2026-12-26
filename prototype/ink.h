@@ -29,7 +29,7 @@ static void prepareTapes(int origin,int *rows){
         tapes[tapeCount++]=(TapeBox){r,m->hidden?0:m->targets,i};
     }
 }
-typedef struct {int saved,depth;} InkClip;
+typedef struct {int saved,depth,measure;} InkClip;
 /* High nibble identifies an ink family. An onset uses 6 bits for the
    staff, 15 for time and 6 for the member. Marks have their own IDs. */
 static unsigned objectKey(unsigned kind,int a,int t,int part){
@@ -49,8 +49,13 @@ static int covers(const Mark *m,unsigned key){
     for(int i=0;i<64&&m->exceptions[i];i++)if(m->exceptions[i]==key)return !match;
     return match;
 }
+static RECT measuredInk;
+static int measuringInk,measureMark;
+static int measureKey(unsigned key);
 static InkClip clipInk(unsigned key,int exempt){
-    InkClip clip={0};if(exempt||!tapeCount)return clip;
+    InkClip clip={0};
+    if(measuringInk&&measureKey(key)){clip.measure=1;SetBoundsRect(dc,NULL,DCB_ENABLE|DCB_RESET);}
+    if(exempt||!tapeCount)return clip;
     for(int i=0;i<tapeCount;i++)if(covers(marks+tapes[i].id,key)){
         RECT r=tapes[i].rect;
         if(!vectorMode){
@@ -72,6 +77,13 @@ static InkClip clipInk(unsigned key,int exempt){
     return clip;
 }
 static void endClip(InkClip clip){
+    if(clip.measure){
+        RECT r;
+        if(GetBoundsRect(dc,&r,DCB_RESET)==DCB_SET){
+            LPtoDP(dc,(POINT *)&r,2);UnionRect(&measuredInk,&measuredInk,&r);
+        }
+        SetBoundsRect(dc,NULL,DCB_DISABLE);
+    }
     if(clip.saved)RestoreDC(dc,clip.saved);
     while(clip.depth-->0)emit(vectorMode==OUT_SVG?"</g>\n":vectorMode==OUT_PDF?"Q\n":"grestore\n");
 }

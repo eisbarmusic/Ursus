@@ -270,7 +270,7 @@ static void setChecked(HWND control,int on){
 static void syncControls(HWND win,int w){
     int mode=workspace(),tab=mode==1?0:mode==2?1:mode==4?2:3;
     RECT r;GetClientRect(win,&r);
-    inspectorWidth=!assembly&&!setup&&w-DOCK>=440?204:0;
+    inspectorWidth=!assembly&&(setup?setup!=ENGRAVE_LAYOUT:s.preview)&&w-DOCK>=440?204:0;
     int height=r.bottom-TOPBAR-STRIP-6,page=max(1,height/ROW);
     if(pathChanged||mode!=shownMode){
         const WCHAR *leaf=projectPath;

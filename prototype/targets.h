@@ -2,11 +2,14 @@
    future items too. Only individual differences are stored. */
 static unsigned candidateIds[MAXMARK];
 static int targetFamily;
+static Mark coverageDraft;
+static unsigned editedFamilies;
+static int choosingCoverage;
 static void addTarget(HWND list,unsigned key,const char *label){
     int i=(int)SendMessageA(list,LB_ADDSTRING,0,(LPARAM)label);
     if(i<0)return;
     SendMessageA(list,LB_SETITEMDATA,i,key);
-    if(covers(marks+selected,key))SendMessageA(list,LB_SETSEL,1,i);
+    if(covers(choosingCoverage?&coverageDraft:marks+selected,key))SendMessageA(list,LB_SETSEL,1,i);
 }
 static void listTargets(HWND list,int family){
     unsigned mask=1u<<family;char line[128],pos[64];
@@ -72,7 +75,7 @@ static INT_PTR CALLBACK targetProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
     if(id==43||id==44){SendMessageA(list,LB_SETSEL,id==43,-1);return TRUE;}
     if(id!=IDOK)return FALSE;
-    Mark *m=marks+selected;unsigned exceptions[64]={0},bit=1u<<targetFamily;
+    Mark *m=&coverageDraft;unsigned exceptions[64]={0},bit=1u<<targetFamily;
     int n=0,count=SendMessageA(list,LB_GETCOUNT,0,0),sel=SendMessageA(list,LB_GETSELCOUNT,0,0);
     int majority=sel>count/2;
     for(int j=0;j<64&&m->exceptions[j];j++)
@@ -81,20 +84,77 @@ static INT_PTR CALLBACK targetProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         if(n==64){MessageBoxA(w,"Up to 64 exceptions per tape. Add a second tape for more.","Tape",MB_OK);return TRUE;}
         exceptions[n++]=SendMessageA(list,LB_GETITEMDATA,j,0);
     }
-    if(!saveBatch(m->a))return TRUE;
-    for(int j=0;j<nmarks;j++)if(markMask(marks[j].kind)==bit&&marks[j].kind!=TAPE)marks[j].inkId=candidateIds[j];
+    editedFamilies|=bit;
     CopyMemory(m->exceptions,exceptions,sizeof exceptions);m->targets=(m->targets&~bit)|(majority?bit:0);
     EndDialog(w,1);return TRUE;
 }
 static void targetDialog(HWND win,int family){
     if(selected<0||marks[selected].kind!=TAPE)return;
-    unsigned next=newInkId();
-    for(int i=0;i<nmarks;i++)candidateIds[i]=marks[i].inkId?marks[i].inkId:next++;
-    if(next>=0x8000000u)return;
     targetFamily=family;
     struct {DLGTEMPLATE dlg;WORD menu,cls,title;} form={0};
     form.dlg.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|DS_MODALFRAME|DS_CENTER;
     form.dlg.cx=224;form.dlg.cy=184;
     DialogBoxIndirectParamA(GetModuleHandleA(NULL),&form.dlg,win,targetProc,0);
+    SetFocus(win);InvalidateRect(win,NULL,FALSE);
+}
+
+static void chooseFamily(int i,int on){
+    unsigned bit=1u<<i;
+    coverageDraft.targets=(coverageDraft.targets&~bit)|(on?bit:0);
+    unsigned *ids=coverageDraft.exceptions;int n=0;
+    for(int j=0;j<64&&ids[j];j++)if((ids[j]>>28)!=i+1)ids[n++]=ids[j];
+    while(n<64)ids[n++]=0;
+    editedFamilies&=~bit;
+}
+static int familyState(int i){
+    for(int j=0;j<64&&coverageDraft.exceptions[j];j++)
+        if((coverageDraft.exceptions[j]>>28)==i+1)return BST_INDETERMINATE;
+    return (coverageDraft.targets>>i)&1;
+}
+static INT_PTR CALLBACK coverageProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+    int n=COUNT_OF(maskNames);
+    if(msg==WM_INITDIALOG){
+        SetWindowTextA(w,"Tape coverage");
+        RECT r={0,0,434,270};AdjustWindowRect(&r,GetWindowLongA(w,GWL_STYLE),0);
+        SetWindowPos(w,NULL,0,0,r.right-r.left,r.bottom-r.top,SWP_NOMOVE|SWP_NOZORDER);
+        field(w,0,"STATIC","Check to cover. Use ... to choose individual objects.",12,10,410,0);
+        for(int i=0;i<n;i++){
+            int x=12+212*(i/6),y=36+29*(i%6);
+            field(w,100+i,"BUTTON",i?maskNames[i]:"Staff && braces",x,y,153,BS_3STATE);
+            field(w,200+i,"BUTTON","...",x+155,y,39,0);
+        }
+        field(w,0,"STATIC","Exempt objects always show through.",12,210,410,0);
+        field(w,43,"BUTTON","All on",12,236,76,0);field(w,44,"BUTTON","All off",94,236,76,0);
+        field(w,IDOK,"BUTTON","OK",258,236,78,BS_DEFPUSHBUTTON);
+        field(w,IDCANCEL,"BUTTON","Cancel",342,236,78,0);
+    }else if(msg==WM_COMMAND){
+        int id=LOWORD(wp);
+        if(id==IDCANCEL){EndDialog(w,0);return TRUE;}
+        if(id==IDOK){EndDialog(w,1);return TRUE;}
+        if(id==43||id==44)for(int i=0;i<n;i++)chooseFamily(i,id==43);
+        else if(id>=100&&id<100+n)chooseFamily(id-100,familyState(id-100)!=BST_CHECKED);
+        else if(id>=200&&id<200+n)targetDialog(w,id-200);
+        else return FALSE;
+    }else return FALSE;
+    for(int i=0;i<n;i++)CheckDlgButton(w,100+i,familyState(i));
+    return TRUE;
+}
+static void coverageDialog(HWND win){
+    if(selected<0||marks[selected].kind!=TAPE)return;
+    unsigned next=newInkId();
+    for(int i=0;i<nmarks;i++)candidateIds[i]=marks[i].inkId?marks[i].inkId:next++;
+    if(next>=0x8000000u)return;
+    Mark *m=marks+selected;coverageDraft=*m;coverageDraft.hidden=0;editedFamilies=0;
+    struct {DLGTEMPLATE dlg;WORD menu,cls,title;} form={0};
+    form.dlg.style=WS_POPUP|WS_CAPTION|WS_SYSMENU|DS_MODALFRAME|DS_CENTER;
+    form.dlg.cx=226;form.dlg.cy=145;
+    choosingCoverage=1;
+    int ok=DialogBoxIndirectParamA(GetModuleHandleA(NULL),&form.dlg,win,coverageProc,0)==1;
+    choosingCoverage=0;
+    if(ok&&saveBatch(m->a)){
+        for(int j=0;j<nmarks;j++)if((markMask(marks[j].kind)&editedFamilies)&&marks[j].kind!=TAPE)
+            marks[j].inkId=candidateIds[j];
+        m->targets=coverageDraft.targets;CopyMemory(m->exceptions,coverageDraft.exceptions,sizeof m->exceptions);
+    }
     SetFocus(win);InvalidateRect(win,NULL,FALSE);
 }

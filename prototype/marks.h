@@ -852,16 +852,11 @@ static int strokeCommand(const char *v){
     if(s.preview)draft.notes[a][t]=*e;
     return 1;
 }
+static void createTape(HWND win);
 static int markCommand(const char *v,const char *original){
     if(!lstrcmpA(v,"TAPE")){
         if(!s.preview||nmarks>=MAXMARK){notice="Use TAPE in Engrave with room for a mark.";return 1;}
-        if(!saveBatch(s.staff))return 1;
-        int t=min(s.t,endOf(s.staff)-1);
-        Mark *m=marks+nmarks;ZeroMemory(m,sizeof *m);
-        m->kind=TAPE;m->side=1;m->a=s.staff;m->t=m->end=t;m->targets=MASK_ALL;
-        m->inherit=AUTO_FIRST|AUTO_SECOND;m->delta[1]=(POINT){120,60};
-        m->delta[0].x=min(50000,max(0,4*(xpos[s.staff][t]-lines[s.staff][0])));
-        tupleStaff=-1;cancelSpan();selectMark(nmarks++);notice="Tape   Drag to place   Properties to resize or choose ink";
+        createTape(NULL);
         return 1;
     }
     if(!lstrcmpA(v,"BEM PREV")||!lstrcmpA(v,"BEM NEXT")){

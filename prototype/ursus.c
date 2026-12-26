@@ -517,7 +517,7 @@ static void paintSystem(int origin,int topLine,int h){
         SetWindowExtEx(dc,10*deviceRef(),10*deviceRef(),NULL);SetViewportExtEx(dc,zoom*staffSpace(a),zoom*staffSpace(a),NULL);
         SetViewportOrgEx(dc,pt.x,pt.y,NULL);
         if(m->cue)ScaleViewportExtEx(dc,cuePercent,100,cuePercent,100,NULL);
-        ghost=m->hidden;WITH_INK(markKeyId(m),m->exempt)drawRichCentered(&m->rich,a,0,0,bounds+i,1);ghost=0;RestoreDC(dc,st);
+        measureMark=i;ghost=m->hidden;WITH_INK(markKeyId(m),m->exempt)drawRichCentered(&m->rich,a,0,0,bounds+i,1);ghost=0;RestoreDC(dc,st);
         markVisible[i]=1;
     }
     for(int a=0;a<cfg.count;a++)hitY[a]=scoreY(posY[a]);
@@ -547,7 +547,7 @@ static void paintSystem(int origin,int topLine,int h){
             int i=tapes[k].id;RECT r=tapes[k].rect;
             if(marks[i].hidden&&!shadows())continue;
             bounds[i]=r;grips[i][0]=(POINT){r.left,r.top};bases[i][0]=(POINT){0,0};markVisible[i]=1;
-            FrameRect(dc,&r,GetStockObject(selected==i?GRAY_BRUSH:LTGRAY_BRUSH));
+            if(selected!=i)FrameRect(dc,&r,GetStockObject(LTGRAY_BRUSH));
         }
         RestoreDC(dc,dev);
     }
@@ -557,6 +557,7 @@ static void paintSystem(int origin,int topLine,int h){
 #include "assembly.h"
 #include "output.h"
 #include "command_guide.h"
+#include "box_edit.h"
 /* Horizontal wheel deltas are positive to the right. Shifted vertical
    wheels are positive to the left. Preserve small trackpad deltas. */
 static void wheelPan(HWND win,int horizontal,int delta){
@@ -618,9 +619,11 @@ static void scoreView(int w,int h){
     box(left,start,uw,1,guide);box(left,start,1,uh,guide);
     box(left+uw,start,1,uh,guide);box(left,start+uh,uw,1,!assembly&&height+inset>uh?RED:guide);
     if(assembly)drawLayout(left,start);
-    else paintSystem(left,start+inset,MulDiv(h,10,zoom));
+    else {if(measuringInk)SetRectEmpty(&measuredInk);paintSystem(left,start+inset,MulDiv(h,10,zoom));}
     RestoreDC(dc,state);
-    if(!assembly){drawGuides(w,h-STRIP-logHeight-barH);handles();markHandles();signHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);staffHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);}
+    if(!assembly){
+        int st=SaveDC(dc);IntersectClipRect(dc,LEFT_PANEL,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH);
+        drawGuides(w,h-STRIP-logHeight-barH);RestoreDC(dc,st);handles();markHandles();signHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);staffHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);}
     RECT corner={w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH,w-RIGHT_PANEL,h-STRIP-logHeight};
     FillRect(dc,&corner,GetSysColorBrush(COLOR_BTNFACE));
     int cw=max(1,corner.left-LEFT_PANEL),ch=max(1,corner.top-TOPBAR);
@@ -739,7 +742,7 @@ static void restEdit(int step){
 }
 enum {CONTINUE_FIRST=880,CENTER_CURVE=886};
 static int projectCommand(HWND win,const char *v){
-    if(!lstrcmpA(v,"TAPE"))signStaff=-1;
+    if(!lstrcmpA(v,"TAPE")&&s.preview&&!setup&&!assembly){createTape(win);return 1;}
     if(!lstrcmpA(v,"SYM")){centerShoulders();return 1;}
     if(staffActive()&&(!lstrcmpA(v,"HID")||!lstrcmpA(v,"DEL")))staffKey(*v=='H'?'H':VK_DELETE,0);
     else if(!lstrcmpA(v,"HID")){
@@ -979,7 +982,7 @@ static void invokeTool(HWND win,int id){
         else submit(win);
         return;
     }
-    if(id==982&&!setup&&s.preview){signStaff=-1;markCommand("TAPE","TAPE");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
+    if(id==982&&!setup&&s.preview){createTape(win);SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
     if(id<0)return;
     if(setup&&id>=800&&id<=801){SetFocus(entry);if(id==800)SendMessageA(entry,EM_UNDO,0,0);return;}
     if(setup==ENGRAVE_LAYOUT&&(id<500||id>=700)){
@@ -1015,7 +1018,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(msg==WM_COMMAND||!(lp&(1L<<30)))commandGuide(win);
         return 0;
     }
+    if(boxDragging&&boxMessage(win,msg,wp,lp))return 0;
     if(inspectorMessage(win,msg,wp,lp))return 0;
+    if(!boxDragging&&boxMessage(win,msg,wp,lp))return 0;
     if(msg==WM_COMMAND&&LOWORD(wp)==981){
         showHidden=!showHidden;CheckMenuItem(GetSubMenu(GetMenu(win),1),981,showHidden?MF_CHECKED:MF_UNCHECKED);
         InvalidateRect(win,NULL,FALSE);return 0;
@@ -3316,13 +3321,26 @@ static int test(HWND win){
     CHECK(setCell(P_CLEAR,0)&&a->restClearance==1);
     CHECK(setCell(P_CLEAR,-1)&&!a->restClearance);
     editA=-1;line(win,"TAPE");CHECK(nmarks==1&&marks[0].kind==TAPE);
-    collectRows();CHECK(setCell(P_WIDTH,212)&&setCell(P_TARGET+6,0)&&!(marks->targets&MASK_BEAM));
+    collectRows();CHECK(cellCount&&cells[cellCount-1].dialog==coverageDialog);
+    coverageDraft=*marks;chooseFamily(6,0);CHECK(!familyState(6)&&marks->targets==MASK_ALL);
+    chooseFamily(6,1);CHECK(familyState(6)==BST_CHECKED);
+    gridFocus=1;gridRow=0;CHECK(inspectorMessage(win,WM_KEYDOWN,VK_DOWN,0)&&gridRow==1);
+    gridFocus=0;
+    CHECK(setCell(P_WIDTH,212)&&setCell(P_TARGET+6,0)&&!(marks->targets&MASK_BEAM));
     CHECK(setCell(P_WIDTH,0)&&tapeSize(marks).x==4*tapeWidth);
     CHECK(setCell(P_WIDTH,212)&&tapeSize(marks).x==212);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     int heightCell=0;while(heightCell<cellCount&&cells[heightCell].id!=P_HEIGHT)heightCell++;
     CHECK(heightCell<cellCount);openCell(win,heightCell);SetWindowTextA(cellText,"1.75");closeCell(win,1);
     CHECK(marks->delta[1].y==70&&!(marks->inherit&AUTO_SECOND));
+    {
+        Mark sample=*marks;POINT origin=sample.delta[0];
+        resizeBox(&sample,BOX_LEFT,12,8);resizeBox(&sample,BOX_TOP,12,8);
+        CHECK(sample.delta[0].x==origin.x+12&&sample.delta[0].y==origin.y+8);
+        CHECK(tapeSize(&sample).x==200&&tapeSize(&sample).y==62);
+        resizeBox(&sample,BOX_RIGHT,12,8);resizeBox(&sample,BOX_BOTTOM,12,8);
+        CHECK(tapeSize(&sample).x==212&&tapeSize(&sample).y==70);
+    }
     HWND choices=CreateWindowA("LISTBOX","",WS_CHILD|LBS_MULTIPLESEL,0,0,1,1,win,NULL,GetModuleHandleA(NULL),NULL);
     CHECK(choices);listTargets(choices,3);CHECK(SendMessageA(choices,LB_GETCOUNT,0,0)==4);DestroyWindow(choices);
     unsigned picked=objectKey(MASK_NOTE,0,256,0);
@@ -3415,9 +3433,14 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
             DestroyWindow(splash);
             if(consume)continue;
         }
+        if(m.message==WM_KEYDOWN&&inspectorWidth&&m.wParam==VK_F6&&GetKeyState(VK_CONTROL)<0){
+            closeCell(win,1);SendMessageA(win,WM_KEYDOWN,VK_F6,0);continue;
+        }
         if(m.hwnd==cellText||m.hwnd==cellChoice||m.hwnd==staffList){
             if(m.message==WM_KEYDOWN&&(m.wParam==VK_ESCAPE||m.wParam==VK_RETURN||m.wParam==VK_TAB)){
-                closeCell(win,m.wParam!=VK_ESCAPE);SetFocus(win);continue;
+                closeCell(win,m.wParam!=VK_ESCAPE);
+                gridFocus=m.wParam!=VK_ESCAPE;
+                SetFocus(setup&&!gridFocus?entry:win);InvalidateRect(win,NULL,FALSE);continue;
             }
             TranslateMessage(&m);DispatchMessageA(&m);continue;
         }

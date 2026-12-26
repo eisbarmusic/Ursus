@@ -4,7 +4,8 @@ enum { P_STAFF=1,P_CLEF,P_RAS,P_GAP,P_X,P_Y,P_CUE,P_HIDE,P_STEM,P_SIGN,P_LENGTH,
     P_WEIGHT,P_CLEAR,P_SLASH,P_EXEMPT,P_WIDTH,P_HEIGHT,P_PATTERN,P_DASH,P_SPACE,
     P_START,P_END,P_FIT,P_DASHHOOK,P_OPEN,P_DIRECTION,P_REACH,P_GROUP_HIDE,P_GROUP_CUE,
     P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_SHIFT_X,P_SHIFT_Y,P_PART=60,P_TARGET=100 };
-typedef struct {int id,value;const char *name,*choices;} Cell;
+typedef struct {int id,value;const char *name,*choices;void (*dialog)(HWND);} Cell;
+static int setupStaff,gridFocus,gridRow;
 static Cell cells[48];
 static int cellCount,cellTop,cellPage,editing=-1,selectionKind=-1,inspectorBusy;
 static HWND cellText,cellChoice,staffList;
@@ -13,13 +14,15 @@ static const char boolList[]="No|Yes";
 static const char *maskNames[]={"Staff & braces","Barlines","Clefs / signatures","Notes","Rests","Accidentals",
     "Beams","Tuplets","Slurs / ties","Lines / wedges","Symbols","Text / dynamics"};
 static void row(int id,const char *name,int value,const char *choices){
-    if(cellCount<COUNT_OF(cells))cells[cellCount++]=(Cell){id,value,name,choices};
+    if(cellCount<COUNT_OF(cells))cells[cellCount++]=(Cell){id,value,name,choices,NULL};
 }
 #include "targets.h"
 static const char *collectRows(void){
     cellCount=0;
     int a=s.staff;
-    if(!s.preview){
+    if(setup){
+        a=setupStaff=min(setupStaff,max(0,cfg.count-1));
+        if(stage!=COMMAND||!cfg.count)return "Finish command";
         row(P_CLEF,"Opening clef",cfg.bass[a],"Treble|Bass|Alto|Tenor|Percussion");
         int idx=0;for(int j=0;j<9;j++)if(cfg.ras[a]==rastral[j])idx=j+1;
         row(P_RAS,"Staff size",cfg.ras[a]&&!idx?10:idx,"House Style|Rastral 0|Rastral 1|Rastral 2|Rastral 3|Rastral 4|Rastral 5|Rastral 6|Rastral 7|Rastral 8|Custom");
@@ -105,11 +108,8 @@ static const char *collectRows(void){
     if(tape){
         Mark *m=marks+selected;
         POINT sz=tapeSize(m);row(P_WIDTH,"Width",sz.x,NULL);row(P_HEIGHT,"Height",sz.y,NULL);
-        for(int i=0;i<COUNT_OF(maskNames);i++){
-            int v=(m->targets>>i)&1;
-            for(int j=0;j<64&&m->exceptions[j];j++)if((m->exceptions[j]>>28)==i+1)v=2;
-            row(P_TARGET+i,maskNames[i],v,"Pass|Cover|Choose...");
-        }
+        row(P_TARGET,"Coverage",0,NULL);
+        cells[cellCount-1].dialog=coverageDialog;
         return "Tape";
     }
     if(mark){
@@ -127,15 +127,16 @@ static const char *collectRows(void){
 }
 
 static int setCell(int id,int v){
-    if(!s.preview){
-        int a=s.staff;
+    if(setup){
+        int a=setupStaff;
+        if(stage!=COMMAND||setup==ENGRAVE_LAYOUT||a>=cfg.count)return 0;
+        if(id==P_CLEF&&(v<0||v>4))return 0;
         if(id==P_RAS&&(v<0||v>9))return 0;
         if(id==P_GAP&&(v%4||(v&&(v<40||v>1120))))return 0;
-        if(!saveBatch(a))return 0;
         if(id==P_CLEF)cfg.bass[a]=v;
         if(id==P_RAS)cfg.ras[a]=v?rastral[v-1]:0;
         if(id==P_GAP)cfg.gaps[a]=v/4;
-        s.aligned=0;return 1;
+        pending=cfg;return 1;
     }
     if(id>=P_PART&&id<P_PART+6){
         int a=tupleStaff>=0?tupleStaff:current.a,t=tupleStaff>=0?tupleTick:current.t;
@@ -245,6 +246,7 @@ static int setCell(int id,int v){
     return applyTarget(p,q.x,q.y,q.side,q.cue,q.kind,q.opening,0,&q);
 }
 static void cellValue(Cell c,char *out){
+    if(c.dialog){lstrcpyA(out,"...");return;}
     if(!c.choices){
         if((!c.value&&(c.id==P_LENGTH||c.id==P_WEIGHT||c.id==P_GAP))||(c.id==P_CLEAR&&c.value<0)){
             int n=c.id==P_LENGTH?style.stem:c.id==P_WEIGHT?style.beam:c.id==P_GAP?cfg.gap:beamRestGap;
@@ -272,10 +274,6 @@ static void closeCell(HWND win,int apply){
             if(!*buf||!lstrcmpiA(buf,"Auto"))v=c.id==P_CLEAR?-1:0;
             else ok=readOffset(buf,&v);
         }
-        if(c.id>=P_TARGET&&v==2){
-            ShowWindow(cellChoice,SW_HIDE);inspectorBusy=0;
-            targetDialog(win,c.id-P_TARGET);return;
-        }
         if(ok&&v!=c.value)ok=(!c.choices||v>=0)&&setCell(c.id,v);
         if(!ok)notice="Invalid property. Check the units and range. Enter Auto to reset.";
     }
@@ -284,7 +282,7 @@ static void closeCell(HWND win,int apply){
 }
 static void openCell(HWND win,int index){
     if(index<0||index>=cellCount)return;
-    Cell c=cells[index];char buf[64];cellValue(c,buf);editing=index;
+    Cell c=cells[index];if(c.dialog){c.dialog(win);return;}char buf[64];cellValue(c,buf);editing=index;
     RECT r;GetClientRect(win,&r);
     HWND field=c.choices?cellChoice:cellText;
     if(c.choices){
@@ -315,9 +313,9 @@ static int createInspector(HWND win,HINSTANCE inst){
     SendMessageA(staffList,WM_SETFONT,(WPARAM)ui,0);return 1;
 }
 static void paintInspector(HWND win,int w,int h){
-    if(!inspectorWidth||assembly||setup){
+    if(!inspectorWidth||assembly||(!setup&&!s.preview)){
         if(editing>=0)closeCell(win,0);
-        if(staffList)ShowWindow(staffList,SW_HIDE);return;
+        gridFocus=0;if(staffList)ShowWindow(staffList,SW_HIDE);return;
     }
     int x=w-inspectorWidth,y=TOPBAR+26,bottom=h-STRIP;
     RECT r={x,TOPBAR,w,bottom};FillRect(dc,&r,GetSysColorBrush(COLOR_BTNFACE));
@@ -325,10 +323,10 @@ static void paintInspector(HWND win,int w,int h){
     static const char *title;
     if(editing<0)title=collectRows();
     if(!title)return;
-    int key=s.preview?(cellCount?cells[0].id+cellCount*256:0):-2;
-    if(selectionKind!=key){selectionKind=key;cellTop=0;}
+    int key=!setup?(cellCount?cells[0].id+cellCount*256:0):-2;
+    if(selectionKind!=key){selectionKind=key;cellTop=gridRow=0;}
     label(x+7,TOPBAR+5,ui,DARK,title);
-    if(!s.preview){
+    if(setup){
         int ht=max(30,min(158,bottom-y-115));char buf[64],old[64];
         int reset=SendMessageA(staffList,LB_GETCOUNT,0,0)!=cfg.count;
         if(reset)SendMessageA(staffList,LB_RESETCONTENT,0,0);
@@ -339,7 +337,7 @@ static void paintInspector(HWND win,int w,int h){
                 SendMessageA(staffList,LB_DELETESTRING,a,0);}
             SendMessageA(staffList,LB_INSERTSTRING,a,(LPARAM)buf);
         }
-        if(SendMessageA(staffList,LB_GETCURSEL,0,0)!=s.staff)SendMessageA(staffList,LB_SETCURSEL,s.staff,0);
+        if(SendMessageA(staffList,LB_GETCURSEL,0,0)!=setupStaff)SendMessageA(staffList,LB_SETCURSEL,setupStaff,0);
         SetWindowPos(staffList,NULL,x+5,y,inspectorWidth-10,ht,SWP_SHOWWINDOW|SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOCOPYBITS);
         y+=ht+6;
     }else ShowWindow(staffList,SW_HIDE);
@@ -347,12 +345,14 @@ static void paintInspector(HWND win,int w,int h){
     for(int j=cellTop;j<cellCount&&j<cellTop+cellPage;j++,y+=23){
         Cell c=cells[j];char v[64];cellValue(c,v);
         RECT rowRect={x+5,y,w-4,y+23};
-        FillRect(dc,&rowRect,GetSysColorBrush(COLOR_WINDOW));FrameRect(dc,&rowRect,GetSysColorBrush(COLOR_BTNFACE));
+        int active=gridFocus&&j==gridRow;
+        COLORREF fg=GetSysColor(active?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT);
+        FillRect(dc,&rowRect,GetSysColorBrush(active?COLOR_HIGHLIGHT:COLOR_WINDOW));FrameRect(dc,&rowRect,GetSysColorBrush(COLOR_BTNFACE));
         box(w-99,y,1,23,PANEL);
-        label(x+8,y+4,ui,GetSysColor(COLOR_WINDOWTEXT),c.name);
+        label(x+8,y+4,ui,fg,c.name);
         if(j!=editing){
-            label(w-95,y+4,ui,GetSysColor(COLOR_WINDOWTEXT),v);
-            if(c.choices)label(w-16,y+4,ui,DIM,"v");
+            label(w-95,y+4,ui,fg,v);
+            if(c.choices)label(w-16,y+4,ui,active?fg:DIM,"v");
         }
     }
     if(cellPage<cellCount)label(w-94,TOPBAR+5,ui,TEAL,"  ^      v");
@@ -371,30 +371,49 @@ static int inspectorMessage(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             return 1;
         }
         if(src==staffList){
-            if(HIWORD(wp)==LBN_SELCHANGE&&!setup&&!assembly&&!s.preview){
+            if(HIWORD(wp)==LBN_SELCHANGE&&setup&&!assembly){
                 int a=SendMessageA(staffList,LB_GETCURSEL,0,0);
                 if(a>=0&&a<cfg.count){
-                    s.staff=a;s.t=min(s.t,endOf(a));s.pitch=pitchCenter(a,s.t);s.chord=0;
-                    focusGrace=0;cancelSpan();selectMark(-1);signStaff=-1;follow=1;SetFocus(win);InvalidateRect(win,NULL,FALSE);
+                    setupStaff=a;gridFocus=0;InvalidateRect(win,NULL,FALSE);
                 }
             }
             return 1;
         }
     }
     if(msg==WM_SIZE&&editing>=0)closeCell(win,0);
-    if(!inspectorWidth||setup||assembly)return 0;
+    if(!inspectorWidth||assembly||(!setup&&!s.preview))return 0;
+    if(msg==WM_KEYDOWN&&editing<0&&cellCount){
+        if(wp==VK_F6&&GetKeyState(VK_CONTROL)<0){gridFocus=1;SetFocus(win);}
+        else if(!gridFocus)return 0;
+        else if(wp==VK_UP||wp==VK_DOWN)gridRow+=wp==VK_UP?-1:1;
+        else if(wp==VK_HOME||wp==VK_END)gridRow=wp==VK_HOME?0:cellCount-1;
+        else if(wp==VK_PRIOR||wp==VK_NEXT)gridRow+=wp==VK_PRIOR?-cellPage:cellPage;
+        else if(wp==VK_RETURN||wp==VK_RIGHT||wp==VK_SPACE)openCell(win,gridRow);
+        else if(wp==VK_ESCAPE||wp==VK_TAB){
+            gridFocus=0;if(setup)SetFocus(wp==VK_TAB?staffList:entry);
+        }else return 0;
+        gridRow=max(0,min(cellCount-1,gridRow));
+        cellTop=max(0,min(gridRow,max(cellTop,gridRow-cellPage+1)));
+        InvalidateRect(win,NULL,FALSE);return 1;
+    }
     if(msg==WM_MOUSEWHEEL||msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK){
         RECT r;GetClientRect(win,&r);POINT p={(short)LOWORD(lp),(short)HIWORD(lp)};
         if(msg==WM_MOUSEWHEEL)ScreenToClient(win,&p);
         if(p.x<r.right-inspectorWidth||p.y<TOPBAR||p.y>=r.bottom-STRIP){
-            if(msg==WM_LBUTTONDOWN&&editing>=0)closeCell(win,1);
+            if(msg==WM_LBUTTONDOWN){gridFocus=0;if(editing>=0)closeCell(win,1);}
             return 0;
         }
         closeCell(win,1);
         if(msg==WM_MOUSEWHEEL||p.y<TOPBAR+26){
             int up=msg==WM_MOUSEWHEEL?(short)HIWORD(wp)>0:p.x<r.right-56;
             cellTop=max(0,min(max(0,cellCount-cellPage),cellTop+(up?-1:1)));
-        }else if(p.y>=gridY&&p.y<gridY+cellPage*23)openCell(win,cellTop+(p.y-gridY)/23);
+        }else if(p.y>=gridY&&p.y<gridY+cellPage*23){
+            int i=cellTop+(p.y-gridY)/23;
+            if(i<cellCount){
+                SetFocus(win);gridRow=i;gridFocus=1;
+                if(p.x>=r.right-99||msg==WM_LBUTTONDBLCLK)openCell(win,i);
+            }
+        }
         InvalidateRect(win,NULL,FALSE);return 1;
     }
     return 0;
