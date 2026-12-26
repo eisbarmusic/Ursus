@@ -36,13 +36,15 @@ static int scoreX(int x){return pageOriginX+scorePixels(x);}
 static int scoreY(int y){return pageOriginY+scorePixels(y);}
 static int paintOK,systemX,panX,panMax;
 static HFONT ui;
-#define INK RGB(0,0,0)
+static int showHidden=1,ghost;
+#define INK (ghost?RGB(175,185,198):RGB(0,0,0))
 #define GUIDE_INK RGB(218,232,250)
 #define TEAL RGB(0,65,160)
 #define DIM RGB(90,90,90)
 #define RED RGB(199,55,40)
 #define PAPER RGB(255,255,255)
 #include "vector.h"
+#include "ink.h"
 static void box(int x,int y,int w,int h,COLORREF color){
     if(w<=0||h<=0)return;
     if(vectorMode){
@@ -91,7 +93,7 @@ static void staffMeter(int a,int b,int tick,int x,int y,int common,int num,int d
         int n=j?den:num,cy=y+(j?10:-10);
         int width=advance(0xe080+n%10)+(n>=10?advance(0xe081):0);
         int state=staffBegin(ref,tick,x-width/2,cy,width,10,10);
-        if(state){digits(x,cy,n);RestoreDC(dc,state);}
+        if(state){digits(x,cy,n);ghost=0;RestoreDC(dc,state);}
     }
 }
 static int keyOffset(int key,int n){return key<0?(102*n+5)/10:12*n;}
@@ -211,8 +213,9 @@ static void drawStaff(int a,int x,int y,int right){
         box(x,y+i*10,right-x,1,GUIDE_INK);
     }
     if(!assembly)label(6,y-9,ui,!setup&&s.staff==a?TEAL:DIM,name);
-    if(!vectorMode)for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
+    if(!vectorMode)WITH_INK(MASK_STAFF,0)for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
 
+    InkClip signatureClip=clipInk(MASK_SIGNATURE,0);
     measureHead=1;headInk=x*4;
     int id=cfg.bass[a];
     WCHAR cg=clefs[id].glyph;
@@ -252,6 +255,7 @@ static void drawStaff(int a,int x,int y,int right){
     }
     }
     /* Underpaint the candidate so committed notes and lines stay black. */
+    endClip(signatureClip);
     if(!setup&&!s.preview&&a==s.staff)shadowNote(a,staffX(a,s.t),y);
     int last=tail(a);
     for(int t=0;t<last;){
@@ -291,7 +295,10 @@ static void drawStaff(int a,int x,int y,int right){
                     ScaleWindowExtEx(dc,4,1,4,1,NULL);LPtoDP(dc,&point,1);
                     RestoreDC(dc,tupletDC);tupletDC=SaveDC(dc);
                     SetViewportOrgEx(dc,point.x,point.y,NULL);
-                    tuplePaint(a,t,inner,lastTime,l-m,r-m,e,below);
+                    int hidden=(e->tupletHidden>>inner)&1;
+                    if(!hidden||shadows()){
+                        ghost=hidden;WITH_INK(MASK_TUPLET,e->exempt)tuplePaint(a,t,inner,lastTime,l-m,r-m,e,below);ghost=0;
+                    }
                     RestoreDC(dc,tupletDC);
                 }
             }
@@ -448,7 +455,9 @@ static void paintSystem(int origin,int topLine,int h){
             box(min(x1,x2)-pad,top,magnitude(x2-x1)+2*pad,bottom-top+1,RGB(195,220,255));
         }
     }
-    staffFrame(x,right,posY,cfg.line&&span);
+    prepareTapes(x,posY);
+    WITH_INK(MASK_STAFF,0)staffFrame(x,right,posY,cfg.line&&span);
+    WITH_INK(MASK_STAFF,0)
     for(int i=0;i<cfg.group;i++){
         Group g=cfg.layers[i];
         int top=posY[g.top]-scaled(g.top,20),bottom=posY[g.bottom]+scaled(g.bottom,20),edge=x-offset[i];
@@ -476,7 +485,7 @@ static void paintSystem(int origin,int topLine,int h){
         }
     }
     for(int i=0;i<(setup?setupCount:nmarks);i++){
-        Mark *m=setup?setupMarks+i:marks+i;if(m->kind!=STAFFLABEL||m->hidden||!m->rich.count||m->code>=cfg.count)continue;
+        Mark *m=setup?setupMarks+i:marks+i;if(m->kind!=STAFFLABEL||(m->hidden&&!shadows())||!m->rich.count||m->code>=cfg.count)continue;
         int a=m->a,b=m->code,edge=x+cfg.leftInset[a]-depth[a]-labelGap;
         for(int j=a+1;j<=b;j++)edge=min(edge,x+cfg.leftInset[j]-depth[j]-labelGap);
         int y=(posY[a]-scaled(a,20)+posY[b]+scaled(b,20))/2;
@@ -489,7 +498,7 @@ static void paintSystem(int origin,int topLine,int h){
         SetWindowExtEx(dc,10*deviceRef(),10*deviceRef(),NULL);SetViewportExtEx(dc,zoom*staffSpace(a),zoom*staffSpace(a),NULL);
         SetViewportOrgEx(dc,pt.x,pt.y,NULL);
         if(m->cue)ScaleViewportExtEx(dc,cuePercent,100,cuePercent,100,NULL);
-        drawRichCentered(&m->rich,a,0,0,bounds+i,1);RestoreDC(dc,st);
+        ghost=m->hidden;WITH_INK(MASK_TEXT,m->exempt)drawRichCentered(&m->rich,a,0,0,bounds+i,1);ghost=0;RestoreDC(dc,st);
         markVisible[i]=1;
     }
     for(int a=0;a<cfg.count;a++)hitY[a]=scoreY(posY[a]);
@@ -501,15 +510,26 @@ static void paintSystem(int origin,int topLine,int h){
         if(!b&&!kind)continue;
         int xx=lines[a][b];
         int y=posY[a],half=scaled(a,20);
-        drawRule(kind,xx,y-half,2*half+1,a);
+        WITH_INK(MASK_BAR,0)drawRule(kind,xx,y-half,2*half+1,a);
         int next=a+1;
         if(next<cfg.count&&merged(next))next++;
         if(next>=cfg.count||(!cfg.join[a]&&!cfg.join[next-1])||kind!=cfg.rule[next][b])continue;
         if(xx!=lines[next][b])continue;
         int len=posY[next]-scaled(next,20)-y-half;
-        if(len>0)drawRule(kind,xx,y+half,len,-1);
+        if(len>0)WITH_INK(MASK_BAR,0)drawRule(kind,xx,y+half,len,-1);
     }
 
+    if(s.preview&&!setup&&!assembly&&!printingScore&&!vectorMode){
+        int dev=deviceSpace();
+        for(int k=0;k<tapeCount;k++){
+            int i=tapes[k].id;RECT r=tapes[k].rect;
+            if(marks[i].hidden&&!shadows())continue;
+            bounds[i]=r;grips[i][0]=(POINT){r.left,r.top};bases[i][0]=(POINT){0,0};markVisible[i]=1;
+            FrameRect(dc,&r,GetStockObject(selected==i?GRAY_BRUSH:LTGRAY_BRUSH));
+        }
+        RestoreDC(dc,dev);
+    }
+    tapeCount=0;
     RestoreDC(dc,state);
 }
 #include "assembly.h"
@@ -640,7 +660,7 @@ static int pickNote(int x,int y,int extend,int confirm){
         for(int a=upper;a<=upper+1;a++){
             if((selecting||extend)&&s.staff>=upper&&s.staff<=upper+1&&s.staff!=a)continue;
             for(int t=0;t<endOf(a);t++){
-                Event *ev=&s.notes[a][t];if(!ev->dur||ev->hidden)continue;
+                Event *ev=&s.notes[a][t];if(!ev->dur||(ev->hidden&&!shadows()))continue;
                 int dx=magnitude(x-MulDiv(xpos[a][t],zoom,10));
                 if(dx>=zoom*3)continue;
                 for(int j=0;j<max(1,ev->n);j++){
@@ -687,20 +707,37 @@ static void restEdit(int step){
         return;
     }
     Event *e=&s.notes[s.staff][s.t];
-    if(!e->dur||e->n||editA>=0||signStaff>=0){notice="Choose a rest or a mark.";return;}
+    if(!e->dur||(e->n&&step)||editA>=0||signStaff>=0){notice="Select an event or mark.";return;}
     if(step&&(!s.preview||magnitude(e->restSteps+step)>64))return;
     if(!saveBatch(s.staff))return;
     if(step)e->restSteps+=step;
     else e->hidden^=1;
     if(s.preview)draft.notes[s.staff][s.t]=*e;
-    notice=e->hidden?"Rest hidden   H to show":"Rest   H to hide";
+    notice=e->hidden?"Hidden   H to show":"Visible   H to hide";
 }
 enum {CONTINUE_FIRST=880,CENTER_CURVE=886};
 static int projectCommand(HWND win,const char *v){
     if(!lstrcmpA(v,"SYM")){centerShoulders();return 1;}
     if(staffActive()&&(!lstrcmpA(v,"HID")||!lstrcmpA(v,"DEL")))staffKey(*v=='H'?'H':VK_DELETE,0);
     else if(!lstrcmpA(v,"HID")){
-        if(graceAt()&&selected<0)markCommand(v,v);else restEdit(0);
+        if(signStaff>=0){
+            Event *e=&s.notes[signStaff][signTimeIndex];
+            int i=signMember,hidden=i<MAXNOTES?e->hidden:e->small[i-MAXNOTES].hidden;
+            if(saveBatch(signStaff)){
+                unsigned next=signHidden(e,i,hidden)?2:1;
+                e->signVisibility=(e->signVisibility&~(3u<<(2*i)))|(next<<(2*i));
+                if(s.preview)draft.notes[signStaff][signTimeIndex]=*e;
+            }
+        }else if(editA>=0){
+            Event *e=&s.notes[editA][editT];
+            if(saveBatch(editA)){
+                if(editGrace)e->graceBeamHidden^=1<<(editGrace-1);else e->beamHidden^=1;
+                if(s.preview)draft.notes[editA][editT]=*e;
+            }
+        }else if(tupleStaff>=0&&tupleInner<2){
+            Event *e=&s.notes[tupleStaff][tupleTick];
+            if(saveBatch(tupleStaff)){e->tupletHidden^=1<<tupleInner;draft.notes[tupleStaff][tupleTick]=*e;}
+        }else if(graceAt()&&selected<0)markCommand(v,v);else restEdit(0);
     }
     else if(!lstrcmpA(v,"HR")&&!s.preview){
         s.rest=2;s.pendingSign=graceMode=0;s.pitch=center(s.staff);
@@ -765,6 +802,7 @@ static HMENU menus(void){
     AppendMenuA(nav,MF_STRING,VK_F5,"&Layout\tF5");
     AppendMenuA(nav,MF_SEPARATOR,0,NULL);
     AppendMenuA(nav,MF_STRING,VK_F12,"Command &history\tF12");
+    AppendMenuA(nav,MF_STRING|MF_CHECKED,981,"Show hidden ink");
     AppendMenuA(nav,MF_STRING|MF_CHECKED,VK_F8,"Tool &palette\tF8");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)nav,"&Workspace");
     HMENU tools=CreatePopupMenu();
@@ -944,6 +982,14 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if((msg==WM_KEYDOWN&&wp==VK_F1)||(msg==WM_COMMAND&&!lp&&wp==VK_F1)){
         if(msg==WM_COMMAND||!(lp&(1L<<30)))commandGuide(win);
         return 0;
+    }
+    if(msg==WM_COMMAND&&LOWORD(wp)==981){
+        showHidden=!showHidden;CheckMenuItem(GetSubMenu(GetMenu(win),1),981,showHidden?MF_CHECKED:MF_UNCHECKED);
+        InvalidateRect(win,NULL,FALSE);return 0;
+    }
+    if(msg==WM_KEYDOWN&&wp=='H'&&!setup&&!assembly&&GetKeyState(VK_CONTROL)>=0&&!dragging&&!staffDrag&&!markDrag&&!signDragging){
+        if(!(lp&(1L<<30)))projectCommand(win,"HID");
+        InvalidateRect(win,NULL,FALSE);return 0;
     }
     if(tupleInput(win,msg,wp,lp))return 0;
     RECT client;GetClientRect(win,&client);
@@ -2011,6 +2057,8 @@ static int test(HWND win){
     SendMessageA(win,WM_KEYDOWN,VK_RETURN,0);
     CHECK(nmarks==1&&marks[0].t==0&&marks[0].end==512);
     markKey(VK_DELETE,0);preview();
+    RECT beforeDrag;GetWindowRect(win,&beforeDrag);
+    SetWindowPos(win,NULL,0,0,1600,720,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     for(int reverse=0;reverse<2;reverse++){
         int from=reverse?512:0,to=512-from;
@@ -2028,6 +2076,7 @@ static int test(HWND win){
         line(win,"SLR");CHECK(nmarks==1&&marks[0].t==0&&marks[0].end==512);
         markKey(VK_DELETE,0);
     }
+    SetWindowPos(win,NULL,0,0,beforeDrag.right-beforeDrag.left,beforeDrag.bottom-beforeDrag.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
     CHECK(curveWeight(0,1000)==0&&curveWeight(500,1000)==1000);
     CHECK(curveWeight(125,1000)==156&&curveWeight(375,1000)==844);
     for(int j=0;j<500;j++){

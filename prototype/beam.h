@@ -149,7 +149,7 @@ static int projected(int width,int span,int delta){
 static int beamThickness(int span,int delta){return projected(style.beam,span,delta);}
 /* All joins below use device coordinates. Each uninterrupted beam level
    has exactly two endpoints, even if the group contains inner stems. */
-typedef struct {int x,y,w,levels,cut,up,hidden,rest;} StemJoin;
+typedef struct {int x,y,w,levels,cut,up,hidden,rest,exempt;} StemJoin;
 static int connected(StemJoin l,StemJoin r){
     return max(1,min(l.levels,r.levels)-r.cut);
 }
@@ -190,6 +190,7 @@ static int stemJoinDepth(int i,int prev,int next,const int *side){
 static int beamInk(int span,int delta){
     return max(1,projected(deviceScale(style.beam*beamWeight,10000),span,delta));
 }
+static int muteBeam,freeBeam;
 static void finishBeams(void){
     StemJoin *last=joins+joinCount-1;
     int left=joins[0].x,span=max(1,last->x+last->w-left);
@@ -201,7 +202,8 @@ static void finishBeams(void){
     int hook=max(1,deviceScale(11*beamPercent,100));
     int state=deviceSpace(),from[10]={0},side[10]={0};
     /* One winding fill prevents antialiasing the common edge twice. */
-    if(vectorMode)beginGeometry(-1);
+    int split=vectorMode&&tapeCount;
+    if(vectorMode&&!split)beginGeometry(-1);
     for(int i=0;i<joinCount;i++){
         StemJoin q=joins[i];
         int prev=i?connected(joins[i-1],q):0,next=i+1<joinCount?connected(q,joins[i+1]):0;
@@ -213,20 +215,30 @@ static void finishBeams(void){
         int inner=stemJoinDepth(i,prev,next,side);
         int end=start+inner*side[inner]*step+MulDiv(q.x+q.w/2-left,delta,span);
         int top=min(end,q.y),height=max(1,magnitude(end-q.y));
-        if(!q.rest&&!q.hidden){
-            if(vectorMode)strip(q.x,q.x+q.w,top,top,height);
-            else box(q.x,top,q.w,height,INK);
+        if(!q.rest&&(!q.hidden||shadows()))WITH_INK(MASK_NOTE,q.exempt){
+            if(vectorMode){
+                if(split)beginGeometry(-1);
+                strip(q.x,q.x+q.w,top,top,height);
+                if(split)endGeometry(-1);
+            }else box(q.x,top,q.w,height,q.hidden?RGB(175,185,198):RGB(0,0,0));
         }
+        if(muteBeam&&!shadows())continue;
         for(int j=0;j<q.levels;j++){
             if(j>=prev)from[j]=q.x;
             if(j<next)continue;
             int x=from[j],right=q.x+q.w;
             if(j>=prev){if(next&&(!joins[i+1].cut||!prev))right+=hook;else x-=hook;}
             int y=start+j*side[j]*step-thick/2;
-            strip(x,right,y+MulDiv(x-left,delta,span),y+MulDiv(right-left,delta,span),thick);
+            WITH_INK(MASK_BEAM,freeBeam){
+                if(split)beginGeometry(-1);
+                HGDIOBJ old=muteBeam?SelectObject(dc,GetStockObject(LTGRAY_BRUSH)):NULL;
+                strip(x,right,y+MulDiv(x-left,delta,span),y+MulDiv(right-left,delta,span),thick);
+                if(old)SelectObject(dc,old);
+                if(split)endGeometry(-1);
+            }
         }
     }
-    if(vectorMode)endGeometry(-1);
+    if(vectorMode&&!split)endGeometry(-1);
     RestoreDC(dc,state);
 }
 /* Use the outer tangent of the actual head, not the font advance.

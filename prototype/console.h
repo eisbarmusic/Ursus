@@ -64,7 +64,7 @@ static void statusLine(char *b,int width){
     }else if(selected>=0&&selected<nmarks){
         if(markedCount()>1){wsprintfA(b,"%s   %d marks selected   Ctrl+C copies   Del removes",mode,markedCount());return;}
         Mark *m=marks+selected;
-        const char *names[]={"","Slur","Flat slur","Tie","Articulation","Dynamic","Text","Ornament","Crescendo","Diminuendo","Arpeggio","Glissando","Portamento","Line","Spacer","Staff label"};
+        const char *names[]={"","Slur","Flat slur","Tie","Articulation","Dynamic","Text","Ornament","Crescendo","Diminuendo","Arpeggio","Glissando","Portamento","Line","Spacer","Staff label","Tape"};
         const char *parts[]={"Shoulders","Start","Left shoulder","Right shoulder","End","Whole"};
         const char *part=m->kind<=TIE?parts[handle]:ottava(m)&&handle==3?"Label":
             ottava(m)&&handle==4?"Line":handle==1?"Start":handle==2?"End":"Whole";

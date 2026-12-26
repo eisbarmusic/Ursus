@@ -157,7 +157,7 @@ static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int op
         Event *e=&s.notes[p.a][owner];
         if(p.type==PT_BEAM){e->adjustL=editL=x/2;e->adjustR=editR=y/2;}
         else{
-            Event *at=&s.notes[p.a][p.t];at->cue=cue;at->xOffset=x;if(!at->n){at->hidden=edit->hidden;at->restSteps=y/20;}
+            Event *at=&s.notes[p.a][p.t];at->cue=cue;at->xOffset=x;at->hidden=edit->hidden;if(!at->n){at->restSteps=y/20;}
             if(s.preview&&freeStem(p.a,p.t)){
                 Event next=*at;next.stem=side;
                 int up=stemUp(p.a,&next,nearPitch(at,0)+nearPitch(at,1)<2*pitchCenter(p.a,p.t));

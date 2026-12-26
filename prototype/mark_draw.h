@@ -120,9 +120,9 @@ static void ribbon(POINT *p,int flat,int cue,int staff){
     }
     int state=SaveDC(dc);
     ScaleWindowExtEx(dc,20,1,20,1,NULL);
-    SelectObject(dc,GetStockObject(BLACK_BRUSH));SelectObject(dc,GetStockObject(NULL_PEN));
+    SelectObject(dc,GetStockObject(ghost?LTGRAY_BRUSH:BLACK_BRUSH));SelectObject(dc,GetStockObject(NULL_PEN));
     Polygon(dc,band,2*n);
-    if(!printingScore){SelectObject(dc,GetStockObject(BLACK_PEN));Polyline(dc,path,n);}
+    if(!printingScore&&!ghost){SelectObject(dc,GetStockObject(BLACK_PEN));Polyline(dc,path,n);}
     RestoreDC(dc,state);
 }
 /* Staff-relative anchors in fortieths. Quantize the nominal anchor
@@ -182,11 +182,13 @@ static void renderMarks(int a,int staffLeft){
     int origin=staffLeft*4;
     for(int i=0;i<nmarks;i++){
         Mark *m=&marks[i];
-        if(m->hidden||m->kind==STAFFLABEL||m->a!=a||m->end>=endOf(a))continue;
+        if((m->hidden&&!shadows())||m->kind==TAPE||m->kind==STAFFLABEL||m->a!=a||m->end>=endOf(a))continue;
         Event left,right;
         Event *l=endpoint(a,m->t,m->startGrace,&left),*r=endpoint(a,m->end,m->endGrace,&right);
         if((m->startGrace&&!l->n)||(m->endGrace&&!r->n))continue;
         if(!byTime(m->kind)&&((!l->dur&&!m->startGrace)||(!r->dur&&!m->endGrace)))continue;
+        ghost=m->hidden;
+        WITH_INK(markMask(m->kind),m->exempt){
         POINT *p=grips[i];
         int side=m->side,x=staffX(a,m->t),end=staffX(a,m->end);
         if(byTime(m->kind)){x=local(a,rhythmX[a][m->t]);end=local(a,rhythmX[a][m->end]);}
@@ -309,6 +311,8 @@ static void renderMarks(int a,int staffLeft){
             RestoreDC(dc,state);
         }
         markVisible[i]=1;
+        }
+        ghost=0;
     }
 }
 static void markHandles(void){

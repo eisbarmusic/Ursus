@@ -1,5 +1,5 @@
 #define MAXMARK 512
-enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN,ARP,GLI,POR,LIN,SPACER,STAFFLABEL};
+enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN,ARP,GLI,POR,LIN,SPACER,STAFFLABEL,TAPE};
 enum {SOLID,DASHED,DOTTED,WAVY};
 typedef struct {int pattern,dash,gap,startHook,endHook;} LineStyle;
 static int linear(int kind){return kind>=ARP&&kind<=LIN;}
@@ -45,7 +45,14 @@ typedef struct {
     int edge; /* -1 from previous, +1 to next. Both ticks stay on the real event. */
     unsigned short startGrace,endGrace;
     unsigned lineFlags; /* Appended in slice 20. Zero keeps automatic fitting on. */
+    unsigned exempt,targets;
 } Mark;
+enum { MASK_STAFF=1,MASK_BAR=2,MASK_SIGNATURE=4,MASK_NOTE=8,MASK_REST=16,MASK_SIGN=32,
+    MASK_BEAM=64,MASK_TUPLET=128,MASK_CURVE=256,MASK_LINE=512,MASK_SYMBOL=1024,MASK_TEXT=2048,MASK_ALL=4095 };
+static int markMask(int k){
+    return k<=TIE?MASK_CURVE:k==WORDS||k==DYNAMIC||k==STAFFLABEL?MASK_TEXT:
+        linear(k)||wedge(k)?MASK_LINE:MASK_SYMBOL;
+}
 enum {OTTAVA=1,DASH_HOOKS=2,FIXED_GAP=4};
 static int ottava(const Mark *m){return m->kind==LIN&&(m->lineFlags&OTTAVA);}
 static const char *octaveLabels[]={"8va","8ba","8vb","15ma","15ba","15mb","22ma","22ba","22mb","8","15","22"};
@@ -106,7 +113,7 @@ static void captureSpacing(void){
         Mark *m=marks+i;
         /* Text and spans follow their anchors. Their graphical offsets
            never feed back into spacing. Arpeggios need local clearance. */
-        if(m->hidden||m->kind==SPACER||m->kind==STAFFLABEL||m->kind==DYNAMIC||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
+        if(m->hidden||m->kind==TAPE||m->kind==SPACER||m->kind==STAFFLABEL||m->kind==DYNAMIC||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
            m->kind==POR||m->kind==LIN)continue;
         int t=m->t;
         Event *e=&s.notes[m->a][t];
@@ -156,7 +163,7 @@ static int stemPointsUp(int a,int t){
     return groupStemsUp(a,owner>=0?owner:t);
 }
 static int byTime(int k){
-    return k==DYNAMIC||k==WORDS||k==CRESC||k==DIMIN||k==LIN||k==GLI||k==POR;
+    return k==TAPE||k==DYNAMIC||k==WORDS||k==CRESC||k==DIMIN||k==LIN||k==GLI||k==POR;
 }
 static int pinnedOnset(int a,int t){
     for(int i=0;i<nmarks;i++)if(marks[i].a==a&&!byTime(marks[i].kind)&&
@@ -807,6 +814,16 @@ static int strokeCommand(const char *v){
     return 1;
 }
 static int markCommand(const char *v,const char *original){
+    if(!lstrcmpA(v,"TAPE")){
+        if(!s.preview||nmarks>=MAXMARK){notice="Use TAPE in Engrave with room for a mark.";return 1;}
+        if(!saveBatch(s.staff))return 1;
+        int t=min(s.t,endOf(s.staff)-1);
+        Mark *m=marks+nmarks;ZeroMemory(m,sizeof *m);
+        m->kind=TAPE;m->side=1;m->a=s.staff;m->t=m->end=t;m->targets=MASK_ALL;
+        m->delta[1]=(POINT){120,60};
+        cancelSpan();selectMark(nmarks++);notice="Tape   Drag to place   Properties to resize or choose ink";
+        return 1;
+    }
     if(!lstrcmpA(v,"BEM PREV")||!lstrcmpA(v,"BEM NEXT")){
         if(spanToEdge(v[4]=='P'?-1:1))commitBeam();
         else notice="Choose a measured note or rest.";

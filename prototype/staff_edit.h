@@ -37,8 +37,8 @@ static int staffBegin(StaffRef ref,int tick,int x,int y,int width,int top,int bo
         LPtoDP(dc,(POINT *)&h->rect,2);
         InflateRect(&h->rect,1,1);
     }
-    if(hidden){RestoreDC(dc,state);return 0;}
-    staffInkDX=dx;
+    if(hidden&&!shadows()){RestoreDC(dc,state);return 0;}
+    ghost=hidden;staffInkDX=dx;
     return state;
 }
 static void staffGlyph(StaffRef ref,int tick,int x,int y,WCHAR code,int center,int scale){
@@ -48,7 +48,7 @@ static void staffGlyph(StaffRef ref,int tick,int x,int y,WCHAR code,int center,i
     if(top+bottom<4){top=12;bottom=12;}
     int state=staffBegin(ref,tick,x,y,w,top,bottom);
     if(!state)return;
-    glyph(x,y,code,INK);RestoreDC(dc,state);
+    glyph(x,y,code,INK);ghost=0;RestoreDC(dc,state);
 }
 static int staffBox(StaffRef r,RECT *out){
     int found=0;
@@ -78,7 +78,7 @@ static int staffHit(int x,int y,int part,int drag){
     int best=-1,cost=0;
     for(int i=0;i<staffCount;i++){
         StaffHit *h=staffHits+i;RECT r=h->rect;
-        if(h->hidden||!PtInRect(&r,(POINT){x,y}))continue;
+        if((h->hidden&&!shadows())||!PtInRect(&r,(POINT){x,y}))continue;
         int d=magnitude(2*x-r.left-r.right)+magnitude(2*y-r.top-r.bottom);
         if(best<0||d<cost){cost=d;best=i;}
     }
