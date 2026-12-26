@@ -31,7 +31,7 @@ static void hsPage(HWND w,int page){
     SendDlgItemMessageW(w,HS_LIST,LB_SETCURSEL,page,0);
     SetDlgItemTextW(w,HS_GROUP,sections[page]);
     SetDlgItemTextW(w,HS_HELP,hints[page]);
-    MoveWindow(GetDlgItem(w,HS_HELP),168,page<=1?236:220,334,page<=1?36:48,TRUE);
+    MoveWindow(GetDlgItem(w,HS_HELP),168,(page<=1||page==2)?236:220,334,(page<=1||page==2)?36:48,TRUE);
     ShowWindow(GetDlgItem(w,HS_FONT),page==6?SW_SHOWNA:SW_HIDE);
     ShowWindow(GetDlgItem(w,HS_FONT_LABEL),page==6?SW_SHOWNA:SW_HIDE);
     for(int i=0;i<FIELD_COUNT;i++)for(int j=HS_INPUT;j<=HS_UNIT;j+=100){
@@ -129,7 +129,7 @@ static void hsBuild(HWND w){
     int rows[8]={0};
     for(int i=0;i<FIELD_COUNT;i++){
         const StyleField *f=fields+i;
-        int y=(f->page<=1?56:62)+(f->page<=1?22:31)*rows[f->page]++;
+        int y=((f->page<=1||f->page==2)?56:62)+((f->page<=1||f->page==2)?22:31)*rows[f->page]++;
         if(f->kind==HS_CHECK){
             hsItem(w,HS_INPUT+i,L"BUTTON",f->label,WS_TABSTOP|BS_AUTOCHECKBOX,169,y,332,22);
             continue;

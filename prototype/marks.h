@@ -30,7 +30,7 @@ static int validPageTexts(const PageTexts *p){
     for(int j=0;j<p->count;j++){
         const PageText *t=p->item+j;
         if((unsigned)t->page>=MAX_SLICES||(unsigned)t->x>150000||(unsigned)t->y>150000||
-           (unsigned)t->center>1||!t->rich.count||!validRich(&t->rich))return 0;
+           (unsigned)t->center>3||!t->rich.count||!validRich(&t->rich))return 0;
     }
     return 1;
 }
@@ -207,6 +207,10 @@ static void removeGraceAt(int j){
     for(int i=j;i+1<e->countGrace;i++){
         e->grace[i]=e->grace[i+1];e->small[i]=e->small[i+1];
     }
+    unsigned mask=(1u<<j)-1,signMask=(1u<<(16+2*j))-1;
+    e->signVisibility=(e->signVisibility&signMask)|((e->signVisibility>>2)&~signMask);
+    e->graceExempt=(e->graceExempt&mask)|((e->graceExempt>>1)&~mask);
+    e->graceBeamHidden=(e->graceBeamHidden&mask)|((e->graceBeamHidden>>1)&~mask);
     e->small[--e->countGrace]=(GraceEdit){0};
     for(int i=0;i<e->countGrace;i++){
         GraceEdit *q=e->small+i;

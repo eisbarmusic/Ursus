@@ -213,9 +213,10 @@ static void renderPageText(int marginX,int marginY,int screen){
     int ox=marginX-physical(paper.left),oy=marginY-physical(paper.top);
     for(int i=0;i<pageTexts.count;i++){
         PageText *q=pageTexts.item+i;RECT *r=textBox+i;
-        SetRectEmpty(r);if(q->page!=assemblyPage)continue;
-        int x=ox+physical(q->center?paper.width/2:q->x),y=oy+physical(q->y);
-        drawRichCentered(&q->rich,-1,x,y,r,q->center?0:-1);
+        SetRectEmpty(r);if(q->page!=assemblyPage||((q->center&2)&&!shadows()))continue;
+        ghost=!!(q->center&2);
+        int x=ox+physical((q->center&1)?paper.width/2:q->x),y=oy+physical(q->y);
+        drawRichCentered(&q->rich,-1,x,y,r,(q->center&1)?0:-1);ghost=0;
         if(screen&&i==pageTextIndex){
             int st=deviceSpace();
             RECT frame=*r;InflateRect(&frame,3,3);FrameRect(dc,&frame,GetSysColorBrush(COLOR_HIGHLIGHT));RestoreDC(dc,st);
@@ -242,12 +243,12 @@ static void removePageText(HWND win){
 static int pageTextMove(int x,int y,int commit){
     if(pageTextIndex<0)return 0;
     PageText *q=pageTexts.item+pageTextIndex;
-    int start=q->center?paper.width/2-MulDiv(textBox[pageTextIndex].right-textBox[pageTextIndex].left,PAGE_SCALE,20*max(1,zoom)):q->x;
+    int start=(q->center&1)?paper.width/2-MulDiv(textBox[pageTextIndex].right-textBox[pageTextIndex].left,PAGE_SCALE,20*max(1,zoom)):q->x;
     int nx=start,ny=q->y;
     nx=max(0,min(paper.width,nx+x));ny=max(0,min(paper.height,ny+y));
     if((!x||nx==start)&&ny==q->y)return 0;
     if(commit)rememberPage();
-    if(x){q->center=0;q->x=nx;}q->y=ny;return 1;
+    if(x){q->center&=2;q->x=nx;}q->y=ny;return 1;
 }
 
 static void drawLayout(int x,int y){
@@ -275,8 +276,8 @@ static void drawLayout(int x,int y){
 static void assemblyStatus(char *b){
     if(pageTextIndex>=0&&pageTextIndex<pageTexts.count){
         PageText *q=pageTexts.item+pageTextIndex;char x[32],y[32];
-        unitText(x,10*(q->center?paper.width/2:q->x),layoutUnit,1);unitText(y,10*q->y,layoutUnit,1);
-        wsprintfA(b,"LAYOUT   Page %d   Text   X %s   Y %s   %s   Double-click edits",assemblyPage+1,x,y,q->center?"Centered":"Left aligned");
+        unitText(x,10*((q->center&1)?paper.width/2:q->x),layoutUnit,1);unitText(y,10*q->y,layoutUnit,1);
+        wsprintfA(b,"LAYOUT   Page %d   Text   X %s   Y %s   %s   Double-click edits",assemblyPage+1,x,y,(q->center&1)?"Centered":"Left aligned");
         if(pageMessage){lstrcatA(b,"   ");lstrcatA(b,pageMessage);}return;
     }
     if(pageOf[sliceIndex]!=assemblyPage){wsprintfA(b,"LAYOUT   Page %d   PTX adds page text   PgUp / PgDn change page",assemblyPage+1);return;}
@@ -493,7 +494,7 @@ static int pageAction(HWND win,const char *v){
             if(x<0||y<0||x>paper.width||y>paper.height)return rejectLine(win,"Use PTX CENTER y or PTX x y within the page.");
             else editPageText(win,-1,x,y,center);
         }else if(!lstrcmpA(v,"PXC")){
-            if(pageTextIndex>=0&&!pageTexts.item[pageTextIndex].center){rememberPage();pageTexts.item[pageTextIndex].center=1;}
+            if(pageTextIndex>=0&&!(pageTexts.item[pageTextIndex].center&1)){rememberPage();pageTexts.item[pageTextIndex].center|=1;}
         }else if(!lstrcmpA(v,"PTD"))removePageText(win);
         else if(!lstrcmpA(v,"PBK"))toggleBreak(win);
         else if(!lstrcmpA(v,"SLD"))arrangeSlice(sliceIndex,1);
@@ -576,6 +577,8 @@ static int assemblyEvent(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     else if(pageTextIndex>=0&&(wp>=VK_LEFT&&wp<=VK_DOWN)){
         int step=MulDiv(pageStep(GetKeyState(VK_SHIFT)<0),1,10);
         pageTextMove((wp==VK_RIGHT?step:wp==VK_LEFT?-step:0),(wp==VK_DOWN?step:wp==VK_UP?-step:0),1);InvalidateRect(win,NULL,FALSE);
+    }else if(pageTextIndex>=0&&wp=='H'&&GetKeyState(VK_CONTROL)>=0){
+        if(!(lp&(1L<<30))){rememberPage();pageTexts.item[pageTextIndex].center^=2;InvalidateRect(win,NULL,FALSE);}
     }else if(pageTextIndex>=0&&wp==VK_DELETE)removePageText(win);
     else if(pageTextIndex>=0&&wp==VK_RETURN)editPageText(win,pageTextIndex,0,0,0);
     else if(pageTextIndex>=0&&wp==VK_ESCAPE){pageTextIndex=-1;InvalidateRect(win,NULL,FALSE);}

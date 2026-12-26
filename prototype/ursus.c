@@ -93,7 +93,7 @@ static void staffMeter(int a,int b,int tick,int x,int y,int common,int num,int d
         int n=j?den:num,cy=y+(j?10:-10);
         int width=advance(0xe080+n%10)+(n>=10?advance(0xe081):0);
         int state=staffBegin(ref,tick,x-width/2,cy,width,10,10);
-        if(state){digits(x,cy,n);ghost=0;RestoreDC(dc,state);}
+        if(state){digits(x,cy,n);staffEnd(state);}
     }
 }
 static int keyOffset(int key,int n){return key<0?(102*n+5)/10:12*n;}
@@ -215,7 +215,6 @@ static void drawStaff(int a,int x,int y,int right){
     if(!assembly)label(6,y-9,ui,!setup&&s.staff==a?TEAL:DIM,name);
     if(!vectorMode)WITH_INK(MASK_STAFF,0)for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
 
-    InkClip signatureClip=clipInk(MASK_SIGNATURE,0);
     measureHead=1;headInk=x*4;
     int id=cfg.bass[a];
     WCHAR cg=clefs[id].glyph;
@@ -253,7 +252,6 @@ static void drawStaff(int a,int x,int y,int right){
             staffMeter(a,slot,t,left+9,y,q.common,q.num,q.den);
         }
     }
-    endClip(signatureClip);
     }
     /* Underpaint the candidate so committed notes and lines stay black. */
     if(!setup&&!s.preview&&a==s.staff)shadowNote(a,staffX(a,s.t),y);
@@ -458,14 +456,15 @@ static void paintSystem(int origin,int topLine,int h){
     }
     prepareTapes(x,posY);
     WITH_INK(MASK_STAFF,0)staffFrame(x,right,posY,cfg.line&&span);
-    WITH_INK(MASK_STAFF,0)
     for(int i=0;i<cfg.group;i++){
         Group g=cfg.layers[i];
         int top=posY[g.top]-scaled(g.top,20),bottom=posY[g.bottom]+scaled(g.bottom,20),edge=x-offset[i];
         if(posY[g.top]==posY[g.bottom])continue;
         if(!assembly&&(bottom<0||top>h+100))continue;
+        if(g.kind==SUBBRACKET&&bracketParent(&cfg,i,g.top,g.bottom)<0)continue;
+        int groupDC=staffBegin((StaffRef){i,g.top,SC_BRACE,0},0,edge-18,top,18,0,bottom-top);
+        if(!groupDC)continue;
         if(g.kind==SUBBRACKET){
-            if(bracketParent(&cfg,i,g.top,g.bottom)<0)continue;
             int shaft=edge+style.hook-18-bracketGap,thin=rules[BL_SINGLE].width;
             int left=scoreX(shaft-subGap-thin),right=scoreX(shaft);
             int width=max(1,scoreX(shaft-subGap)-left);
@@ -484,6 +483,7 @@ static void paintSystem(int origin,int topLine,int h){
             glyph(edge-18,top-2,0xe003,INK);
             glyph(edge-18,bottom+2,0xe004,INK);
         }
+        staffEnd(groupDC);
     }
     for(int i=0;i<(setup?setupCount:nmarks);i++){
         Mark *m=setup?setupMarks+i:marks+i;if(m->kind!=STAFFLABEL||(m->hidden&&!shadows())||!m->rich.count||m->code>=cfg.count)continue;
@@ -511,13 +511,16 @@ static void paintSystem(int origin,int topLine,int h){
         if(!b&&!kind)continue;
         int xx=lines[a][b];
         int y=posY[a],half=scaled(a,20);
-        WITH_INK(MASK_BAR,0)drawRule(kind,xx,y-half,2*half+1,a);
+        int st=staffBegin((StaffRef){b,a,SC_BAR,0},barStart(&cfg,a,b),xx,y,max(2,rules[kind].width),half,half+1);
+        if(!st)continue;
+        drawRule(kind,xx,y-half,2*half+1,a);
         int next=a+1;
         if(next<cfg.count&&merged(next))next++;
-        if(next>=cfg.count||(!cfg.join[a]&&!cfg.join[next-1])||kind!=cfg.rule[next][b])continue;
-        if(xx!=lines[next][b])continue;
-        int len=posY[next]-scaled(next,20)-y-half;
-        if(len>0)WITH_INK(MASK_BAR,0)drawRule(kind,xx,y+half,len,-1);
+        if(next<cfg.count&&(cfg.join[a]||cfg.join[next-1])&&kind==cfg.rule[next][b]&&xx==lines[next][b]){
+            int len=posY[next]-scaled(next,20)-y-half;
+            if(len>0)drawRule(kind,xx,y+half,len,-1);
+        }
+        staffEnd(st);
     }
 
     if(s.preview&&!setup&&!assembly&&!printingScore&&!vectorMode){
@@ -3186,6 +3189,7 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&openProject(path)&&DeleteFileW(path));
     CHECK(a[128].cut==1&&a[256].trem==-3&&a[1280].trem==2);
     if(!s.preview)preview();
+    SetWindowPos(win,NULL,0,0,1600,720,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
     panX=scrollY=0;zoom=10;grid=10;
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     int ti=0;while(ti<tupleCount&&tupleHits[ti].inner!=2)ti++;

@@ -7,12 +7,16 @@ static POINT staffDown;
 static StaffOffset staffOrigin,staffPreview;
 static int staffActive(void){return staffChoice.kind&&s.preview&&!setup&&!assembly;}
 static StaffOffset staffLive(StaffRef r){
-    if(!s.preview||setup==NEW_SYSTEM){StaffOffset zero={0};return zero;}
+    if(setup==NEW_SYSTEM){StaffOffset zero={0};return zero;}
     if(staffDrag&&sameStaffRef(staffChoice,r))return staffPreview;
     return staffValue(&staffEdits,r);
 }
 static StaffRef wholeStaffRef(StaffRef r){r.part=0;return r;}
 static const char *staffPartName(StaffRef r){
+    if(r.kind==SC_BAR)return "Barline";
+    if(r.kind==SC_LINES)return "Staff lines";
+    if(r.kind==SC_BRACE)return "Staff group";
+    if(r.kind==SC_SYSTEM)return "System line";
     if(r.kind==SC_TIME)return r.part==1?"Numerator":r.part==2?"Denominator":"Time signature";
     if(r.kind==SC_KEY)return r.part?"Key accidental":"Key signature";
     return r.kind==SC_HEAD?"Initial clef":r.kind==SC_LAST?"Courtesy clef":"Clef change";
@@ -23,6 +27,8 @@ static void staffDescription(char *b){
         staffName(staffChoice.a),q.x<0?"-":"",magnitude(q.x)/40,magnitude(q.x)%40*25,
         q.y<0?"-":"",magnitude(q.y)/40,magnitude(q.y)%40*25,q.hidden?"   Hidden":"");
 }
+static InkClip staffClip;
+static void staffEnd(int state){endClip(staffClip);ghost=0;RestoreDC(dc,state);}
 static int staffBegin(StaffRef ref,int tick,int x,int y,int width,int top,int bottom){
     StaffOffset group=staffLive(wholeStaffRef(ref)),part={0};
     if(ref.part)part=staffLive(ref);
@@ -38,6 +44,7 @@ static int staffBegin(StaffRef ref,int tick,int x,int y,int width,int top,int bo
         InflateRect(&h->rect,1,1);
     }
     if(hidden&&!shadows()){RestoreDC(dc,state);return 0;}
+    staffClip=clipInk(ref.kind==SC_BAR||ref.kind==SC_SYSTEM?MASK_BAR:ref.kind>=SC_LINES?MASK_STAFF:MASK_SIGNATURE,group.exempt||part.exempt);
     ghost=hidden;staffInkDX=dx;
     return state;
 }
@@ -48,7 +55,7 @@ static void staffGlyph(StaffRef ref,int tick,int x,int y,WCHAR code,int center,i
     if(top+bottom<4){top=12;bottom=12;}
     int state=staffBegin(ref,tick,x,y,w,top,bottom);
     if(!state)return;
-    glyph(x,y,code,INK);ghost=0;RestoreDC(dc,state);
+    glyph(x,y,code,INK);staffEnd(state);
 }
 static int staffBox(StaffRef r,RECT *out){
     int found=0;
@@ -88,20 +95,23 @@ static int staffHit(int x,int y,int part,int drag){
     staffOrigin=staffPreview=staffLive(staffChoice);
     staffDown=(POINT){x,y};staffDrag=drag;return 1;
 }
-static int storeStaff(int x,int y,int hide){
+static int storeComponent(int x,int y,int hide,int exempt){
     if(!staffActive()||magnitude(x)>3200||magnitude(y)>3200)return 0;
     int i=staffIndex(&staffEdits,staffChoice);
     StaffOffset q=staffValue(&staffEdits,staffChoice);
-    if(q.x==x&&q.y==y&&q.hidden==hide)return 1;
+    if(q.x==x&&q.y==y&&q.hidden==hide&&q.exempt==exempt)return 1;
     if(i<0&&staffEdits.count==512){notice="Staff edit limit reached.";return 0;}
     if(!saveBatch(staffChoice.a))return 0;
-    if(!x&&!y&&!hide){
+    if(!x&&!y&&!hide&&!exempt){
         if(i>=0)staffEdits.item[i]=staffEdits.item[--staffEdits.count];
     }else{
         if(i<0)i=staffEdits.count++;
-        q.x=x;q.y=y;q.hidden=hide;staffEdits.item[i]=q;
+        q.x=x;q.y=y;q.hidden=hide;q.exempt=exempt;staffEdits.item[i]=q;
     }
     return 1;
+}
+static int storeStaff(int x,int y,int hide){
+    return storeComponent(x,y,hide,staffValue(&staffEdits,staffChoice).exempt);
 }
 static void staffMotion(int x,int y,int commit){
     staffPreview.x=limitSign(staffOrigin.x+dragDelta(staffChoice.a,x-staffDown.x));

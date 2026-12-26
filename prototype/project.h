@@ -254,6 +254,7 @@ static Project *packSlice(DWORD *bytes){
     if(graceEdits)version=19;
     for(int i=0;i<nmarks;i++)if(marks[i].lineFlags)version=20;
     for(int i=0;i<nmarks;i++)if(marks[i].kind==TAPE||marks[i].exempt)modern=1;
+    for(int i=0;i<staffEdits.count;i++)if(staffEdits.item[i].ref.kind>=SC_BAR||staffEdits.item[i].exempt)modern=1;
     if(modern)version=21;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
@@ -289,6 +290,7 @@ static void unpackSlice(Project *p){
         }
         dropStaffChoice();staffEdits.count=0;
         if(p->version>=9)CopyMemory(&staffEdits,o+p->count*onsetSize(p->version)+p->markCount*markSize(p->version),sizeof staffEdits);
+        if(p->version<21)for(int j=0;j<staffEdits.count;j++)staffEdits.item[j].exempt=0;
         nmarks=p->markCount;
         for(int i=0;i<nmarks;i++){
             ZeroMemory(marks+i,sizeof(Mark));

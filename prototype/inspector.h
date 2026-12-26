@@ -65,7 +65,7 @@ static const char *collectRows(void){
     }
     if(beam)p.hidden=p.g?(e->graceBeamHidden>>(p.g-1))&1:e->beamHidden;
     row(P_HIDE,"Hidden",p.hidden,boolList);
-    if(p.type==PT_STAFF)return staffPartName(staffChoice);
+    if(p.type==PT_STAFF){row(P_EXEMPT,"Tape exempt",staffLive(staffChoice).exempt,boolList);return staffPartName(staffChoice);}
     if(!tape){
         row(P_EXEMPT,"Tape exempt",mark?marks[selected].exempt:beam?e->beamExempt:p.g?(e->graceExempt>>(p.g-1))&1:e->exempt,boolList);
         if(note||mark)row(P_CUE,"Cue size",p.cue,boolList);
@@ -135,6 +135,7 @@ static int setCell(int id,int v){
     }
     Properties p=current,q=p;
     Event *e=&s.notes[p.a][p.t];
+    if(id==P_EXEMPT&&p.type==PT_STAFF)return storeComponent(p.x,p.y,p.hidden,v);
     if(id>=P_TARGET||id==P_WIDTH||id==P_HEIGHT||(id==P_EXEMPT&&p.type==PT_MARK)){
         if(selected<0||((id==P_WIDTH||id==P_HEIGHT)&&v<1)||!saveBatch(p.a))return 0;
         Mark *m=marks+selected;
