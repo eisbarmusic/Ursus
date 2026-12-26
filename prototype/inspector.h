@@ -282,7 +282,7 @@ static void closeCell(HWND win,int apply){
 }
 static void openCell(HWND win,int index){
     if(index<0||index>=cellCount)return;
-    Cell c=cells[index];if(c.dialog){c.dialog(win);return;}char buf[64];cellValue(c,buf);editing=index;
+    Cell c=cells[index];if(c.dialog){c.dialog(win);gridFocus=1;return;}char buf[64];cellValue(c,buf);editing=index;
     RECT r;GetClientRect(win,&r);
     HWND field=c.choices?cellChoice:cellText;
     if(c.choices){
@@ -323,6 +323,7 @@ static void paintInspector(HWND win,int w,int h){
     static const char *title;
     if(editing<0)title=collectRows();
     if(!title)return;
+    if(!cellCount)gridFocus=0;
     int key=!setup?(cellCount?cells[0].id+cellCount*256:0):-2;
     if(selectionKind!=key){selectionKind=key;cellTop=gridRow=0;}
     label(x+7,TOPBAR+5,ui,DARK,title);
@@ -361,6 +362,9 @@ static void paintInspector(HWND win,int w,int h){
 }
 static int inspectorMessage(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(!cellText||inspectorBusy)return 0;
+    if(msg==WM_KILLFOCUS&&(HWND)wp!=cellText&&(HWND)wp!=cellChoice){
+        gridFocus=0;InvalidateRect(win,NULL,FALSE);
+    }
     if(editing>=0&&msg==WM_COMMAND&&!lp)closeCell(win,1);
     if(msg==WM_COMMAND&&lp){
         HWND src=(HWND)lp;
@@ -382,6 +386,7 @@ static int inspectorMessage(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     }
     if(msg==WM_SIZE&&editing>=0)closeCell(win,0);
     if(!inspectorWidth||assembly||(!setup&&!s.preview))return 0;
+    if(msg==WM_COMMAND&&(!lp||HIWORD(wp)==BN_CLICKED))gridFocus=0;
     if(msg==WM_KEYDOWN&&editing<0&&cellCount){
         if(wp==VK_F6&&GetKeyState(VK_CONTROL)<0){gridFocus=1;SetFocus(win);}
         else if(!gridFocus)return 0;

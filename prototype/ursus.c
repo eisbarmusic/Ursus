@@ -2131,7 +2131,10 @@ static int test(HWND win){
     CHECK(curvePoint(flatTest,1,500).y==-250);
     CHECK(magnitude(curvePoint(flatTest,1,240).y+302)<=1);
     SendMessageA(win,WM_KEYDOWN,VK_F2,0);CHECK(workspace()==1&&a[0].dur);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(inspectorWidth&&cellCount>=2&&cells[0].id==P_CLEF&&SendMessageA(staffList,LB_GETCOUNT,0,0)==cfg.count);
     SendMessageA(win,WM_KEYDOWN,VK_F3,0);CHECK(workspace()==2&&a[0].dur);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);CHECK(!inspectorWidth);
     anchor=0;s.t=512;commitBeam();
     SendMessageA(win,WM_KEYDOWN,VK_F4,0);CHECK(workspace()==4);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);CHECK(hitCount==1);
@@ -3312,6 +3315,10 @@ static int test(HWND win){
     }
     for(int i=0;i<4;i++)a[i*256].n=draft.notes[0][i*256].n;
     s.t=0;signStaff=editA=selected=tupleStaff=-1;cancelSpan();dropStaffChoice();
+    anchor=768;
+    RECT spanInk=selectionBounds(win);
+    CHECK(!IsRectEmpty(&spanInk)&&spanInk.left<=scoreX(xpos[0][0])&&spanInk.right>=scoreX(xpos[0][768]));
+    cancelSpan();
     a->accidental[0]=0xe262;projectCommand(win,"HID");CHECK(a->hidden&&signHidden(a,0,1));
     collectRows();CHECK(setCell(P_PART+INK_HEAD,2)&&!partHidden(a,INK_HEAD)&&partHidden(a,INK_STEM));
     CHECK(setCell(P_PART+INK_HEAD,0)&&partHidden(a,INK_HEAD));
@@ -3324,6 +3331,16 @@ static int test(HWND win){
     collectRows();CHECK(cellCount&&cells[cellCount-1].dialog==coverageDialog);
     coverageDraft=*marks;chooseFamily(6,0);CHECK(!familyState(6)&&marks->targets==MASK_ALL);
     chooseFamily(6,1);CHECK(familyState(6)==BST_CHECKED);
+    {
+        struct {DLGTEMPLATE dlg;WORD menu,cls,title;} form={0};
+        form.dlg.style=WS_POPUP|WS_CAPTION|WS_SYSMENU;
+        HWND panel=CreateDialogIndirectParamA(GetModuleHandleA(NULL),&form.dlg,win,coverageProc,0);
+        CHECK(panel&&GetDlgItem(panel,211)&&IsDlgButtonChecked(panel,106)==BST_CHECKED);
+        SendMessageA(panel,WM_COMMAND,44,0);CHECK(!coverageDraft.targets);
+        SendMessageA(panel,WM_COMMAND,106,0);CHECK(coverageDraft.targets==MASK_BEAM);
+        SendMessageA(panel,WM_COMMAND,43,0);CHECK(coverageDraft.targets==MASK_ALL);
+        DestroyWindow(panel);
+    }
     gridFocus=1;gridRow=0;CHECK(inspectorMessage(win,WM_KEYDOWN,VK_DOWN,0)&&gridRow==1);
     gridFocus=0;
     CHECK(setCell(P_WIDTH,212)&&setCell(P_TARGET+6,0)&&!(marks->targets&MASK_BEAM));
