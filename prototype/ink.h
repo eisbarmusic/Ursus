@@ -50,7 +50,7 @@ static int covers(const Mark *m,unsigned key){
     return match;
 }
 static RECT measuredInk;
-static int measuringInk,measureMark,trackingBounds;
+static int measuringInk,measureMark;
 static void collectBounds(void){
     RECT r;
     if(GetBoundsRect(dc,&r,DCB_RESET)==DCB_SET){
@@ -60,7 +60,7 @@ static void collectBounds(void){
 static int measureKey(unsigned key);
 static InkClip clipInk(unsigned key,int exempt){
     InkClip clip={0};
-    if(measuringInk&&measureKey(key)){trackingBounds=clip.measure=1;SetBoundsRect(dc,NULL,DCB_ENABLE|DCB_RESET);}
+    if(measuringInk&&measureKey(key)){clip.measure=1;SetBoundsRect(dc,NULL,DCB_ENABLE|DCB_RESET);}
     if(exempt||!tapeCount)return clip;
     for(int i=0;i<tapeCount;i++)if(covers(marks+tapes[i].id,key)){
         RECT r=tapes[i].rect;
@@ -84,7 +84,7 @@ static InkClip clipInk(unsigned key,int exempt){
 }
 static void endClip(InkClip clip){
     if(clip.measure){
-        collectBounds();trackingBounds=0;SetBoundsRect(dc,NULL,DCB_DISABLE);
+        collectBounds();SetBoundsRect(dc,NULL,DCB_DISABLE);
     }
     if(clip.saved)RestoreDC(dc,clip.saved);
     while(clip.depth-->0)emit(vectorMode==OUT_SVG?"</g>\n":vectorMode==OUT_PDF?"Q\n":"grestore\n");
