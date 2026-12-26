@@ -1,17 +1,6 @@
 /* Modal native dialog. Hidden page controls retain uncommitted text. */
-enum {HS_LIST=301,HS_OPEN,HS_SAVE,HS_RESET,HS_APPLY,HS_NAME,HS_HELP,HS_GROUP,HS_INPUT=400,HS_LABEL=500,HS_UNIT=600,HS_FONT=700,HS_FONT_LABEL};
+enum {HS_LIST=301,HS_OPEN,HS_SAVE,HS_RESET,HS_APPLY,HS_NAME,HS_STATUS,HS_GROUP,HS_INPUT=400,HS_LABEL=500,HS_UNIT=600,HS_FONT=700,HS_FONT_LABEL};
 static const WCHAR *sections[]={L"Staff and plate",L"Spacing",L"Stems and beams",L"Slurs and taper",L"Ties",L"Grace and cue",L"Text",L"Brackets",L"Lines and tape"};
-static const WCHAR *hints[]={
- L"Ledger thickness is relative to staff lines. Protrusion applies per side, allowing for accidentals.",
- L"Balance evens short runs. Crossing offset applies to thirds and wider intervals.",
- L"French beaming stops inner stems at the nearest beam. The grid takes priority over beam snapping.",
- L"Tip and center thickness control the shared S-shaped taper of slurs and ties. Lift affects slurs only.",
- L"Inset moves both ends inward. Stem gap sets the minimum clearance where a tie tip faces a stem.",
- L"Beam thickness is a percentage of normal. Cue graces multiply both percentages. The gap is between notehead edges.",
- L"Point sizes apply to newly entered text and templates. Existing text keeps its own formatting.",
- L"Overlap moves the hooks inward. Extra gap moves the bracket outward. Subbracket gap is measured between shafts.",
- L"Lengths in staff spaces. Enter Auto in the inspector to restore the style value."
-};
 static WCHAR draftPath[MAX_PATH];
 static int filling,modified,stylePage;
 static HWND hsItem(HWND w,int id,const WCHAR *cls,const WCHAR *text,DWORD flags,int x,int y,int cx,int cy){
@@ -25,14 +14,13 @@ static void hsName(HWND w){
     WCHAR buf[MAX_PATH+32];
     wsprintfW(buf,L"%s%s",*p?p:L"Built-in defaults",modified?L"  *":L"");
     SetDlgItemTextW(w,HS_NAME,buf);
+    SetDlgItemTextW(w,HS_STATUS,L"");
 }
 static void hsPage(HWND w,int page){
     if(page<0||page>=9)return;
     stylePage=page;
     SendDlgItemMessageW(w,HS_LIST,LB_SETCURSEL,page,0);
     SetDlgItemTextW(w,HS_GROUP,sections[page]);
-    SetDlgItemTextW(w,HS_HELP,hints[page]);
-    MoveWindow(GetDlgItem(w,HS_HELP),168,(page<=2||page==8)?236:220,334,(page<=1||page==2)?36:48,TRUE);
     ShowWindow(GetDlgItem(w,HS_FONT),page==6?SW_SHOWNA:SW_HIDE);
     ShowWindow(GetDlgItem(w,HS_FONT_LABEL),page==6?SW_SHOWNA:SW_HIDE);
     for(int i=0;i<FIELD_COUNT;i++)for(int j=HS_INPUT;j<=HS_UNIT;j+=100){
@@ -126,7 +114,6 @@ static void hsBuild(HWND w){
     HWND list=hsItem(w,HS_LIST,L"LISTBOX",L"",WS_TABSTOP|WS_BORDER|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,12,46,132,230);
     for(int i=0;i<9;i++)SendMessageW(list,LB_ADDSTRING,0,(LPARAM)sections[i]);
     hsItem(w,HS_GROUP,L"BUTTON",L"",BS_GROUPBOX,154,40,363,236);
-    hsItem(w,HS_HELP,L"STATIC",L"",0,168,236,334,36);
     int rows[9]={0};
     for(int i=0;i<FIELD_COUNT;i++){
         const StyleField *f=fields+i;
@@ -155,6 +142,7 @@ static void hsBuild(HWND w){
     HWND font=hsItem(w,HS_FONT,L"EDIT",L"",WS_TABSTOP|WS_BORDER|ES_AUTOHSCROLL,322,155,180,22);
     SendMessageW(font,EM_SETLIMITTEXT,LF_FACESIZE-1,0);
     hsItem(w,HS_RESET,L"BUTTON",L"&Defaults",WS_TABSTOP,12,296,90,24);
+    hsItem(w,HS_STATUS,L"STATIC",L"",SS_CENTER,108,301,154,18);
     hsItem(w,IDOK,L"BUTTON",L"OK",WS_TABSTOP|BS_DEFPUSHBUTTON,268,296,79,24);
     hsItem(w,IDCANCEL,L"BUTTON",L"Cancel",WS_TABSTOP,353,296,79,24);
     hsItem(w,HS_APPLY,L"BUTTON",L"&Apply",WS_TABSTOP,438,296,79,24);
@@ -179,7 +167,7 @@ static INT_PTR CALLBACK hsProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         HWND owner=GetParent(w);
         InvalidateRect(owner,NULL,FALSE);UpdateWindow(owner);
         if(id==IDOK)EndDialog(w,IDOK);
-        else SetDlgItemTextW(w,HS_HELP,L"Applied to this session. Save As creates a reusable style file.");
+        else SetDlgItemTextW(w,HS_STATUS,L"Applied");
     }else return FALSE;
     return TRUE;
 }
