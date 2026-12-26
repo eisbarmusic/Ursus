@@ -27,7 +27,7 @@ static void arrangeConsole(HWND win,int w,int h){
     if(commandX!=left||cmdWidth!=w||cmdHeight!=h||lh!=logHeight){
         commandX=left;cmdWidth=w;cmdHeight=h;logHeight=lh;
         MoveWindow(entry,left,h-STRIP+4,max(50,w-left-6),16,TRUE);
-        MoveWindow(cmdLog,0,h-STRIP-lh,max(80,w-DOCK),lh,TRUE);
+        MoveWindow(cmdLog,LEFT_PANEL,h-STRIP-lh,max(80,w-LEFT_PANEL-RIGHT_PANEL),lh,TRUE);
     }
 }
 static void toggleLog(HWND win){

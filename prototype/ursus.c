@@ -541,33 +541,33 @@ static void scoreView(int w,int h){
         low=max(0,top+inset+rows[a]+dy+40-(top+inset+height+65));
     }
     int contentW=pw+32+extra,contentH=max(ph,top+inset+height+65+low)+32+high;
-    zoomFit=max(1,min(48,min((w-LEFT_PANEL-DOCK-32-(assembly?DIMENSION_GUTTER:0))*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph)));
+    zoomFit=max(1,min(48,min((w-LEFT_PANEL-RIGHT_PANEL-32-(assembly?DIMENSION_GUTTER:0))*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph)));
     if(assembly){
         preparePages();
         zoom=max(1,min(48,zoomFit+assemblyZoom));contentW=pw+32+MulDiv(DIMENSION_GUTTER,10,zoom);contentH=ph+32;
     }
     for(int pass=0;pass<3;pass++){
-        panMax=max(0,contentW-MulDiv(w-LEFT_PANEL-DOCK-barW,10,zoom));
+        panMax=max(0,contentW-MulDiv(w-LEFT_PANEL-RIGHT_PANEL-barW,10,zoom));
         scrollMax=max(0,contentH-MulDiv(h-STRIP-logHeight-barH-TOPBAR,10,zoom));
         if(scrollMax)barW=GetSystemMetrics(SM_CXVSCROLL);
         if(panMax)barH=GetSystemMetrics(SM_CYHSCROLL);
     }
     int room=MulDiv(h-STRIP-logHeight-barH-TOPBAR,10,zoom);
-    int wide=MulDiv(w-LEFT_PANEL-DOCK-barW,10,zoom);
+    int wide=MulDiv(w-LEFT_PANEL-RIGHT_PANEL-barW,10,zoom);
     if(follow&&!setup&&!assembly){
         int at=16+high+top+inset+rows[s.staff]+(!s.preview?scaled(s.staff,5*(pitchCenter(s.staff,s.t)-s.pitch)):0);
         if(at-78<scrollY)scrollY=at-78;
         if(at+78>room+scrollY)scrollY=at+78-room;
     }
     follow=0;scrollY=max(0,min(scrollY,scrollMax));panX=max(0,min(panX,panMax));
-    int ox=max(16,(wide-pw)/2)-panX,oy=MulDiv(TOPBAR,10,zoom)+max(16,(room-ph)/2)-scrollY+high;
+    int ox=MulDiv(LEFT_PANEL,10,zoom)+max(16,(wide-pw)/2)-panX,oy=MulDiv(TOPBAR,10,zoom)+max(16,(room-ph)/2)-scrollY+high;
     if(assembly){
         int gutter=MulDiv(DIMENSION_GUTTER,10,zoom);
         ox=MulDiv(LEFT_PANEL,10,zoom)+gutter+max(16,(wide-gutter-pw)/2)-panX;
     }
     int left=ox+physical(paper.left),start=oy+top;
     int state=SaveDC(dc);
-    IntersectClipRect(dc,LEFT_PANEL,TOPBAR,w-DOCK-barW,h-STRIP-barH-logHeight);
+    IntersectClipRect(dc,LEFT_PANEL,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-barH-logHeight);
     box(0,TOPBAR,w,h,RGB(182,184,186));
     SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
     box(ox+4,oy+4,pw,ph,RGB(110,110,110));box(ox,oy,pw,ph,PAPER);
@@ -578,8 +578,8 @@ static void scoreView(int w,int h){
     if(assembly)drawLayout(left,start);
     else paintSystem(left,start+inset,MulDiv(h,10,zoom));
     RestoreDC(dc,state);
-    if(!assembly){drawGuides(w,h-STRIP-logHeight-barH);handles();markHandles();signHandles(w-DOCK,h-STRIP-logHeight-barH);staffHandles(w-DOCK,h-STRIP-logHeight-barH);}
-    RECT corner={w-DOCK-barW,h-STRIP-logHeight-barH,w-DOCK,h-STRIP-logHeight};
+    if(!assembly){drawGuides(w,h-STRIP-logHeight-barH);handles();markHandles();signHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);staffHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);}
+    RECT corner={w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH,w-RIGHT_PANEL,h-STRIP-logHeight};
     FillRect(dc,&corner,GetSysColorBrush(COLOR_BTNFACE));
     int cw=max(1,corner.left-LEFT_PANEL),ch=max(1,corner.top-TOPBAR);
     placeScroll(hbar,LEFT_PANEL,corner.top,cw,barH,max(1,MulDiv(cw,10,zoom)),panMax,panX);
@@ -895,7 +895,7 @@ static void toolbarZoom(HWND win,int id){
         DestroyMenu(pop);if(!target)return;
     }
     if(target==100){target=zoomFit;panX=scrollY=follow=0;}
-    else zoomAt(win,target,(r.right-LEFT_PANEL-DOCK)/2,(r.bottom-STRIP-logHeight+TOPBAR)/2);
+    else zoomAt(win,target,(r.right+LEFT_PANEL-RIGHT_PANEL)/2,(r.bottom-STRIP-logHeight+TOPBAR)/2);
     zoom=max(1,min(48,target));if(assembly)assemblyZoom=zoom-zoomFit;
     InvalidateRect(win,NULL,FALSE);
 }
@@ -951,7 +951,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(!(lp&(1L<<30)))printScore(win,!assembly);
         return 0;
     }
-    if(msg==WM_LBUTTONDOWN&&showPalette&&LOWORD(lp)>=client.right-DOCK&&HIWORD(lp)>=TOPBAR&&HIWORD(lp)<client.bottom-STRIP){
+    if(msg==WM_LBUTTONDOWN&&showPalette&&LOWORD(lp)<DOCK&&HIWORD(lp)>=TOPBAR&&HIWORD(lp)<client.bottom-STRIP){
         for(int i=1;i<COUNT_OF(groups);i++)if((groups[i].modes&workspace())&&groupY[i]>=0&&
             HIWORD(lp)>=groupY[i]-3&&HIWORD(lp)<groupY[i]+ROW-3){
             folded[i]=!folded[i];shownWidth=-1;InvalidateRect(win,NULL,FALSE);return 0;
@@ -998,7 +998,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     case WM_RBUTTONUP:{
         if(setup||dragging||markDrag||signDragging)return 0;
         POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};
-        if(pt.y<TOPBAR||pt.y>=client.bottom-STRIP-logHeight-barH||pt.x>=client.right-DOCK-barW)return 0;
+        if(pt.y<TOPBAR||pt.y>=client.bottom-STRIP-logHeight-barH||pt.x<LEFT_PANEL||pt.x>=client.right-RIGHT_PANEL-barW)return 0;
         if(!ranged()){
             signStaff=-1;
             dropStaffChoice();
@@ -1025,7 +1025,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     case WM_LBUTTONDOWN:{
         int mx=(short)LOWORD(lp),my=(short)HIWORD(lp);
         if(my>=client.bottom-STRIP&&my<client.bottom-19){SetFocus(entry);return 0;}
-        if(mx>=client.right-DOCK-barW||my<TOPBAR||my>=client.bottom-STRIP-logHeight-barH)return 0;
+        if(mx<LEFT_PANEL||mx>=client.right-RIGHT_PANEL-barW||my<TOPBAR||my>=client.bottom-STRIP-logHeight-barH)return 0;
         if(!setup){
             SetFocus(win);
             cycleHit=GetKeyState(VK_CONTROL)<0;
@@ -1129,7 +1129,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(showPalette&&scrollWidth&&!LOWORD(wp)&&GetKeyState(VK_SHIFT)>=0){
             POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};
             RECT r;GetClientRect(win,&r);ScreenToClient(win,&pt);
-            if(pt.x>=r.right-DOCK&&pt.x<r.right&&pt.y>=TOPBAR&&pt.y<r.bottom-STRIP){
+            if(pt.x>=0&&pt.x<DOCK&&pt.y>=TOPBAR&&pt.y<r.bottom-STRIP){
                 static int delta;
                 delta+=GET_WHEEL_DELTA_WPARAM(wp);
                 while(delta>=WHEEL_DELTA||delta<=-WHEEL_DELTA){
@@ -1378,7 +1378,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
            (wp==VK_ADD||wp==VK_SUBTRACT||wp==VK_OEM_PLUS||wp==VK_OEM_MINUS||wp=='0')){
             RECT r;GetClientRect(win,&r);
             int step=(wp==VK_ADD||wp==VK_OEM_PLUS)?1:-1;
-            zoomAt(win,wp=='0'?style.zoom:zoom+step*max(1,zoom/6),(r.right-DOCK)/2,(r.bottom-STRIP-logHeight-barH+TOPBAR)/2);
+            zoomAt(win,wp=='0'?style.zoom:zoom+step*max(1,zoom/6),(r.right+LEFT_PANEL-RIGHT_PANEL)/2,(r.bottom-STRIP-logHeight-barH+TOPBAR)/2);
             return 0;
         }
         if((wp=='S'||wp=='O')&&GetKeyState(VK_CONTROL)<0){
@@ -2661,11 +2661,11 @@ static int test(HWND win){
     cancelSpan();s.t=256;line(win,"CLF AL");CHECK(beamable(0,0,768));
     a[256].n=0;CHECK(beamable(0,0,768));
     a[0].n=a[768].n=0;CHECK(beamable(0,0,768));
-    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);CHECK(hitCount);
     s.t=0;line(win,"UNB");line(win,"BEM NEXT");CHECK(a->beamEdge==1&&a->beamEnd==768);
     line(win,"UNB");s.t=0;line(win,"BEM PREV");CHECK(a->beamEdge==-1&&beamOwner(0,0)==0);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&openProject(path)&&DeleteFileW(path));
     CHECK(a->beamEdge==-1&&beamable(0,0,0));
+    if(!s.preview)preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);CHECK(hitCount);
     cfg=initial;cfg.bars=4;cfg.num=1;cfg.den=4;reset();
     for(int j=0;j<4;j++)key('5',0);
     s.t=0;anchor=768;line(win,"GRP 4");line(win,"RPT 1");
@@ -2922,7 +2922,7 @@ static int test(HWND win){
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(findButton(913)->visible&&findButton(916)->visible);
     RECT listRect;GetWindowRect(sliceList,&listRect);MapWindowPoints(NULL,win,(POINT *)&listRect,2);
-    CHECK(listRect.left<10&&listRect.right<=LEFT_PANEL);
+    CHECK(listRect.left>LEFT_PANEL&&listRect.right-listRect.left<=RIGHT_PANEL);
     int beforeZoom=zoom;SendMessageA(zoomTools[2],BM_CLICK,0,0);UpdateWindow(win);CHECK(zoom>beforeZoom);
     assemblyZoom=0;
     PageText *tx=pageTexts.item;pageTexts.count=1;ZeroMemory(tx,sizeof *tx);

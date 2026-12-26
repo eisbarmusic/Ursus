@@ -443,7 +443,7 @@ static void put(int d,int repeat){
     if(repeat){
         Event target=*e;int clef=e->clef;*e=*prior;
         ZeroMemory(&e->slot,sizeof e->slot);
-        e->countGrace=target.countGrace;CopyMemory(e->grace,target.grace,sizeof e->grace);CopyMemory(e->small,target.small,sizeof e->small);e->clef=clef;e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
+        e->countGrace=target.countGrace;CopyMemory(e->grace,target.grace,sizeof e->grace);CopyMemory(e->small,target.small,sizeof e->small);e->clef=clef;e->beamEdge=e->beamHidden=e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
     }else if(!s.rest){
         if(j==e->n)e->n++;
         e->p[j]=s.pitch;e->accidental[j]=s.pendingSign;e->signX[j]=0;
