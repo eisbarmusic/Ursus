@@ -339,6 +339,7 @@ static void drawStaff(int a,int x,int y,int right){
 #include "splash.h"
 #include "console.h"
 #include "properties.h"
+#include "inspector.h"
 #include "point_marks.h"
 static int panning,startPan,startScroll;
 static POINT panOrigin;
@@ -983,6 +984,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(msg==WM_COMMAND||!(lp&(1L<<30)))commandGuide(win);
         return 0;
     }
+    if(inspectorMessage(win,msg,wp,lp))return 0;
     if(msg==WM_COMMAND&&LOWORD(wp)==981){
         showHidden=!showHidden;CheckMenuItem(GetSubMenu(GetMenu(win),1),981,showHidden?MF_CHECKED:MF_UNCHECKED);
         InvalidateRect(win,NULL,FALSE);return 0;
@@ -1566,7 +1568,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         HGDIOBJ old=SelectObject(dc,b);
         barW=barH=0;SetBkMode(dc,TRANSPARENT);scoreView(r.right,r.bottom);
         paintOK=!glyphErrors && GetPixel(dc,systemX+scaled(0,zoom*2),hitY[0])==INK;
-        chrome(r.right,r.bottom);
+        chrome(r.right,r.bottom);paintInspector(win,r.right,r.bottom);
         BitBlt(out,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
         SelectObject(dc,old);DeleteObject(b);DeleteDC(dc);EndPaint(win,&ps);return 0;
     }
@@ -3289,7 +3291,7 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     cmdLog=CreateWindowExA(WS_EX_CLIENTEDGE,"LISTBOX","",WS_CHILD|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|WS_VSCROLL|WS_HSCROLL|LBS_HASSTRINGS,0,0,1,1,win,NULL,inst,NULL);
     hbar=CreateWindowA("SCROLLBAR","",WS_CHILD|SBS_HORZ,0,0,1,1,win,NULL,inst,NULL);
     vbar=CreateWindowA("SCROLLBAR","",WS_CHILD|SBS_VERT,0,0,1,1,win,NULL,inst,NULL);
-    if(!entry||!cmdLog||!hbar||!vbar||!createControls(win,inst))return 4;
+    if(!entry||!cmdLog||!hbar||!vbar||!createControls(win,inst)||!createInspector(win,inst))return 4;
     HICON small=(HICON)LoadImageA(inst,MAKEINTRESOURCEA(1),IMAGE_ICON,16,16,0);
     if(!small)small=loadCustom("Application",16);
     if(small)SendMessageA(win,WM_SETICON,ICON_SMALL,(LPARAM)small);
@@ -3305,6 +3307,12 @@ int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
             int consume=m.hwnd==splash||(m.message==WM_KEYDOWN&&m.wParam==VK_ESCAPE);
             DestroyWindow(splash);
             if(consume)continue;
+        }
+        if(m.hwnd==cellText||m.hwnd==cellChoice||m.hwnd==staffList){
+            if(m.message==WM_KEYDOWN&&(m.wParam==VK_ESCAPE||m.wParam==VK_RETURN||m.wParam==VK_TAB)){
+                closeCell(win,m.wParam!=VK_ESCAPE);SetFocus(win);continue;
+            }
+            TranslateMessage(&m);DispatchMessageA(&m);continue;
         }
         toolHover(win,&m);
         if(keyMonitor&&(m.message==WM_KEYDOWN||m.message==WM_SYSKEYDOWN)&&m.wParam!=VK_CONTROL&&m.wParam!=VK_SHIFT&&m.wParam!=VK_MENU){
