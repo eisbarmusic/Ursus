@@ -106,7 +106,7 @@ static int endOf(int a){return barStart(&cfg,a,cfg.bars);}
 #define MAXNOTES 8
 #define MAXPITCH 69
 enum { SHOWN, HIDDEN_KEEP, NEGLECT };
-static int toggleInk(int old,int mode){return old==mode||mode==HIDDEN_KEEP&&old?SHOWN:mode;}
+static int toggleInk(int old,int mode){return old==mode||(mode==HIDDEN_KEEP&&old)?SHOWN:mode;}
 #define MAX_GRACE 8
 typedef struct {unsigned char pitch,level,sign,slash,cue;} Grace;
 /* Indexed by position within one metric onset. Zero in a selection

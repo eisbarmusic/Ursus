@@ -874,7 +874,7 @@ static int markCommand(const char *v,const char *original){
     if(graceAt()&&selected<0&&(!lstrcmpA(v,"HID")||!lstrcmpA(v,"HNG"))){
         Event *e=&s.notes[s.staff][s.t];
         int l=graceAt()-1,r=l;
-        if(graceRange()){l=min(anchorGrace,graceAt())-1;r=max(anchorGrace,graceAt())-1;}
+        if(anchor==s.t&&anchorGrace){l=min(anchorGrace,graceAt())-1;r=max(anchorGrace,graceAt())-1;}
         if(l<0||r>=e->countGrace||!saveBatch(s.staff))return 1;
         int mode=v[1]=='N'?NEGLECT:HIDDEN_KEEP,all=1;
         for(int j=l;j<=r;j++)if(!e->small[j].hidden||(mode==NEGLECT&&!(e->graceNeglect&(1<<j))))all=0;

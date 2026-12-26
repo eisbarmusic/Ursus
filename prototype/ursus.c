@@ -2339,7 +2339,9 @@ static int test(HWND win){
         label[lstrlenA(goal)]=0;CHECK(!lstrcmpA(label,goal));
         signStaff=-1;a->small[1].signX=dx;
         SendMessageA(win,WM_COMMAND,725,0);CHECK(a->countGrace==3);
-        line(win,"HID");CHECK(a->small[1].hidden);
+        int fullGrace=graceWidth(a);
+        line(win,"HID");CHECK(a->small[1].hidden&&graceWidth(a)==fullGrace);
+        line(win,"HNG");CHECK(a->small[1].hidden&&a->graceNeglect==2&&graceWidth(a)<fullGrace);
         SendMessageA(win,WM_COMMAND,518,0);CHECK(!a->small[1].hidden);
     }
     if(cfg.count>1){
