@@ -7,7 +7,7 @@ typedef DWORD (WINAPI *GlyphIndices)(HDC,LPCWSTR,int,LPWORD,DWORD);
 static int alternateBraces;
 /* Distances above and below the glyph origin in 1/20 sp. */
 static int staffInkDX;
-static int digitBottom[10],headRight[0x265],headLeft[0x265],measureHead,headInk;
+static int digitBottom[10],headRight[GLYPH_METRICS_COUNT],headLeft[GLYPH_METRICS_COUNT],measureHead,headInk;
 /* Measure descents in thousandths of an em. A screen-size measurement
    would round away the fractions that matter in vector output. */
 static void measureDigits(HDC screen){
@@ -23,8 +23,8 @@ static void measureDigits(HDC screen){
             if(depth>180&&depth<320)digitBottom[j]=depth;
         }
     }
-    for(int j=0;j<0x265;j++){
-        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||(j>=0x1e3&&j<=0x1ee)||(j>=0x260&&j<=0x264)))continue;
+    for(int j=0;j<GLYPH_METRICS_COUNT;j++){
+        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||j>=REST_INDEX||(j>=0x260&&j<=0x264)))continue;
         GLYPHMETRICS gm;
         if(GetGlyphOutlineW(screen,0xe000+j,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR){
             headRight[j]=MulDiv(gm.gmptGlyphOrigin.x+(int)gm.gmBlackBoxX,160,1000);
@@ -438,8 +438,8 @@ static void event(int a,int t,int x,int y,Event *e){
         }
         y+=restY(a,e);
         if(!e->hidden||shadows())WITH_INK(objectKey(MASK_REST,a,t,0),e->exempt){
-            ghost=e->hidden;centered(x,y-(level==0?10:0),0xe4e3+level,INK);
-            drawDots(x+advance(0xe4e3+level)/2+5,y-5,e->dots);ghost=0;
+            ghost=e->hidden;centered(x,y-(level==0?10:0),REST_GLYPH+level,INK);
+            drawDots(x+advance(REST_GLYPH+level)/2+5,y-5,e->dots);ghost=0;
         }
         return;
     }

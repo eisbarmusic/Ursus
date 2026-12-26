@@ -23,7 +23,7 @@ static int snapPenalty(int y,int direction){
 /* Clearance toward the beam in twentieths of a local space. A
    positive baseline is below the middle line. */
 static int inkReach(int code,int baseline,int percent,int fallback){
-    int j=code-0xe000,ink=beamUp?inkAbove[j]:inkBelow[j];
+    int j=code-0xe000,ink=(unsigned)j<GLYPH_METRICS_COUNT?(beamUp?inkAbove[j]:inkBelow[j]):0;
     return (beamUp?-baseline:baseline)+MulDiv(ink?ink:fallback,percent,100);
 }
 static int crossedInk(int a,int left,int right){
@@ -55,14 +55,14 @@ static int crossedInk(int a,int left,int right){
 }
 /* A grace run supplies an ordered row and its local x positions.
    Its synthetic stride is private to this solver, never a score tick. */
-static int restLevel(const Event *e){
-    int d=written((Event *)e),n=0;
+static int restLevel(Event *e){
+    int d=written(e),n=0;
     while(d>0&&d<WHOLE&&n<11){d*=2;n++;}
     return n;
 }
 /* Ink bounds, independent of dots and glyph side bearings. */
 static int restEdge(int x,int level,int right,int percent){
-    int j=0x1e3+level,w=advance(0xe000+j);
+    int j=REST_INDEX+level,w=advance(REST_GLYPH+level);
     int edge=right?headRight[j]:headLeft[j];
     return x-w/2+(headRight[j]>headLeft[j]?MulDiv(edge,percent,400):(right?w:0));
 }
@@ -79,7 +79,15 @@ static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick
     if(!positions){
         int right=bx+run;
         if(!notes[t].n)bx=restEdge(staffX(a,t),restLevel(notes+t),0,notes[t].cue?cuePercent:100);
-        if(!notes[beamLast].n)right=restEdge(staffX(a,beamLast),restLevel(notes+beamLast),1,notes[beamLast].cue?cuePercent:100);
+        if(!notes[beamLast].n){
+            int endScale=notes[beamLast].cue?cuePercent:100,here=notes[t].cue?cuePercent:100;
+            int level=restLevel(notes+beamLast);
+            right=restEdge(staffX(a,beamLast),level,1,endScale);
+            if(here!=endScale){
+                int w=advance(REST_GLYPH+level);
+                right+=w/2-MulDiv(w,endScale,here)/2;
+            }
+        }
         int offset=MulDiv(notes[t].beamReach,1,4);
         if(notes[t].beamEdge<0)bx=min(bx-8,MulDiv(incomingX[a],1,4)+offset);
         if(notes[t].beamEdge>0)right=max(right+8,MulDiv(outgoingX[a],1,4)+offset);
@@ -116,7 +124,7 @@ static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick
             if(!notes[i].n){
                 int scale=notes[i].cue?cuePercent:100;
                 int gap=notes[t].restClearance?notes[t].restClearance-1:beamRestGap;
-                need=inkReach(0xe4e3+level+2,2*restY(a,notes+i),scale,30)+2*gap+
+                need=inkReach(REST_GLYPH+level+2,2*restY(a,notes+i),scale,30)+2*gap+
                      MulDiv(inkWidth+2*(level-1)*interval,1,10000)+2;
             }
             int slope=sign*MulDiv((positions?positions[i]:staffX(a,i))+shift-bx,r*dir,run);

@@ -3294,12 +3294,16 @@ static int test(HWND win){
     for(int i=0;i<4;i++)key('5',0);
     s.t=0;anchor=768;line(win,"BEM");CHECK(a->beamEnd==768);
     preview();
+    CHECK(headRight[0xe4e6-0xe000]>headLeft[0xe4e6-0xe000]);
+    CHECK(inkAbove[0xe4e6-0xe000]+inkBelow[0xe4e6-0xe000]>0);
     for(int mask=0;mask<16;mask++){
         for(int i=0;i<4;i++)a[i*256].n=!(mask&(1<<i));
         CHECK(beamable(0,0,768));
         InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
         CHECK(joinCount==4&&hitCount==1&&hits[0].p[1].x>hits[0].p[0].x);
         for(int i=0;i<4;i++)CHECK(!!joins[i].rest==!!(mask&(1<<i)));
+        if(mask&1)CHECK(magnitude(joins[0].x-hits[0].p[0].x)<=1);
+        if(mask&8)CHECK(magnitude(joins[3].x+1-hits[0].p[1].x)<=1);
     }
     for(int i=0;i<4;i++)a[i*256].n=draft.notes[0][i*256].n;
     s.t=0;signStaff=editA=selected=tupleStaff=-1;cancelSpan();dropStaffChoice();

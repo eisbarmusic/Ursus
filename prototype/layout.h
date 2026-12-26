@@ -4,7 +4,8 @@ static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][7],signGap[STAVES];
 #include "spacing.h"
 /* Measured at a fixed em, in twentieths of a staff space. Never use
    screen pixels or an individual sign's manual displacement here. */
-static int inkAbove[0x265],inkBelow[0x265];
+enum { REST_GLYPH=0xe4e3,REST_INDEX=REST_GLYPH-0xe000,GLYPH_METRICS_COUNT=REST_INDEX+12 };
+static int inkAbove[GLYPH_METRICS_COUNT],inkBelow[GLYPH_METRICS_COUNT];
 static int shareSignColumn(Event *e,int i,int j){
     if(e->p[i]<e->p[j]){int swap=i;i=j;j=swap;}
     int delta=e->p[i]-e->p[j];
