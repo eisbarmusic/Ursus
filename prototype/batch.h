@@ -72,9 +72,9 @@ static int applyRange(int op){
                 if(i<l)e->beamEdge=e->beamEnd=0;
                 else eraseEvent(e);
             }else{
-                if(!e->n)continue;
+                if(!e->n&&!e->beamEnd&&!e->beamEdge)continue;
                 int last=e->beamEnd;
-                if(op==UNBEAM_RANGE)e->beamEdge=e->beamEnd=0;
+                if(op==UNBEAM_RANGE)e->beamReach=e->beamHidden=e->beamEdge=e->beamEnd=0;
                 else if(op==FLIP_RANGE||op==FLIP_STEMS){
                     e->stem=stemPointsUp(a,i)?-1:1;
                     e->stemY=-e->stemY;e->adjustL=-e->adjustL;e->adjustR=-e->adjustR;

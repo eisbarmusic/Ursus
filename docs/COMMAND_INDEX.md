@@ -10,6 +10,16 @@ Press **F1** in Setup, Input, Engrave or Layout. You can also use Help > Command
 - Esc closes the index without replacing the draft. **Keyboard notes** opens the previous F1 reference for the current workspace.
 - During a multi-step prompt you can look things up. Finish the prompt or press Esc before inserting a new command.
 
+## Engraving tools preview
+
+- **Beams.** Select consecutive eighth notes or shorter values and use `BEM` or Shift+B. Rests may occupy any position. `GRP <notes per group>` counts each rest as an event. The outer edge of a starting or ending rest sets the beam endpoint. Dots do not extend the beam.
+- **Across systems.** Select the real end of a beam and use `BEM PREV` or `BEM NEXT`. Alternatively start `BEM` and press Home or End. In Engrave drag the virtual end, or use Tab to select it and the arrow keys to adjust it. Draw the corresponding continuation in the adjacent slice independently. `UNB` removes the beam.
+- **Visibility.** Press H on the selection. Workspace > Show hidden ink toggles faint shadows. The beam has independent visibility. For a note part, choose Inherit, Visible or Hidden in the inspector. Click an accidental to change its own setting. Ctrl+Shift+click near a staff selects its lines. H also works on selected page text in Layout. Hidden ink stays out of printing and vector export.
+- **Inspector.** Click a value to edit it. Enter applies a typed length in staff spaces and Esc cancels. Auto restores inheritance for style-backed lengths. A range of events exposes common switches. Multiple selected marks can also move together. Use Enter on the score for the full properties dialog. In Input, select a staff from the list and edit its opening clef, size or gap below.
+- **Tape.** Use `TAPE` in Engrave. Drag the rectangle and edit its width and height. Each row in its inspector controls a type of ink. Select Cover, Pass or Choose to pick individual objects in score order. Selected items are covered. Tape exempt on an object takes precedence. H disables a tape. Delete removes it. The outline is an editing aid. The mask applies to that slice in Layout, on paper and in vector output.
+- **Styles.** Stems and beams includes minimum rest clearance. Lines and tape includes ordinary and ottava dash lengths, gaps and rectangle sizes. Existing explicit line settings are preserved.
+- **Compatibility.** Save a copy before testing. A score using new overrides, tapes, system beams or inherited line settings may require slice format 21. Earlier builds cannot open those slices. Keep the original for use with R0.2.1. Tape exceptions for rhythmic events refer to staff, tick and member. Recheck them after changing the rhythms. Each tape allows 64 individual exceptions.
+
 ## A first pass through a score
 
 | Workspace | Start here | Try next |

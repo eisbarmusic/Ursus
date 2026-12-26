@@ -61,6 +61,12 @@ static void commitBeam(void){
         syncGrace();cancelSpan();notice="Beam applied";return;
     }
     int a=s.staff,l=min(anchor,s.t),r=max(anchor,s.t);
+    if(spanEdge&&s.preview&&l>=0&&r<endOf(a)){
+        /* Engrave fills the unused tail with temporary rests. Do not anchor
+           a continuation to an event that will vanish on return to Input. */
+        if(spanEdge>0)while(r>l&&!draft.notes[a][r].dur)r=previous(a,r);
+        else while(l<r&&!draft.notes[a][l].dur&&s.notes[a][l].dur)l+=s.notes[a][l].dur;
+    }
     if(!beamRange(a,l,r,spanEdge)){
         notice="Choose consecutive notes or rests shorter than a quarter on one staff.";return;
     }
@@ -97,7 +103,7 @@ static int graceCommand(const char *v){
         GraceEdit *q=e->small+(owner<0?i:owner);
         if(owner>=0)i=q->end;
         if(unbeam){
-            if(owner>=0){for(int k=owner;k<=i;k++)e->small[k].cross=e->small[k].cut=0;q->end=0;}
+            if(owner>=0){e->graceBeamHidden&=~(1<<owner);for(int k=owner;k<=i;k++)e->small[k].cross=e->small[k].cut=0;q->end=0;}
         }else q->stem=flip?(q->stem==2?1:2):v[1]=='U'?1:v[1]=='D'?2:0;
     }
     syncGrace();cancelSpan();notice="Selection updated";return 1;

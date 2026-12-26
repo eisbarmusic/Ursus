@@ -591,7 +591,7 @@ static void drawBrace(int right,int bottom,int height,int kind){
     }
     if(vectorMode){fineGeometry(pts,types,n);return;}
     int fitState=deviceSpace();
-    HGDIOBJ brush=SelectObject(dc,GetStockObject(BLACK_BRUSH));
+    HGDIOBJ brush=SelectObject(dc,GetStockObject(ghost?LTGRAY_BRUSH:BLACK_BRUSH));
     BeginPath(dc);PolyDraw(dc,pts,types,n);EndPath(dc);FillPath(dc);
     SelectObject(dc,brush);RestoreDC(dc,fitState);
 }

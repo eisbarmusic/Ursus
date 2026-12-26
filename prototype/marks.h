@@ -86,7 +86,13 @@ static Mark marks[MAXMARK];
 static int nmarks,selected=-1,handle,markDrag,rangeKind,rangePitch,noteFocus;
 static unsigned newInkId(void){
     unsigned m=0;
-    for(int i=0;i<nmarks;i++)m=max(m,marks[i].inkId);
+    for(int i=0;i<nmarks;i++){
+        m=max(m,marks[i].inkId);
+        if(marks[i].kind==TAPE)for(int j=0;j<64&&marks[i].exceptions[j];j++){
+            unsigned key=marks[i].exceptions[j];
+            if(key&0x8000000u)m=max(m,key&0x7ffffffu);
+        }
+    }
     return m+1;
 }
 static BYTE marked[MAXMARK];
@@ -855,7 +861,7 @@ static int markCommand(const char *v,const char *original){
         m->kind=TAPE;m->side=1;m->a=s.staff;m->t=m->end=t;m->targets=MASK_ALL;
         m->inherit=AUTO_FIRST|AUTO_SECOND;m->delta[1]=(POINT){120,60};
         m->delta[0].x=min(50000,max(0,4*(xpos[s.staff][t]-lines[s.staff][0])));
-        cancelSpan();selectMark(nmarks++);notice="Tape   Drag to place   Properties to resize or choose ink";
+        tupleStaff=-1;cancelSpan();selectMark(nmarks++);notice="Tape   Drag to place   Properties to resize or choose ink";
         return 1;
     }
     if(!lstrcmpA(v,"BEM PREV")||!lstrcmpA(v,"BEM NEXT")){

@@ -3,7 +3,7 @@
 enum { P_STAFF=1,P_CLEF,P_RAS,P_GAP,P_X,P_Y,P_CUE,P_HIDE,P_STEM,P_SIGN,P_LENGTH,
     P_WEIGHT,P_CLEAR,P_SLASH,P_EXEMPT,P_WIDTH,P_HEIGHT,P_PATTERN,P_DASH,P_SPACE,
     P_START,P_END,P_FIT,P_DASHHOOK,P_OPEN,P_DIRECTION,P_REACH,P_GROUP_HIDE,P_GROUP_CUE,
-    P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_PART=60,P_TARGET=100 };
+    P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_SHIFT_X,P_SHIFT_Y,P_PART=60,P_TARGET=100 };
 typedef struct {int id,value;const char *name,*choices;} Cell;
 static Cell cells[48];
 static int cellCount,cellTop,cellPage,editing=-1,selectionKind=-1,inspectorBusy;
@@ -39,9 +39,9 @@ static const char *collectRows(void){
     }
     if(markedCount()>1||ranged()){
         if(graceRange()||spanEdge)return "Select one group";
-        int count=0,hidden=-1,cue=-1,exempt=-1;
+        int count=0,hidden=-1,cue=-1,exempt=-1,hasTape=0;
         for(int i=0;i<(selected>=0?nmarks:0);i++)if(isMarked(i)){
-            Mark *m=&marks[i];if(!count){hidden=m->hidden;cue=m->cue;exempt=m->exempt;}
+            Mark *m=&marks[i];if(m->kind==TAPE)hasTape=1;if(!count){hidden=m->hidden;cue=m->cue;exempt=m->exempt;}
             if(m->hidden!=hidden)hidden=2;if(m->cue!=cue||m->kind==TAPE)cue=2;
             if(m->exempt!=exempt||m->kind==TAPE)exempt=2;
             count++;
@@ -54,8 +54,11 @@ static const char *collectRows(void){
         }
         if(count){
             row(P_GROUP_HIDE,"Hidden",hidden,"No|Yes|Mixed");
-            row(P_GROUP_CUE,"Cue size",cue,"No|Yes|Mixed");
-            row(P_GROUP_EXEMPT,"Tape exempt",exempt,"No|Yes|Mixed");
+            if(!hasTape)row(P_GROUP_CUE,"Cue size",cue,"No|Yes|Mixed");
+            if(!hasTape)row(P_GROUP_EXEMPT,"Tape exempt",exempt,"No|Yes|Mixed");
+            if(selected>=0){
+                row(P_SHIFT_X,"Move by X",0,NULL);row(P_SHIFT_Y,"Move by Y",0,NULL);
+            }
         }
         return selected>=0?"Selected marks":"Selected events";
     }
@@ -150,6 +153,19 @@ static int setCell(int id,int v){
         }else if(id==P_TUPLE_FREE)e->tupleExempt=(e->tupleExempt&~(1<<tupleInner))|(v<<tupleInner);
         else e->tupletHidden=(e->tupletHidden&~(1<<tupleInner))|(v<<tupleInner);
         draft.notes[tupleStaff][tupleTick]=*e;return 1;
+    }
+    if(id==P_SHIFT_X||id==P_SHIFT_Y){
+        if(selected<0)return 0;
+        int dx=id==P_SHIFT_X?v:0,dy=id==P_SHIFT_Y?v:0;
+        for(int i=0;i<nmarks;i++)if(isMarked(i)){
+            POINT p=marks[i].delta[0];
+            if(magnitude(p.x+dx)>50000||magnitude(p.y+dy)>50000)return 0;
+        }
+        if(!saveBatch(marks[selected].a))return 0;
+        for(int i=0;i<nmarks;i++)if(isMarked(i)){
+            marks[i].delta[0].x+=dx;marks[i].delta[0].y+=dy;
+        }
+        return 1;
     }
     if(id>=P_GROUP_HIDE&&id<=P_GROUP_EXEMPT){
         if(v>1||!saveBatch(s.staff))return 0;
@@ -345,6 +361,7 @@ static void paintInspector(HWND win,int w,int h){
 }
 static int inspectorMessage(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(!cellText||inspectorBusy)return 0;
+    if(editing>=0&&msg==WM_COMMAND&&!lp)closeCell(win,1);
     if(msg==WM_COMMAND&&lp){
         HWND src=(HWND)lp;
         if(src==cellText||src==cellChoice){

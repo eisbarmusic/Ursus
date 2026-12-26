@@ -657,7 +657,7 @@ static int pickNote(int x,int y,int extend,int confirm){
         else if(extend&&anchor<0)anchorHere();
         s.staff=gs;s.t=gt;focusAt(gg);spanEdge=graceMode=0;
         s.chord=s.rest=s.pendingSign=s.dots=0;
-        if(confirm&&selecting==1)commitBeam();else if(confirm&&selecting)finishRange();
+        if(confirm&&selecting)finishRange();
         return 1;
     }
     if((extend||selecting)&&
@@ -739,10 +739,16 @@ static void restEdit(int step){
 }
 enum {CONTINUE_FIRST=880,CENTER_CURVE=886};
 static int projectCommand(HWND win,const char *v){
+    if(!lstrcmpA(v,"TAPE"))signStaff=-1;
     if(!lstrcmpA(v,"SYM")){centerShoulders();return 1;}
     if(staffActive()&&(!lstrcmpA(v,"HID")||!lstrcmpA(v,"DEL")))staffKey(*v=='H'?'H':VK_DELETE,0);
     else if(!lstrcmpA(v,"HID")){
-        if(signStaff>=0){
+        if(s.preview&&(markedCount()>1||ranged())&&!graceRange()&&!spanEdge){
+            collectRows();
+            for(int i=0;i<cellCount;i++)if(cells[i].id==P_GROUP_HIDE){
+                setCell(P_GROUP_HIDE,cells[i].value!=1);break;
+            }
+        }else if(signStaff>=0){
             Event *e=&s.notes[signStaff][signTimeIndex];
             int i=signMember,hidden=i<MAXNOTES?e->hidden:e->small[i-MAXNOTES].hidden;
             if(saveBatch(signStaff)){
@@ -973,7 +979,7 @@ static void invokeTool(HWND win,int id){
         else submit(win);
         return;
     }
-    if(id==982&&!setup&&s.preview){markCommand("TAPE","TAPE");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
+    if(id==982&&!setup&&s.preview){signStaff=-1;markCommand("TAPE","TAPE");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
     if(id<0)return;
     if(setup&&id>=800&&id<=801){SetFocus(entry);if(id==800)SendMessageA(entry,EM_UNDO,0,0);return;}
     if(setup==ENGRAVE_LAYOUT&&(id<500||id>=700)){
@@ -1014,7 +1020,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         showHidden=!showHidden;CheckMenuItem(GetSubMenu(GetMenu(win),1),981,showHidden?MF_CHECKED:MF_UNCHECKED);
         InvalidateRect(win,NULL,FALSE);return 0;
     }
-    if(msg==WM_KEYDOWN&&wp=='H'&&!setup&&!assembly&&GetKeyState(VK_CONTROL)>=0&&!dragging&&!staffDrag&&!markDrag&&!signDragging){
+    if(msg==WM_KEYDOWN&&wp=='H'&&!setup&&!assembly&&!tupleDrag&&GetKeyState(VK_CONTROL)>=0&&!dragging&&!staffDrag&&!markDrag&&!signDragging){
         if(!(lp&(1L<<30)))projectCommand(win,"HID");
         InvalidateRect(win,NULL,FALSE);return 0;
     }
@@ -1266,7 +1272,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(!lp&&(wp==514||wp==515||wp==516||wp==860)){navigateSlice(win,wp);return 0;}
         if(!lp&&wp==619){pageDialog(win);return 0;}
         if(!lp&&wp>=912&&wp<=914){if(assembly)arrangeSlice(sliceIndex+(wp==913?-1:wp==914?1:0),wp==912);InvalidateRect(win,NULL,FALSE);return 0;}
-        if(!lp&&(wp==916||wp==917)){if(assembly){if(wp==916)editPageText(win,pageTextIndex,paper.width/2,paper.top/2,1);else if(pageTextIndex>=0){rememberPage();pageTexts.item[pageTextIndex].center=1;InvalidateRect(win,NULL,FALSE);}}return 0;}
+        if(!lp&&(wp==916||wp==917)){if(assembly){if(wp==916)editPageText(win,pageTextIndex,paper.width/2,paper.top/2,1);else if(pageTextIndex>=0){rememberPage();pageTexts.item[pageTextIndex].center|=1;InvalidateRect(win,NULL,FALSE);}}return 0;}
         if(!lp&&wp==915){if(!assembly){if(!setup)editSetup(win);ready();ask(COMMAND,"LBL A or LBL A B for a group");SetWindowTextA(entry,"LBL ");SetFocus(entry);SendMessageA(entry,EM_SETSEL,4,4);}return 0;}
         if(!lp&&(wp==910||wp==911)){if(!setup&&!assembly){if(wp==910)copySelection();else pasteSelection();}InvalidateRect(win,NULL,FALSE);return 0;}
         if(!lp&&assembly&&(wp==512||wp==MARY_SAMPLE))assemblyMode(win,0);
@@ -1495,13 +1501,6 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                     else if(d>=-120&&d<=120&&saveBatch(s.staff)){*v=d;syncGrace();}
                     InvalidateRect(win,NULL,FALSE);return 0;
                 }
-                if(wp=='H'&&GetKeyState(VK_CONTROL)>=0){
-                    markCommand("HID","HID");InvalidateRect(win,NULL,FALSE);return 0;
-                }
-            }
-            if(wp=='H'&&GetKeyState(VK_CONTROL)>=0){
-                if(!(lp&(1L<<30)))projectCommand(win,"HID");
-                InvalidateRect(win,NULL,FALSE);return 0;
             }
             if(s.preview&&noteFocus&&selected<0&&editA<0&&!selecting&&!ranged()&&
                GetKeyState(VK_CONTROL)<0&&(wp==VK_UP||wp==VK_DOWN||wp==VK_HOME)){
@@ -3326,6 +3325,19 @@ static int test(HWND win){
     CHECK(covers(marks,picked)&&!covers(marks,objectKey(MASK_BEAM,0,0,0)));
     marks->exceptions[0]=picked;
     CHECK(!covers(marks,picked)&&covers(marks,objectKey(MASK_NOTE,0,512,0)));
+    /* Pixel-level GDI check. An overlapping tape must not erase an exempt item. */
+    {
+        HDC old=dc,screen=GetDC(win);dc=CreateCompatibleDC(screen);
+        HBITMAP surface=CreateCompatibleBitmap(screen,80,64);
+        HGDIOBJ prior=SelectObject(dc,surface);PatBlt(dc,0,0,80,64,WHITENESS);
+        tapes[0]=(TapeBox){{20,10,60,54},MASK_ALL,0};tapeCount=1;
+        WITH_INK(objectKey(MASK_NOTE,0,512,0),0)box(5,14,70,6,INK);
+        WITH_INK(picked,0)box(5,25,70,6,INK);
+        WITH_INK(objectKey(MASK_NOTE,0,512,0),1)box(5,35,70,6,INK);
+        CHECK(GetPixel(dc,12,16)==INK&&GetPixel(dc,30,16)==PAPER&&GetPixel(dc,30,27)==INK&&GetPixel(dc,30,37)==INK);
+        tapeCount=0;printingScore=1;CHECK(!shadows()&&!visiblePart(a,INK_HEAD));ghost=printingScore=0;
+        SelectObject(dc,prior);DeleteObject(surface);DeleteDC(dc);ReleaseDC(win,screen);dc=old;
+    }
     for(int i=0;i<2;i++){
         showHidden=i;InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
         CHECK(!ghost&&!tapeCount&&markVisible[0]);
