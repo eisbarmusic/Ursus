@@ -2545,6 +2545,7 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
     CHECK(openProject(path)&&DeleteFileW(path)&&nmarks==4&&marks[3].line.endHook==60&&a->xOffset==40);
     CHECK(!marks[3].lineFlags);
+    SetWindowPos(win,NULL,0,0,1600,720,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
     if(!s.preview)preview();
     s.t=192;anchor=0;line(win,"OTT 8ba");
     CHECK(nmarks==5&&selected==4&&ottava(marks+4)&&marks[4].side==1&&marks[4].line.endHook==-40);
@@ -2578,6 +2579,7 @@ static int test(HWND win){
         nudgeMark(0,-9,0);handle=0;nudgeMark(8,0,0);
         CHECK(marks[6].delta[3].x==12&&marks[6].delta[4].y==-9&&marks[6].delta[0].x==8);
     }
+    SetWindowPos(win,NULL,0,0,beforeDrag.right-beforeDrag.left,beforeDrag.bottom-beforeDrag.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
     marks[3].lineFlags=FIXED_GAP;
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==20);
     CHECK(openProject(path)&&DeleteFileW(path)&&marks[3].lineFlags==FIXED_GAP&&
@@ -3253,6 +3255,39 @@ static int test(HWND win){
     xpos[1][512]=100;xpos[1][1024]=300;
     balanceAgainstNested(1,512,1024,0,1);
     CHECK(xpos[1][640]==150&&xpos[1][768]==200&&xpos[1][896]==250);
+    /* Sweep every rest distribution, including both outside edges. */
+    clearSlices();cfg=initial;cfg.count=1;cfg.bars=1;cfg.num=4;cfg.den=4;reset();
+    zoom=10;panX=scrollY=0;
+    for(int i=0;i<4;i++)key('5',0);
+    s.t=0;anchor=768;line(win,"BEM");CHECK(a->beamEnd==768);
+    preview();
+    for(int mask=0;mask<16;mask++){
+        for(int i=0;i<4;i++)a[i*256].n=!(mask&(1<<i));
+        CHECK(beamable(0,0,768));
+        InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+        CHECK(joinCount==4&&hitCount==1&&hits[0].p[1].x>hits[0].p[0].x);
+        for(int i=0;i<4;i++)CHECK(!!joins[i].rest==!!(mask&(1<<i)));
+    }
+    for(int i=0;i<4;i++)a[i*256].n=draft.notes[0][i*256].n;
+    s.t=0;signStaff=editA=selected=tupleStaff=-1;cancelSpan();dropStaffChoice();
+    a->accidental[0]=0xe262;projectCommand(win,"HID");CHECK(a->hidden&&signHidden(a,0,1));
+    signStaff=signTimeIndex=signMember=0;projectCommand(win,"HID");CHECK(!signHidden(a,0,1));
+    signStaff=-1;editA=editT=editGrace=0;projectCommand(win,"HID");CHECK(a->beamHidden);
+    collectRows();CHECK(setCell(P_WEIGHT,24)&&a->weightOverride==6);
+    CHECK(setCell(P_CLEAR,0)&&a->restClearance==1);
+    CHECK(setCell(P_CLEAR,-1)&&!a->restClearance);
+    editA=-1;line(win,"TAPE");CHECK(nmarks==1&&marks[0].kind==TAPE);
+    collectRows();CHECK(setCell(P_WIDTH,212)&&setCell(P_TARGET+6,0)&&!(marks->targets&MASK_BEAM));
+    for(int i=0;i<2;i++){
+        showHidden=i;InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+        CHECK(!ghost&&!tapeCount&&markVisible[0]);
+    }
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&openProject(path)&&DeleteFileW(path));
+    CHECK(nmarks==1&&marks->kind==TAPE&&marks->delta[1].x==212&&a->hidden&&a->beamHidden&&a->weightOverride==6);
+    for(int i=0;i<3;i++){
+        int formats[]={OUT_PDF,OUT_SVG,OUT_EPS};
+        CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,formats[i],1)&&DeleteFileW(path));
+    }
     clearSlices();
     return 0;
 }
