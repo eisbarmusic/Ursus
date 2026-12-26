@@ -105,6 +105,8 @@ static int endOf(int a){return barStart(&cfg,a,cfg.bars);}
 #define END endOf(s.staff)
 #define MAXNOTES 8
 #define MAXPITCH 69
+enum { SHOWN, HIDDEN_KEEP, NEGLECT };
+static int toggleInk(int old,int mode){return old==mode||mode==HIDDEN_KEEP&&old?SHOWN:mode;}
 #define MAX_GRACE 8
 typedef struct {unsigned char pitch,level,sign,slash,cue;} Grace;
 /* Indexed by position within one metric onset. Zero in a selection
@@ -135,7 +137,7 @@ typedef struct {
     int restSteps,hidden;
     int barRest,xOffset; /* X in local fortieths */
     signed char cross,numberX,numberY,bracketX,bracketY;
-    unsigned char hideNumber,bracketMode,padding;
+    unsigned char hideNumber,bracketMode,graceNeglect; /* formerly reserved, slice 22 */
     TupleSlot slot;
     short innerOffset[4];
     signed char fine[4];
@@ -188,7 +190,7 @@ static void syncGrace(void){
     Event *e=&s.notes[s.staff][s.t];
     if(s.preview){
         Event *d=&draft.notes[s.staff][s.t];
-        d->countGrace=e->countGrace;
+        d->countGrace=e->countGrace;d->graceNeglect=e->graceNeglect;
         CopyMemory(d->grace,e->grace,sizeof e->grace);
         CopyMemory(d->small,e->small,sizeof e->small);
     }else s.aligned=0;
@@ -444,7 +446,7 @@ static void put(int d,int repeat){
     if(repeat){
         Event target=*e;int clef=e->clef;*e=*prior;
         ZeroMemory(&e->slot,sizeof e->slot);
-        e->countGrace=target.countGrace;CopyMemory(e->grace,target.grace,sizeof e->grace);CopyMemory(e->small,target.small,sizeof e->small);e->signVisibility=(e->signVisibility&65535u)|(target.signVisibility&0xffff0000u);e->graceExempt=target.graceExempt;e->graceBeamHidden=target.graceBeamHidden;e->clef=clef;e->beamEdge=e->beamHidden=e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
+        e->countGrace=target.countGrace;CopyMemory(e->grace,target.grace,sizeof e->grace);CopyMemory(e->small,target.small,sizeof e->small);e->signVisibility=(e->signVisibility&65535u)|(target.signVisibility&0xffff0000u);e->graceNeglect=target.graceNeglect;e->graceExempt=target.graceExempt;e->graceBeamHidden=target.graceBeamHidden;e->clef=clef;e->beamEdge=e->beamHidden=e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
     }else if(!s.rest){
         if(j==e->n)e->n++;
         e->p[j]=s.pitch;e->accidental[j]=s.pendingSign;e->signX[j]=0;
@@ -456,7 +458,7 @@ static void put(int d,int repeat){
     if(!s.chord)s.t+=length;
 }
 static void eraseEvent(Event *e){
-    e->countGrace=e->cue=e->hidden=e->stemY=e->restSteps=0;
+    e->graceNeglect=e->countGrace=e->cue=e->hidden=e->stemY=e->restSteps=0;
     if(e->actual){
         if(e->slot.unit)e->slot.vacant=1;
         e->n=0;e->beamEnd=0;

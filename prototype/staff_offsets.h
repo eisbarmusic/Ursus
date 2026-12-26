@@ -26,7 +26,7 @@ static int validStaffEdits(const StaffEdits *set){
     for(int i=0;i<set->count;i++){
         const StaffOffset *q=set->item+i;
         StaffRef r=q->ref;
-        if(r.kind<SC_HEAD||r.kind>SC_SYSTEM||r.a>=STAVES||q->hidden>1||
+        if(r.kind<SC_HEAD||r.kind>SC_SYSTEM||r.a>=STAVES||q->hidden>NEGLECT||
            r.part>(r.kind==SC_KEY?14:r.kind==SC_TIME?2:0)||
            r.at>(r.kind==SC_BAR?6:r.kind==SC_BRACE?GROUPS-1:r.kind==SC_CLEF?LIMIT-1:r.kind==SC_KEY||r.kind==SC_TIME?SC_NEXT:0)||
            q->x < -3200||q->x>3200||q->y < -3200||q->y>3200||staffIndex(set,r)!=i)return 0;
@@ -35,15 +35,19 @@ static int validStaffEdits(const StaffEdits *set){
 }
 /* Frozen horizontal overhang in tenths of an sp, refreshed by RSP.
    Child shifts are relative to the entire time or key signature. */
+static int staffNeglected(int a,int kind,int at){
+    return s.preview&&setup!=NEW_SYSTEM&&staffEdits.count&&
+        staffValue(&staffEdits,(StaffRef){at,a,kind,0}).hidden==NEGLECT;
+}
 static int staffExtra(int a,int kind,int at,int direction){
     if(!s.preview||setup==NEW_SYSTEM||!staffFrozen.count)return 0;
     StaffRef r={at,a,kind,0};
     StaffOffset group=staffValue(&staffFrozen,r);
-    if(group.hidden)return 0;
+    if(group.hidden==NEGLECT)return 0;
     int extra=0;
     for(int i=0;i<staffFrozen.count;i++){
         StaffOffset q=staffFrozen.item[i];
-        if(q.ref.a==a&&q.ref.kind==kind&&q.ref.at==at&&q.ref.part&&!q.hidden)
+        if(q.ref.a==a&&q.ref.kind==kind&&q.ref.at==at&&q.ref.part&&q.hidden!=NEGLECT)
             extra=max(extra,direction*q.x);
     }
     return max(0,(direction*group.x+extra+3)/4);

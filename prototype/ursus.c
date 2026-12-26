@@ -109,18 +109,18 @@ static int measureHeadColumns(void){
         Signature q=cfg.change[a][0];int k=initialKey(a);
         pad=max(pad,scaled(a,10));
         int w=inkWidth(clefs[cfg.bass[a]].glyph,35);
-        clef=max(clef,scaled(a,w+staffExtra(a,SC_HEAD,0,1)));
-        if(k&&reserves(q,2)){
+        if(!staffNeglected(a,SC_HEAD,0))clef=max(clef,scaled(a,w+staffExtra(a,SC_HEAD,0,1)));
+        if(k&&reserves(q,2)&&!staffNeglected(a,SC_KEY,0)){
             w=keyOffset(k,magnitude(k)-1)+inkWidth(k>0?0xe262:0xe260,12);
             key=max(key,scaled(a,w+staffExtra(a,SC_KEY,0,1)));
         }
-        if(reserves(q,1)){
+        if(reserves(q,1)&&!staffNeglected(a,SC_TIME,0)){
             w=(q.num?q.common:cfg.common)?inkWidth(0xe08a,24):max(digitsWidth(q.num?q.num:cfg.num),digitsWidth(q.num?q.den:cfg.den));
             meter=max(meter,scaled(a,w+2*staffExtra(a,SC_TIME,0,1)));
         }
         extra=max(extra,scaled(a,16));
     }
-    headClefX=pad;headKeyX=headClefX+clef+pad;
+    headClefX=pad;headKeyX=headClefX+clef+(clef?pad:0);
     headMeterX=headKeyX+(key?key+pad:0)+meter/2;
     return headMeterX+meter/2+extra;
 }
@@ -726,9 +726,9 @@ static const char *markActions[]={"CRE","DIM","ACC","STA","TEN","STI","MAR","FER
 static void resetView(void){
     dropStaffChoice();panX=scrollY=0;follow=1;signStaff=-1;noteFocus=1;ready();
 }
-static void restEdit(int step){
+static void restEdit(int step,int mode){
     if(selected>=0){
-        if(!step&&saveBatch(marks[selected].a))marks[selected].hidden^=1;
+        if(!step&&saveBatch(marks[selected].a))marks[selected].hidden=toggleInk(marks[selected].hidden,mode);
         return;
     }
     Event *e=&s.notes[s.staff][s.t];
@@ -736,26 +736,31 @@ static void restEdit(int step){
     if(step&&(!s.preview||magnitude(e->restSteps+step)>64))return;
     if(!saveBatch(s.staff))return;
     if(step)e->restSteps+=step;
-    else e->hidden^=1;
+    else e->hidden=toggleInk(e->hidden,mode);
     if(s.preview)draft.notes[s.staff][s.t]=*e;
-    notice=e->hidden?"Hidden   H to show":"Visible   H to hide";
+    notice=e->hidden==NEGLECT?"Hidden and neglected   H to show":e->hidden?"Hidden   H to show":"Visible   H to hide";
 }
 enum {CONTINUE_FIRST=880,CENTER_CURVE=886};
 static int projectCommand(HWND win,const char *v){
     if(!lstrcmpA(v,"TAPE")&&s.preview&&!setup&&!assembly){createTape(win);return 1;}
     if(!lstrcmpA(v,"SYM")){centerShoulders();return 1;}
-    if(staffActive()&&(!lstrcmpA(v,"HID")||!lstrcmpA(v,"DEL")))staffKey(*v=='H'?'H':VK_DELETE,0);
-    else if(!lstrcmpA(v,"HID")){
+    int mode=!lstrcmpA(v,"HNG")?NEGLECT:!lstrcmpA(v,"HID")?HIDDEN_KEEP:0;
+    if(staffActive()&&mode){
+        StaffOffset q=staffLive(staffChoice);storeStaff(q.x,q.y,toggleInk(q.hidden,mode));
+    }else if(staffActive()&&!lstrcmpA(v,"DEL"))staffKey(VK_DELETE,0);
+    else if(mode){
         if(s.preview&&(markedCount()>1||ranged())&&!graceRange()&&!spanEdge){
             collectRows();
             for(int i=0;i<cellCount;i++)if(cells[i].id==P_GROUP_HIDE){
-                setCell(P_GROUP_HIDE,cells[i].value!=1);break;
+                int old=cells[i].value;
+                setCell(P_GROUP_HIDE,old==3?mode:toggleInk(old,mode));break;
             }
         }else if(signStaff>=0){
             Event *e=&s.notes[signStaff][signTimeIndex];
             int i=signMember,hidden=i<MAXNOTES?e->hidden:e->small[i-MAXNOTES].hidden;
             if(saveBatch(signStaff)){
-                unsigned next=signHidden(e,i,hidden)?2:1;
+                unsigned prior=(e->signVisibility>>(2*i))&3;
+                unsigned next=mode==NEGLECT?(prior==3?2:3):signHidden(e,i,hidden)?2:1;
                 e->signVisibility=(e->signVisibility&~(3u<<(2*i)))|(next<<(2*i));
                 if(s.preview)draft.notes[signStaff][signTimeIndex]=*e;
             }
@@ -771,7 +776,7 @@ static int projectCommand(HWND win,const char *v){
         }else if(tupleStaff>=0&&tupleInner<2){
             Event *e=&s.notes[tupleStaff][tupleTick];
             if(saveBatch(tupleStaff)){e->tupletHidden^=1<<tupleInner;draft.notes[tupleStaff][tupleTick]=*e;}
-        }else if(graceAt()&&selected<0)markCommand(v,v);else restEdit(0);
+        }else if(graceAt()&&selected<0)markCommand(v,v);else restEdit(0,mode);
     }
     else if(!lstrcmpA(v,"HR")&&!s.preview){
         s.rest=2;s.pendingSign=graceMode=0;s.pitch=center(s.staff);
@@ -807,7 +812,8 @@ static HMENU menus(void){
     AppendMenuA(pageMenu,MF_STRING,916,"Page text / edit... (Layout)\tPTX");
     AppendMenuA(pageMenu,MF_STRING,917,"Center page text (Layout)\tPXC");
     AppendMenuA(inputMenu,MF_STRING,517,"Hidden rest entry\tHR");
-    AppendMenuA(edit,MF_STRING,518,"Hide / show rest or mark\tH");
+    AppendMenuA(edit,MF_STRING,518,"Hide / show\tH");
+    AppendMenuA(edit,MF_STRING,519,"Hide and Neglect\tShift+H");
     AppendMenuA(file,MF_STRING,512,"&New draft\tCtrl+N");
     AppendMenuA(file,MF_STRING,MARY_SAMPLE,"&Mary Had a Little Lamb");
     AppendMenuA(file,MF_SEPARATOR,0,NULL);
@@ -1026,7 +1032,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         InvalidateRect(win,NULL,FALSE);return 0;
     }
     if(msg==WM_KEYDOWN&&wp=='H'&&!setup&&!assembly&&!tupleDrag&&GetKeyState(VK_CONTROL)>=0&&!dragging&&!staffDrag&&!markDrag&&!signDragging){
-        if(!(lp&(1L<<30)))projectCommand(win,"HID");
+        if(!(lp&(1L<<30)))projectCommand(win,GetKeyState(VK_SHIFT)<0?"HNG":"HID");
         InvalidateRect(win,NULL,FALSE);return 0;
     }
     if(tupleInput(win,msg,wp,lp))return 0;
@@ -1302,7 +1308,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             }
             InvalidateRect(win,NULL,FALSE);return 0;
         }
-        if(!lp&&wp!=UNDO_EDIT&&wp!=REDO_EDIT&&wp!=VK_SPACE&&wp!=VK_F8)signStaff=-1;
+        if(!lp&&wp!=518&&wp!=519&&wp!=UNDO_EDIT&&wp!=REDO_EDIT&&wp!=VK_SPACE&&wp!=VK_F8)signStaff=-1;
         if(lp){
             int id=LOWORD(wp);
             if((HWND)lp==entry&&HIWORD(wp)==EN_CHANGE&&setup)EnableWindow(findButton(800)->control,!!SendMessageA(entry,EM_CANUNDO,0,0));
@@ -1320,9 +1326,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             extensions=!extensions;CheckMenuItem(gridMenu,766,MF_BYCOMMAND|(extensions?MF_CHECKED:MF_UNCHECKED));
             InvalidateRect(win,NULL,FALSE);return 0;
         }
-        if(wp==517||wp==518){
+        if(wp==517||wp==518||wp==519){
             if(setup)lstrcpyA(feedback,"Finish Setup first.");
-            else projectCommand(win,wp==517?"HR":"HID");
+            else projectCommand(win,wp==517?"HR":wp==519?"HNG":"HID");
             InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(wp==LAYOUT_EDIT){
@@ -1548,7 +1554,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             }
             if(s.preview&&selected<0&&editA<0&&noteFocus&&!shift&&(wp==VK_UP||wp==VK_DOWN)){
                 Event *ev=&s.notes[s.staff][s.t];
-                if(!graceAt()&&ev->dur&&!ev->n)restEdit(wp==VK_UP?-1:1);
+                if(!graceAt()&&ev->dur&&!ev->n)restEdit(wp==VK_UP?-1:1,0);
                 else s.pitch=max(0,min(MAXPITCH,s.pitch+(wp==VK_UP?1:-1)));
                 InvalidateRect(win,NULL,FALSE);return 0;
             }
@@ -3331,6 +3337,22 @@ static int test(HWND win){
     CHECK(spanInk.left<=scoreX(xpos[0][0]));
     CHECK(spanInk.right>=scoreX(xpos[0][768]));
     cancelSpan();
+    /* An ignored event has no spring of its own. A concurrent event still has one. */
+    s.t=256;a[256].accidental[0]=0xe262;
+    captureSpacing();layout(100,720);
+    int keepX=xpos[0][256],afterX=xpos[0][512];
+    line(win,"HID");captureSpacing();layout(100,720);
+    CHECK(a[256].hidden==HIDDEN_KEEP&&xpos[0][256]==keepX&&xpos[0][512]==afterX);
+    line(win,"HNG");captureSpacing();layout(100,720);
+    CHECK(a[256].hidden==NEGLECT&&xpos[0][256]==xpos[0][512]);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&openProject(path)&&DeleteFileW(path));
+    CHECK(a[256].hidden==NEGLECT&&slices[0].data->version==22);
+    cfg.count=2;s.aligned=1;
+    s.notes[1][256]=a[256];s.notes[1][256].hidden=0;s.notes[1][256].accidental[0]=0;
+    layout(100,720);CHECK(xpos[0][256]==xpos[1][256]&&xpos[1][256]<xpos[1][512]);
+    s.notes[1][256].hidden=NEGLECT;layout(100,720);CHECK(xpos[0][256]==xpos[0][512]);
+    cfg.count=1;s.t=256;line(win,"HNG");CHECK(!a[256].hidden);
+    a[256].accidental[0]=draft.notes[0][256].accidental[0]=0;s.t=0;
     a->accidental[0]=0xe262;projectCommand(win,"HID");CHECK(a->hidden&&signHidden(a,0,1));
     collectRows();CHECK(setCell(P_PART+INK_HEAD,2)&&!partHidden(a,INK_HEAD)&&partHidden(a,INK_STEM));
     CHECK(setCell(P_PART+INK_HEAD,0)&&partHidden(a,INK_HEAD));

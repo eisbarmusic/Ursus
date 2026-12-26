@@ -45,18 +45,18 @@ static const char *collectRows(void){
         int count=0,hidden=-1,cue=-1,exempt=-1,hasTape=0;
         for(int i=0;i<(selected>=0?nmarks:0);i++)if(isMarked(i)){
             Mark *m=&marks[i];if(m->kind==TAPE)hasTape=1;if(!count){hidden=m->hidden;cue=m->cue;exempt=m->exempt;}
-            if(m->hidden!=hidden)hidden=2;if(m->cue!=cue||m->kind==TAPE)cue=2;
+            if(m->hidden!=hidden)hidden=3;if(m->cue!=cue||m->kind==TAPE)cue=2;
             if(m->exempt!=exempt||m->kind==TAPE)exempt=2;
             count++;
         }
         if(selected<0&&anchor>=0)for(int t=min(anchor,s.t);t<=max(anchor,s.t)&&t<endOf(a);t++){
             Event *e=&s.notes[a][t];if(!e->dur||!draft.notes[a][t].dur)continue;
             if(!count){hidden=e->hidden;cue=e->cue;exempt=e->exempt;}
-            if(hidden!=e->hidden)hidden=2;if(cue!=e->cue)cue=2;if(exempt!=e->exempt)exempt=2;
+            if(hidden!=e->hidden)hidden=3;if(cue!=e->cue)cue=2;if(exempt!=e->exempt)exempt=2;
             count++;
         }
         if(count){
-            row(P_GROUP_HIDE,"Hidden",hidden,"No|Yes|Mixed");
+            row(P_GROUP_HIDE,"Visibility",hidden,"Visible|Hidden|Neglected|Mixed");
             if(!hasTape)row(P_GROUP_CUE,"Cue size",cue,"No|Yes|Mixed");
             if(!hasTape)row(P_GROUP_EXEMPT,"Tape exempt",exempt,"No|Yes|Mixed");
             if(selected>=0){
@@ -72,7 +72,7 @@ static const char *collectRows(void){
     int rest=note&&!p.g&&!e->n,tape=mark&&p.kind==TAPE;
     int freeTip=note&&!rest&&(p.g?graceOwner(e,p.g-1)<0:freeStem(p.a,p.t));
     if(p.type==PT_STAFF&&(staffChoice.kind==SC_LINES||staffChoice.kind==SC_SYSTEM)){
-        row(P_HIDE,"Hidden",p.hidden,boolList);
+        row(P_HIDE,"Visibility",p.hidden,beam?"Visible|Hidden":"Visible|Hidden|Neglected");
         row(P_EXEMPT,"Tape exempt",staffLive(staffChoice).exempt,boolList);
         return staffPartName(staffChoice);
     }
@@ -80,10 +80,10 @@ static const char *collectRows(void){
     if((!note&&p.type!=PT_SIGN)||rest||freeTip)row(P_Y,beam?"Right end":freeTip?"Stem tip":"Y offset",p.y,NULL);
     if(p.type==PT_SIGN){
         row(P_SIGN_FREE,"Tape exempt",(e->signExempt>>signMember)&1,boolList);
-        row(P_SIGN,"Visibility",(e->signVisibility>>(2*signMember))&3,"Inherit|Hidden|Visible");return "Accidental";
+        row(P_SIGN,"Visibility",(e->signVisibility>>(2*signMember))&3,"Inherit|Hidden|Visible|Neglected");return "Accidental";
     }
     if(beam)p.hidden=p.g?(e->graceBeamHidden>>(p.g-1))&1:e->beamHidden;
-    row(P_HIDE,"Hidden",p.hidden,boolList);
+    row(P_HIDE,"Visibility",p.hidden,beam?"Visible|Hidden":"Visible|Hidden|Neglected");
     if(p.type==PT_STAFF){row(P_EXEMPT,"Tape exempt",staffLive(staffChoice).exempt,boolList);return staffPartName(staffChoice);}
     if(!tape){
         row(P_EXEMPT,"Tape exempt",mark?marks[selected].exempt:beam?e->beamExempt:p.g?(e->graceExempt>>(p.g-1))&1:e->exempt,boolList);
@@ -169,7 +169,7 @@ static int setCell(int id,int v){
         return 1;
     }
     if(id>=P_GROUP_HIDE&&id<=P_GROUP_EXEMPT){
-        if(v>1||!saveBatch(s.staff))return 0;
+        if(v>(id==P_GROUP_HIDE?2:1)||!saveBatch(s.staff))return 0;
         if(selected>=0){
             for(int i=0;i<nmarks;i++)if(isMarked(i)){
                 if(id==P_GROUP_HIDE)marks[i].hidden=v;

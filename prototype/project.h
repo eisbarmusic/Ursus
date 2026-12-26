@@ -102,7 +102,7 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     static SystemSpec spec;SystemSpec *c=&spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>21)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>22)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
        checksum(p,size)!=p->checksum)return 0;
@@ -157,7 +157,7 @@ static int validProject(Project *p,DWORD size){
         if((unsigned)e->barRest>1||e->xOffset < -3200||e->xOffset>3200)return 0;
         if(e->barRest&&(e->n||e->written!=WHOLE||t!=barStart(c,a,barAt(c,a,t))||
             t+e->dur!=barStart(c,a,barAt(c,a,t)+1)))return 0;
-        if((unsigned)e->hidden>1||e->restSteps < -64||e->restSteps>64||e->countGrace>MAX_GRACE||e->cue>1)return 0;
+        if((unsigned)e->hidden>(p->version>=22?NEGLECT:1)||e->restSteps < -64||e->restSteps>64||e->countGrace>MAX_GRACE||e->cue>1)return 0;
         int through=-1;
         for(int j=0;j<e->countGrace;j++){
             GraceEdit q=e->small[j];
@@ -187,7 +187,7 @@ static int validProject(Project *p,DWORD size){
         }
         if(p->version>=7&&linear(m->kind)&&!validLine(m->line))return 0;
         if(p->version>=4&&(unsigned)m->cue>1)return 0;
-        if(p->version>=5&&(unsigned)m->hidden>1)return 0;
+        if(p->version>=5&&(unsigned)m->hidden>(p->version>=22?NEGLECT:1))return 0;
         if(wedge(m->kind)&&(unsigned)m->code>160)return 0;
         if(m->kind==SPACER&&(m->t!=m->end||m->code<1||m->code>500))return 0;
         if(m->kind==STAFFLABEL&&(m->a<0||m->code<m->a||m->code>=c->count||m->t||m->end))return 0;
@@ -214,11 +214,12 @@ static Project *packSlice(DWORD *bytes){
     int count=0,version=7,stemOffsets=0,tips=0,details=0,extended=0,flexible=0,wide=cfg.count>LEGACY_STAVES||cfg.group>LEGACY_GROUPS||cfg.left>5000||cfg.right>5000;
     for(int a=0;a<STAVES;a++)
         if(cfg.bass[a]>1||cfg.next[a].clef||cfg.next[a].sig.num||cfg.next[a].sig.key)version=8;
-    int modern=0,flipped=0,graceEdits=0;
+    int neglect=0,modern=0,flipped=0,graceEdits=0;
     for(int i=0;i<nmarks;i++)if(marks[i].startGrace||marks[i].endGrace)graceEdits=1;
     for(int i=0;i<nmarks;i++)if(marks[i].edge)version=8;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&src->notes[a][t];
+        if(e->hidden==NEGLECT||e->graceNeglect||(e->signVisibility&(e->signVisibility>>1)&0x55555555u))neglect=1;
         if(e->signVisibility||e->partVisibility||e->signExempt||e->tupleExempt||e->beamEdge||e->beamReach||e->beamHidden||e->graceBeamHidden||e->exempt||
            e->graceExempt||e->beamExempt||e->tupletHidden||e->stemOverride||e->weightOverride||e->restClearance||(e->hidden&&e->n))modern=1;
         if(e->clef>2)version=8;
@@ -256,6 +257,9 @@ static Project *packSlice(DWORD *bytes){
     for(int i=0;i<nmarks;i++)if(marks[i].kind==TAPE||marks[i].exempt||marks[i].inherit||marks[i].inkId)modern=1;
     for(int i=0;i<staffEdits.count;i++)if(staffEdits.item[i].ref.kind>=SC_BAR||staffEdits.item[i].exempt)modern=1;
     if(modern)version=21;
+    for(int i=0;i<nmarks;i++)if(marks[i].hidden==NEGLECT)neglect=1;
+    for(int i=0;i<staffEdits.count;i++)if(staffEdits.item[i].hidden==NEGLECT)neglect=1;
+    if(neglect)version=22;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;writeSpec(p,&cfg);
@@ -286,6 +290,7 @@ static void unpackSlice(Project *p){
             Onset item={0};unsigned bytes=onsetSize(p->version);
             CopyMemory(&item,o+i*bytes,bytes);
             if(p->version<10)item.e.stemY=0;
+            if(p->version<22)item.e.graceNeglect=0;
             s.notes[item.a][item.t]=item.e;
         }
         dropStaffChoice();staffEdits.count=0;

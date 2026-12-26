@@ -18,11 +18,12 @@ static int shareSignColumn(Event *e,int i,int j){
     return delta*10>=MulDiv(height,e->cue?cuePercent:100,100)+5;
 }
 /* Start at the highest sign, then the lowest, and work inward. */
+static int neglectedSign(const Event *e,int j){return ((e->signVisibility>>(2*j))&3)==3;}
 static int signColumns(Event *e,int *cols){
     int total=0,order[MAXNOTES],n=0;
     for(int i=0;i<e->n;i++){
         cols[i]=0;
-        if(!e->accidental[i])continue;
+        if(!e->accidental[i]||neglectedSign(e,i))continue;
         int j=n++;
         while(j&&e->p[order[j-1]]<e->p[i]){order[j]=order[j-1];j--;}
         order[j]=i;
@@ -48,15 +49,19 @@ static int graceStep(const Grace *g){
 /* The last interval is an edge gap plus the two nominal head radii.
    A normal head is 1.2 staff spaces wide in the spacing model. */
 static int graceAdvance(const Event *e,int j){
+    if(e->graceNeglect&(1<<j))return 0;
     const Grace *g=e->grace+j;
     int extra=MulDiv(6*e->small[j].dots,graceScale(g),10000);
-    if(j+1<e->countGrace)return extra+graceStep(g);
+    for(int i=j+1;i<e->countGrace;i++)if(!(e->graceNeglect&(1<<i)))return extra+graceStep(g);
     return graceGap+extra+MulDiv(6,graceScale(g),10000)+MulDiv(6,e->cue?cuePercent:100,100);
 }
 static int graceSign(const Grace *g){return g->sign?MulDiv(15,graceScale(g),10000):0;}
+static int graceSignSpace(const Event *e,int j){
+    return (e->graceNeglect&(1<<j))||neglectedSign(e,MAXNOTES+j)?0:graceSign(e->grace+j);
+}
 static int graceWidth(const Event *e){
     int sum=0;
-    for(int j=0;j<e->countGrace;j++)sum+=graceAdvance(e,j)+graceSign(e->grace+j);
+    for(int j=0;j<e->countGrace;j++)sum+=graceAdvance(e,j)+graceSignSpace(e,j);
     return sum;
 }
 static int groupEnd(int a){
@@ -89,6 +94,8 @@ static int changeWidth(int a,int b,Signature q){
     int count=k.naturals+k.signs;
     int width=count?12*count+8+(k.naturals&&k.signs?6:0):0;
     int at=b==cfg.bars?SC_NEXT:b;
+    if(staffNeglected(a,SC_KEY,at))width=0;
+    if(staffNeglected(a,SC_TIME,at))q.num=0;
     int extra=width&&reserves(q,2)?staffExtra(a,SC_KEY,at,1):0;
     if(q.num&&reserves(q,1))extra=max(extra,staffExtra(a,SC_TIME,at,1));
     return (reserves(q,2)?width:0)+(q.num&&reserves(q,1)?42:0)+extra;
@@ -101,7 +108,7 @@ static int stemPointsUp(int a,int t);
    A wider inversion only needs separation between the opposing stems. */
 static int pairShift(int a,int up,int down,int t,int transferred){
     Event *u=&s.notes[up][t],*v=&s.notes[down][t];
-    if(!u->n||!v->n||u->hidden||v->hidden)return 0;
+    if(!u->n||!v->n||u->hidden==NEGLECT||v->hidden==NEGLECT)return 0;
     int width=0,crossed=0;
     for(int i=0;i<u->n;i++)for(int j=0;j<v->n;j++){
         int d=u->p[i]-v->p[j];
@@ -137,7 +144,7 @@ static int voiceShift(int a,int t){
     return 0;
 }
 static int extraSignSpace(int a,int t){
-    if(!merged(a))return 0;
+    if(!merged(a)||s.notes[a-1][t].hidden==NEGLECT)return 0;
     int cols[MAXNOTES];
     return 14*signColumns(&s.notes[a-1][t],cols);
 }
@@ -185,7 +192,7 @@ static int spacerAt(int a,int t);
    Compare each sign against the preceding free flag on this staff. */
 static int flagClearance(int a,int prev,int t){
     Event *e=&s.notes[a][prev],*next=&s.notes[a][t];
-    if(!e->n||!e->dur||written(e)>=WHOLE/4||beamOwner(a,prev)>=0)return 0;
+    if(e->hidden==NEGLECT||!e->n||!e->dur||written(e)>=WHOLE/4||beamOwner(a,prev)>=0)return 0;
     int lo=1000,hi=-1000,scale=e->cue?cuePercent:100;
     for(int i=0;i<e->n;i++){
         int y=5*(pitchCenter(a,prev)-e->p[i]);
@@ -200,7 +207,7 @@ static int flagClearance(int a,int prev,int t){
     int left=tip+MulDiv(top[f],scale,100),right=tip+MulDiv(bottom[f],scale,100);
     int reach=MulDiv((up?5:-6)+(level?(up?12:13):(up?11:12)),scale,100);
     int signScale=next->cue?cuePercent:100;
-    for(int j=0;j<next->n;j++)if(next->accidental[j]){
+    for(int j=0;j<next->n;j++)if(next->accidental[j]&&!neglectedSign(next,j)){
         int k=next->accidental[j]-0xe260;
         static const int above[]={18,14,14,6,18},below[]={7,14,14,5,7};
         if((unsigned)k>=5)k=2;
@@ -218,7 +225,7 @@ static int evenGroup(int a,int t){
     for(int j=0;j<e->actual;j++){
         if(u>=endOf(a))return 0;
         Event *q=&s.notes[a][u];
-        if(q->slot.n||!q->dur||q->actual!=e->actual||q->normal!=e->normal||q->index!=j||
+        if(q->hidden==NEGLECT||q->slot.n||!q->dur||q->actual!=e->actual||q->normal!=e->normal||q->index!=j||
            q->written!=e->written||(j&&(q->clef||q->countGrace||spacerAt(a,u))))return 0;
         if(j+1==e->actual)return u;
         u+=q->dur;
@@ -242,7 +249,7 @@ static void balanceInner(int k,int t,int first,int last){
     for(int j=0;j<n;j++){
         if(u>=endOf(k))return;
         Event *q=&s.notes[k][u];
-        if(!q->dur||q->written!=unit||q->slot.n!=n||q->slot.m!=e->slot.m||
+        if(q->hidden==NEGLECT||!q->dur||q->written!=unit||q->slot.n!=n||q->slot.m!=e->slot.m||
            q->slot.sub!=unit||q->slot.inside!=j*unit||slotStart(u,q)!=slotStart(t,e)||
            q->cross||q->trem<0||q->clef||q->countGrace||spacerAt(k,u)||
            manual[k][u].left||manual[k][u].right||manual[k][u].tuck)return;
@@ -271,7 +278,7 @@ static void balanceAgainstNested(int k,int t,int end,int first,int last){
     int x=xpos[k][t],width=xpos[k][end]-x,n=(end-t)/d,prev=x;
     for(int u=t;u<end;u+=d){
         Event *e=row+u;
-        if(e->dur!=d||e->actual||e->cross||e->clef||e->countGrace||e->trem<0||
+        if(e->hidden==NEGLECT||e->dur!=d||e->actual||e->cross||e->clef||e->countGrace||e->trem<0||
            manual[k][u].left||manual[k][u].right||manual[k][u].tuck||
            spacerAt(k,u)||(u!=t&&clefBar(k,u)))return;
         if(u!=t)for(int j=first;j<=last;j++)if(j!=k&&s.notes[j][u].dur)return;
@@ -311,6 +318,7 @@ static SharedBeat sharedBeat(int a,int last,int t,int limit){
         int n=0,lo=limit,hi=0,need[2]={0},pitched=0;
         for(int u=t;u<end;){
             Event *e=&s.notes[k][u];
+            if(e->hidden==NEGLECT)return none;
             if(!e->dur){
                 if(u!=t)return none;
                 int p=previous(k,t);
@@ -364,6 +372,9 @@ static void fitMusic(int left,int right,int openingFlex){
     static int closingInset[LIMIT+1],reserve[LIMIT+1],flagPad[LIMIT+1];
     static SpacingSpring springs[LIMIT];
     static int indexAt[LIMIT+1],ticks[LIMIT+1];
+    /* Bit 0 records a neglected onset, bit 1 a participating onset.
+       Only a column with bit 0 alone can lose its rhythmic spring. */
+    static unsigned char activity[LIMIT+1];
     static unsigned char boundary[LIMIT+1],signs[LIMIT+1],dots[LIMIT+1];
     for(int a=0;a<cfg.count;){
         int last=groupEnd(a),start=left,stop=right,opening=0;
@@ -379,14 +390,14 @@ static void fitMusic(int left,int right,int openingFlex){
         ZeroMemory(inlineFlex,(limit+1)*sizeof(int));
         ZeroMemory(ornamentSpace,(limit+1)*sizeof(int));
         ZeroMemory(barline,limit+1);ZeroMemory(before,(limit+1)*sizeof(int));
-        ZeroMemory(boundary,limit+1);ZeroMemory(signs,limit+1);ZeroMemory(dots,limit+1);
+        ZeroMemory(activity,limit+1);ZeroMemory(boundary,limit+1);ZeroMemory(signs,limit+1);ZeroMemory(dots,limit+1);
         for(int k=a;k<=last;k++){
             if(!merged(k)){
             start=max(start,left+cfg.leftInset[k]);
             int rule=right-cfg.rightInset[k]-strip-rules[cfg.rule[k][cfg.bars]].width;
             lines[k][cfg.bars]=rule;
             int id=cfg.next[k].clef;
-            if(id)rule-=scaled(k,MulDiv(clefAdvance[id-1],style.small,100)+SP(1)+staffExtra(k,SC_LAST,0,-1));
+            if(id&&!staffNeglected(k,SC_LAST,0))rule-=scaled(k,MulDiv(clefAdvance[id-1],style.small,100)+SP(1)+staffExtra(k,SC_LAST,0,-1));
             stop=min(stop,rule);
             closingInset[limit]=max(closingInset[limit],scaled(k,SP(0.5)));
             if(cfg.rule[k][0])opening=max(opening,rules[cfg.rule[k][0]].width+SP(2));
@@ -406,7 +417,7 @@ static void fitMusic(int left,int right,int openingFlex){
             int outer=-1;
             for(int t=0;t<endOf(k);t++){
                 Event *e=&s.notes[k][t];
-                if(e->clef&&!merged(k)){
+                if(e->clef&&!merged(k)&&!staffNeglected(k,SC_CLEF,t)){
                     boundary[t]=1;
                     int b=clefBar(k,t),slot=scaled(k,clefSlot(e,b)+staffExtra(k,SC_CLEF,t,-1));
                     if(b)preRule[t]=max(preRule[t],slot);
@@ -420,11 +431,18 @@ static void fitMusic(int left,int right,int openingFlex){
                         }
                     }
                 }
-                if(e->countGrace){
-                    boundary[t]=1;
+                if(e->countGrace&&graceWidth(e)){
+                    activity[t]|=2;boundary[t]=1;
                     ornamentSpace[t]=max(ornamentSpace[t],scaled(k,graceWidth(e)));
                 }
                 if(!e->dur)continue;
+                if(e->hidden==NEGLECT){
+                    activity[t]|=1;
+                    int spacer=spacerAt(k,t);
+                    if(spacer){activity[t]|=2;boundary[t]=1;reserve[t]=max(reserve[t],scaled(k,spacer));}
+                    continue;
+                }
+                activity[t]|=2;
                 int displacement=voiceShift(k,t);
                 if(displacement)stacked[t]=max(stacked[t],scaled(k,displacement));
                 int spacer=spacerAt(k,t);
@@ -482,9 +500,21 @@ static void fitMusic(int left,int right,int openingFlex){
             indexAt[t]=count;
             if(!boundary[t])continue;
             ticks[count]=t;
-            if(t)springs[count-1].weight=beats[prev].end?beats[prev].weight:rhythmWeight(t-prev);
+            if(t)springs[count-1].weight=activity[prev]==1?0:beats[prev].end?beats[prev].weight:rhythmWeight(t-prev);
             if(t<limit)count++;
             prev=t;
+        }
+        /* Carry the following head's left clearance across a run of
+           collapsed columns, but never across a barline. */
+        for(int i=count-1;i>=0;i--){
+            int t=ticks[i],next=ticks[i+1];
+            if(activity[t]!=1||barline[next]||next==limit)continue;
+            lead[t]=lead[next];signs[t]=signs[next];flagPad[t]=flagPad[next];
+            for(int p=0;p<2;p++){
+                int reachHere=reach[p][next];
+                if(signs[next]&&(!t||barline[t]))reachHere-=SP(1.3)-(barline[t]?SP(0.6):0)+(!t?(p?style.tightGap:style.normalGap):0);
+                reach[p][t]=max(0,reachHere);
+            }
         }
         int gap=style.normalGap,initial=0;
         for(int pass=0;pass<2;pass++){
@@ -510,6 +540,10 @@ static void fitMusic(int left,int right,int openingFlex){
                     }
                     SpacingSpring *p=&springs[indexAt[prev]];
                     int slot=closingInset[t]+preRule[t]+inlineFlex[t];
+                    if(!p->weight){
+                        p->minimum=p->protectedWidth=slot;
+                        prev=t;continue;
+                    }
                     p->minimum=slot+max(1,need);
                     if(beats[prev].end)p->minimum=max(p->minimum,slot+beats[prev].minimum[pass]);
                     /* A clef change needs its entry clearance even on an
@@ -523,7 +557,7 @@ static void fitMusic(int left,int right,int openingFlex){
             /* Share the pair minimum over intervening onsets on other staves. */
             for(int k=a;k<=last;k++)for(int i=0;i<endOf(k);i++){
                 Event *e=s.notes[k]+i;
-                if(e->trem>=0||!tremPair(k,i))continue;
+                if(e->hidden==NEGLECT||e->trem>=0||!tremPair(k,i)||s.notes[k][i+e->dur].hidden==NEGLECT)continue;
                 int end=i+e->dur;
                 if(end<=limit&&boundary[i]&&boundary[end]){
                     spanMinimum(springs+indexAt[i],indexAt[end]-indexAt[i],scaled(k,70));
@@ -559,10 +593,11 @@ static void fitMusic(int left,int right,int openingFlex){
             int next=t+1;
             while(!boundary[next])next++;
             int step=springs[indexAt[t]].width-closingInset[next];
-            if(signs[next]&&!barline[next]){
+            if(signs[next]&&!barline[next]&&activity[t]!=1){
                 int spare=max(0,step-springs[indexAt[t]].minimum);
                 gaps[next]=min(gap,style.tightGap+spare/(1+signs[next]));
             }
+            if(activity[t]==1&&!barline[next])gaps[next]=gaps[t];
             for(int i=t+1;i<next;i++)xpos[a][i]=x+(i-t)*step/(next-t);
             x+=step;t=next;
         }
@@ -622,7 +657,7 @@ static void fitMusic(int left,int right,int openingFlex){
             int owner=k-merged(k);
             for(int b=0;b<cfg.bars;b++){
                 int t=barStart(&cfg,k,b);
-                if(!s.notes[k][t].barRest)continue;
+                if(!s.notes[k][t].barRest||s.notes[k][t].hidden==NEGLECT)continue;
                 int l=b?lines[owner][b]+rules[cfg.rule[owner][b]].width+scaled(k,changeWidth(owner,b,cfg.change[owner][b])):start+opening;
                 int r=b+1==cfg.bars?stop:lines[owner][b+1]-preRule[barStart(&cfg,owner,b+1)];
                 xpos[k][t]=(l+r+reserve[t])/2;

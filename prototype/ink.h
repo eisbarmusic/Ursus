@@ -14,7 +14,7 @@ static int visiblePart(const Event *e,int part){
 }
 static int signHidden(const Event *e,int index,int parent){
     unsigned v=(e->signVisibility>>(2*index))&3;
-    return v?v==1:parent;
+    return v?v!=2:parent;
 }
 static void prepareTapes(int origin,int *rows){
     tapeCount=0;if(setup)return;

@@ -267,7 +267,7 @@ static int graceX(int a,int t,int g){
     x-=signColumns(e,cols)*(10+signGap[a]);
     for(int i=e->countGrace-1;i>=g-1;i--){
         x-=graceAdvance(e,i);
-        if(i!=g-1)x-=graceSign(e->grace+i);
+        if(i!=g-1)x-=graceSignSpace(e,i);
     }
     return x+MulDiv(e->small[g-1].x,1,4);
 }
@@ -451,6 +451,7 @@ static void event(int a,int t,int x,int y,Event *e){
         y+=local(a,staffCenters[target]-staffCenters[a]);
     }
     int columns[MAXNOTES]={0};signColumns(e,columns);
+    if(shadows())for(int j=0;j<e->n;j++)if(e->accidental[j]&&neglectedSign(e,j))columns[j]=1;
     int depths[MAXNOTES+1]={0},signWidth[MAXNOTES]={0};
     LedgerHead heads[MAXNOTES]={0};
     for(int i=0;i<e->n;i++){

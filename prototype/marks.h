@@ -113,7 +113,7 @@ static int spacerAt(int a,int t){
     int width=0;
     for(int i=0;i<nmarks;i++){
         Mark *m=marks+i;
-        if(m->kind==SPACER&&m->a==a&&m->t==t)width=max(width,m->code);
+        if(m->hidden!=NEGLECT&&m->kind==SPACER&&m->a==a&&m->t==t)width=max(width,m->code);
     }
     return width;
 }
@@ -122,9 +122,9 @@ static void captureSpacing(void){
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&s.notes[a][t];
         Clearance *q=&manual[a][t];q->left=q->right=q->tuck=0;
-        if(!e->dur||e->hidden)continue;
+        if(!e->dur||e->hidden==NEGLECT)continue;
         int left=0,right=0,cols[MAXNOTES],count=signColumns(e,cols),outer=0;
-        for(int i=0;i<e->n;i++)if(e->accidental[i]){
+        for(int i=0;i<e->n;i++)if(cols[i]){
             int colWidth=4*(9+style.normalGap);
             int reach=(cols[i]-count)*colWidth-e->signX[i];
             if(!outer||reach>left)left=reach;
@@ -138,7 +138,7 @@ static void captureSpacing(void){
         Mark *m=marks+i;
         /* Text and spans follow their anchors. Their graphical offsets
            never feed back into spacing. Arpeggios need local clearance. */
-        if(m->hidden||m->kind==TAPE||m->kind==SPACER||m->kind==STAFFLABEL||m->kind==DYNAMIC||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
+        if(m->hidden==NEGLECT||m->kind==TAPE||m->kind==SPACER||m->kind==STAFFLABEL||m->kind==DYNAMIC||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
            m->kind==POR||m->kind==LIN)continue;
         int t=m->t;
         Event *e=&s.notes[m->a][t];
@@ -236,6 +236,7 @@ static void removeGraceAt(int j){
     unsigned signBits=(1u<<(8+j))-1;
     e->signExempt=(e->signExempt&signBits)|((e->signExempt>>1)&~signBits);
     e->signVisibility=(e->signVisibility&signMask)|((e->signVisibility>>2)&~signMask);
+    e->graceNeglect=(e->graceNeglect&mask)|((e->graceNeglect>>1)&~mask);
     e->graceExempt=(e->graceExempt&mask)|((e->graceExempt>>1)&~mask);
     e->graceBeamHidden=(e->graceBeamHidden&mask)|((e->graceBeamHidden>>1)&~mask);
     e->small[--e->countGrace]=(GraceEdit){0};
@@ -320,6 +321,7 @@ static void copySelection(void){
             if(i==last&&q.trem<0)q.trem=0;
             graceClip.signExempt|=((e->signExempt>>(8+i))&1)<<(8+i-first);
             graceClip.signVisibility|=((e->signVisibility>>(16+2*i))&3)<<(16+2*(i-first));
+            graceClip.graceNeglect|=((e->graceNeglect>>i)&1)<<(i-first);
             graceClip.graceExempt|=((e->graceExempt>>i)&1)<<(i-first);
             graceClip.graceBeamHidden|=((e->graceBeamHidden>>i)&1)<<(i-first);
             graceClip.small[i-first]=q;graceClip.grace[i-first]=e->grace[i];graceClip.countGrace++;
@@ -463,6 +465,7 @@ static int pasteSelection(void){
             if(q.end)q.end+=offset;
             e->signExempt|=((graceClip.signExempt>>(8+i))&1)<<(8+offset+i);
             e->signVisibility|=((graceClip.signVisibility>>(16+2*i))&3)<<(16+2*(offset+i));
+            e->graceNeglect|=((graceClip.graceNeglect>>i)&1)<<(offset+i);
             e->graceExempt|=((graceClip.graceExempt>>i)&1)<<(offset+i);
             e->graceBeamHidden|=((graceClip.graceBeamHidden>>i)&1)<<(offset+i);
             e->small[offset+i]=q;e->grace[offset+i]=graceClip.grace[i];
@@ -868,9 +871,18 @@ static int markCommand(const char *v,const char *original){
         (v[0]=='T'&&v[1]=='U'&&(v[2]=='P'||v[2]=='N'||v[2]=='B')))){
         notice="Select a measured event for chord or tuplet entry.";return 1;
     }
-    if(graceAt()&&selected<0&&!lstrcmpA(v,"HID")){
-        GraceEdit *q=s.notes[s.staff][s.t].small+graceAt()-1;
-        if(saveBatch(s.staff)){q->hidden=!q->hidden;syncGrace();}return 1;
+    if(graceAt()&&selected<0&&(!lstrcmpA(v,"HID")||!lstrcmpA(v,"HNG"))){
+        Event *e=&s.notes[s.staff][s.t];
+        int l=graceAt()-1,r=l;
+        if(graceRange()){l=min(anchorGrace,graceAt())-1;r=max(anchorGrace,graceAt())-1;}
+        if(l<0||r>=e->countGrace||!saveBatch(s.staff))return 1;
+        int mode=v[1]=='N'?NEGLECT:HIDDEN_KEEP,all=1;
+        for(int j=l;j<=r;j++)if(!e->small[j].hidden||(mode==NEGLECT&&!(e->graceNeglect&(1<<j))))all=0;
+        for(int j=l;j<=r;j++){
+            e->small[j].hidden=!all;
+            e->graceNeglect=(e->graceNeglect&~(1<<j))|((!all&&mode==NEGLECT)<<j);
+        }
+        syncGrace();return 1;
     }
     if(selected<0&&(editA<0||editGrace)&&graceCommand(v)){
         if(!lstrcmpA(v,"UNB"))editA=-1;
