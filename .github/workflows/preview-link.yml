@@ -1,0 +1,47 @@
+name: Refresh Windows preview link
+on:
+  workflow_run:
+    workflows: ["Windows prototype"]
+    branches: [feature/engraving-tools]
+    types: [completed]
+permissions:
+  actions: read
+  contents: write
+concurrency: preview-readme
+jobs:
+  link:
+    if: github.repository == 'eisbarmusic/Ursus' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Link the verified preview artifact in the default branch README
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+          BUILD: ${{ github.event.workflow_run.run_number }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess
+          repo = 'repos/eisbarmusic/Ursus/'
+          run, build = int(os.environ['RUN']), int(os.environ['BUILD'])
+          def get(path):
+              return json.loads(subprocess.check_output(['gh', 'api', repo + path]))
+          assets = get(f'actions/runs/{run}/artifacts')['artifacts']
+          asset = next(int(a['id']) for a in assets if not a['expired'] and a['name'] == f'Ursus-Windows-{build}')
+          doc = get('contents/README.md?ref=main')
+          body = base64.b64decode(doc['content']).decode()
+          start, end = '<!-- preview:start -->', '<!-- preview:end -->'
+          if body.count(start) != 1 or body.count(end) != 1:
+              raise SystemExit('Expected one preview section')
+          before, rest = body.split(start)
+          current, after = rest.split(end)
+          old = re.search(r'Windows preview ([0-9]+)', current)
+          if old and int(old[1]) >= build:
+              raise SystemExit(0)
+          url = f'https://github.com/eisbarmusic/Ursus/actions/runs/{run}'
+          link = f'**[Download Windows preview {build} (portable ZIP)]({url}/artifacts/{asset})** · [Build and test results]({url})'
+          body = before + start + '\n' + link + '\n' + end + after
+          data = dict(branch='main', sha=doc['sha'], message=f'Link passing Windows preview {build}',
+                      content=base64.b64encode(body.encode()).decode())
+          subprocess.run(['gh','api','--method','PUT',repo+'contents/README.md','--input','-'],
+                         input=json.dumps(data).encode(),check=True)
+          PY
