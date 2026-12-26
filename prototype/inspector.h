@@ -297,7 +297,7 @@ static void openCell(HWND win,int index){
         SetWindowTextA(field,buf[0]=='A'?"Auto":buf);
         SendMessageA(field,EM_SETSEL,0,-1);
     }
-    SetWindowPos(field,HWND_TOP,r.right-98,gridY+23*(index-cellTop),94,c.choices?240:23,SWP_SHOWWINDOW);
+    SetWindowPos(field,HWND_TOP,r.right-98,gridY+23*(index-cellTop),92,c.choices?240:23,SWP_SHOWWINDOW);
     SetFocus(field);
     if(c.choices)SendMessageA(field,CB_SHOWDROPDOWN,1,0);
 }
@@ -317,9 +317,9 @@ static void paintInspector(HWND win,int w,int h){
         if(editing>=0)closeCell(win,0);
         gridFocus=0;if(staffList)ShowWindow(staffList,SW_HIDE);return;
     }
-    int x=w-inspectorWidth,y=TOPBAR+26,bottom=h-STRIP;
+    int x=w-inspectorWidth,y=TOPBAR+25,bottom=h-STRIP;
     RECT r={x,TOPBAR,w,bottom};FillRect(dc,&r,GetSysColorBrush(COLOR_BTNFACE));
-    DrawEdge(dc,&r,EDGE_RAISED,BF_LEFT);
+    DrawEdge(dc,&r,EDGE_RAISED,BF_RIGHT);
     static const char *title;
     if(editing<0)title=collectRows();
     if(!title)return;
@@ -339,21 +339,37 @@ static void paintInspector(HWND win,int w,int h){
             SendMessageA(staffList,LB_INSERTSTRING,a,(LPARAM)buf);
         }
         if(SendMessageA(staffList,LB_GETCURSEL,0,0)!=setupStaff)SendMessageA(staffList,LB_SETCURSEL,setupStaff,0);
-        SetWindowPos(staffList,NULL,x+5,y,inspectorWidth-10,ht,SWP_SHOWWINDOW|SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOCOPYBITS);
+        SetWindowPos(staffList,NULL,x+4,y,inspectorWidth-8,ht,SWP_SHOWWINDOW|SWP_NOACTIVATE|SWP_NOZORDER|SWP_NOCOPYBITS);
         y+=ht+6;
     }else ShowWindow(staffList,SW_HIDE);
-    gridY=y;cellPage=max(1,(bottom-y-44)/23);cellTop=min(cellTop,max(0,cellCount-cellPage));
+    /* Same recessed client edge as the native staff and slice list boxes.
+       BF_ADJUST gives us the inside for both painting and hit testing. */
+    RECT grid={x+4,y,w-4,max(y+27,bottom-44)};
+    DrawEdge(dc,&grid,EDGE_SUNKEN,BF_RECT|BF_ADJUST);
+    FillRect(dc,&grid,GetSysColorBrush(COLOR_WINDOW));
+    gridY=y=grid.top;cellPage=max(1,(grid.bottom-y)/23);cellTop=min(cellTop,max(0,cellCount-cellPage));
     for(int j=cellTop;j<cellCount&&j<cellTop+cellPage;j++,y+=23){
         Cell c=cells[j];char v[64];cellValue(c,v);
-        RECT rowRect={x+5,y,w-4,y+23};
+        RECT rowRect={grid.left,y,grid.right,y+23};
         int active=gridFocus&&j==gridRow;
         COLORREF fg=GetSysColor(active?COLOR_HIGHLIGHTTEXT:COLOR_WINDOWTEXT);
-        FillRect(dc,&rowRect,GetSysColorBrush(active?COLOR_HIGHLIGHT:COLOR_WINDOW));FrameRect(dc,&rowRect,GetSysColorBrush(COLOR_BTNFACE));
-        box(w-99,y,1,23,PANEL);
+        FillRect(dc,&rowRect,GetSysColorBrush(active?COLOR_HIGHLIGHT:COLOR_WINDOW));
+        box(grid.left,y+22,grid.right-grid.left,1,GetSysColor(COLOR_BTNFACE));
+        box(w-99,y,1,23,GetSysColor(COLOR_BTNFACE));
         label(x+8,y+4,ui,fg,c.name);
         if(j!=editing){
-            label(w-95,y+4,ui,fg,v);
-            if(c.choices)label(w-16,y+4,ui,active?fg:DIM,"v");
+            if(c.choices||c.dialog){
+                RECT button={grid.right-19,y+2,grid.right-2,y+20};
+                if(c.dialog){
+                    DrawEdge(dc,&button,EDGE_RAISED,BF_RECT|BF_MIDDLE);
+                    label(button.left+3,y+3,ui,GetSysColor(COLOR_BTNTEXT),"...");
+                }else DrawFrameControl(dc,&button,DFC_SCROLL,DFCS_SCROLLCOMBOBOX);
+            }
+            if(!c.dialog){
+                int clip=SaveDC(dc);
+                IntersectClipRect(dc,w-98,y,grid.right-(c.choices?20:1),y+22);
+                label(w-95,y+4,ui,fg,v);RestoreDC(dc,clip);
+            }
         }
     }
     if(cellPage<cellCount)label(w-94,TOPBAR+5,ui,TEAL,"  ^      v");
