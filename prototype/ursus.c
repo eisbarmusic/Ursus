@@ -2351,7 +2351,9 @@ static int test(HWND win){
     CHECK(draft.notes[0][0].small[0].tip!=0&&!a->adjustL);
     editA=-1;focusAt(2);deleteGrace(1);CHECK(a->countGrace==2&&a->small[0].end==1);
     restore(0);CHECK(a->countGrace==3&&a->small[0].end==2);
-    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,1)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path));
+    CHECK(exportScore(path,OUT_PDF,1));
+    CHECK(DeleteFileW(path));
     for(int file=0;file<2;file++){
         const WCHAR *sample=file?L"usertests/Tuplet spacing test.urs":L"usertests/Marks test 1.urs";
         if(GetFileAttributesW(sample)!=INVALID_FILE_ATTRIBUTES){
@@ -2889,7 +2891,9 @@ static int test(HWND win){
         line(win,"HIS");CHECK(logOpen==open&&assembly);
         line(win,"Layout");CHECK(assembly&&pagePast==undo);
     }
-    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,0)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path));
+    CHECK(exportScore(path,OUT_PDF,0));
+    CHECK(DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,0)&&DeleteFileW(path));
     assemblyMode(win,0);clearSlices();CHECK(!*projectPath);
@@ -2940,7 +2944,9 @@ static int test(HWND win){
     CHECK(sampleRibbon(curve,1)>shortCount);
     s.t=0;anchor=128;line(win,"SLR");CHECK(nmarks==2);
     preview();
-    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,1)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path));
+    CHECK(exportScore(path,OUT_PDF,1));
+    CHECK(DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,1)&&DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     /* Clipboard: one transaction, complete beam and rich mark, no overlap. */
@@ -3027,7 +3033,9 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
     assemblyMode(win,0);CHECK(openProject(path)&&DeleteFileW(path)&&pageTexts.count==1&&tx->y==1100);
     paper.left=1200;paper.right=2600;assemblyMode(win,1);
-    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,0)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path));
+    CHECK(exportScore(path,OUT_PDF,0));
+    CHECK(DeleteFileW(path));
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,0)&&DeleteFileW(path));
     CHECK(magnitude((textBox[0].left+textBox[0].right)/2-10*physical(paper.width/2))<=10);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_EPS,0)&&DeleteFileW(path));
@@ -3139,7 +3147,9 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     int oldBaseY=bases[0][0].y;
     cfg.gaps[1]=180;
-    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_PDF,1)&&DeleteFileW(path));
+    CHECK(GetTempFileNameW(folder,L"urs",0,path));
+    CHECK(exportScore(path,OUT_PDF,1));
+    CHECK(DeleteFileW(path));
     CHECK(bases[0][0].y!=oldBaseY&&marks[0].delta[0].x==10&&marks[0].delta[0].y==-10);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==14);
     CHECK(openProject(path)&&DeleteFileW(path)&&cfg.layers[1].kind==SUBBRACKET&&marks[0].delta[0].y==-10);
@@ -3317,7 +3327,9 @@ static int test(HWND win){
     s.t=0;signStaff=editA=selected=tupleStaff=-1;cancelSpan();dropStaffChoice();
     anchor=768;
     static RECT spanInk;spanInk=selectionBounds(win);
-    CHECK(!IsRectEmpty(&spanInk)&&spanInk.left<=scoreX(xpos[0][0])&&spanInk.right>=scoreX(xpos[0][768]));
+    CHECK(!IsRectEmpty(&spanInk));
+    CHECK(spanInk.left<=scoreX(xpos[0][0]));
+    CHECK(spanInk.right>=scoreX(xpos[0][768]));
     cancelSpan();
     a->accidental[0]=0xe262;projectCommand(win,"HID");CHECK(a->hidden&&signHidden(a,0,1));
     collectRows();CHECK(setCell(P_PART+INK_HEAD,2)&&!partHidden(a,INK_HEAD)&&partHidden(a,INK_STEM));
