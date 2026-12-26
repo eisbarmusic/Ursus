@@ -143,6 +143,12 @@ typedef struct {
     signed char trem; /* Positive single, negative alternating pair start. */
     short tremDelta[4]; /* left and right endpoint XY in local 1/40 sp */
     GraceEdit small[MAX_GRACE]; /* appended in slice 19 */
+    /* Slice 21. Zero means inherit. Each sign uses two bits. */
+    unsigned signVisibility;
+    signed char beamEdge,beamReach;
+    unsigned char beamHidden,graceBeamHidden;
+    unsigned char exempt,graceExempt,beamExempt,tupletHidden;
+    unsigned char stemOverride,weightOverride,restClearance,reserved21;
 } Event;
 typedef struct {
     Event notes[STAVES][LIMIT+1];
@@ -453,6 +459,7 @@ static void eraseEvent(Event *e){
     if(e->actual){
         if(e->slot.unit)e->slot.vacant=1;
         e->n=0;e->beamEnd=0;
+        ZeroMemory(&e->signVisibility,sizeof(Event)-FIELD_OFFSET(Event,signVisibility));
         ZeroMemory(e->accidental,sizeof e->accidental);ZeroMemory(e->signX,sizeof e->signX);
     }else{int clef=e->clef;ZeroMemory(e,sizeof *e);e->clef=clef;}
 }

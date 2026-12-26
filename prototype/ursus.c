@@ -261,7 +261,7 @@ static void drawStaff(int a,int x,int y,int right){
         if(e->clef&&!merged(a))smallClef(a,t,px,y,e);
         if(e->dur){
             HFONT original=music;if(e->cue)music=sizedFont(cuePercent*100);
-            if(e->beamEnd&&beamable(a,t,e->beamEnd))startBeam(a,t,y);
+            if((e->beamEnd||e->beamEdge)&&beamable(a,t,e->beamEnd))startBeam(a,t,y);
             for(int inner=0;e->actual&&inner<=!!e->slot.n;inner++){
                 if(e->slot.unit?(inner?e->slot.inside:slotStart(t,e)!=t):e->index)continue;
                 int lastTime=e->slot.unit?previous(a,inner?innerStop(t,e):slotStop(t,e)):
@@ -615,10 +615,10 @@ static int pickNote(int x,int y,int extend,int confirm){
         else if(extend&&anchor<0)anchorHere();
         s.staff=gs;s.t=gt;focusAt(gg);spanEdge=graceMode=0;
         s.chord=s.rest=s.pendingSign=s.dots=0;
-        if(confirm&&selecting)finishRange();
+        if(confirm&&selecting==1)commitBeam();else if(confirm&&selecting)finishRange();
         return 1;
     }
-    if((extend||selecting==2)&&selecting!=1&&
+    if((extend||selecting)&&
        (staff==s.staff||(merged(s.staff)&&staff==s.staff-1))){
         int a=s.staff,owner=merged(a)?a-1:a;
         int first=outerOnset(a,-1),last=outerOnset(a,1);
@@ -1394,6 +1394,10 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 noteFocus=1;spanToEdge(wp==VK_HOME?-1:1);InvalidateRect(win,NULL,FALSE);return 0;
             }
             if(wp==VK_ESCAPE&&anchor>=0&&spanEdge){cancelSpan();InvalidateRect(win,NULL,FALSE);return 0;}
+            if(selecting==1&&(wp==VK_HOME||wp==VK_END)){
+                if(spanToEdge(wp==VK_HOME?-1:1))commitBeam();
+                InvalidateRect(win,NULL,FALSE);return 0;
+            }
             if(selecting==2&&rangeKind>=SLUR&&rangeKind<=TIE&&(wp==VK_HOME||wp==VK_END)){
                 boundaryMark(continuations[2*(rangeKind-SLUR)+(wp==VK_END)]);
                 InvalidateRect(win,NULL,FALSE);return 0;
@@ -2655,7 +2659,13 @@ static int test(HWND win){
     s.t=512;line(win,"UNB");CHECK(!a->beamEnd);
     s.t=0;anchor=768;line(win,"GRP 4");CHECK(a->beamEnd==768);
     cancelSpan();s.t=256;line(win,"CLF AL");CHECK(beamable(0,0,768));
-    a[256].n=0;CHECK(!beamable(0,0,768));
+    a[256].n=0;CHECK(beamable(0,0,768));
+    a[0].n=a[768].n=0;CHECK(beamable(0,0,768));
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);CHECK(hitCount);
+    s.t=0;line(win,"UNB");line(win,"BEM NEXT");CHECK(a->beamEdge==1&&a->beamEnd==768);
+    line(win,"UNB");s.t=0;line(win,"BEM PREV");CHECK(a->beamEdge==-1&&beamOwner(0,0)==0);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&openProject(path)&&DeleteFileW(path));
+    CHECK(a->beamEdge==-1&&beamable(0,0,0));
     cfg=initial;cfg.bars=4;cfg.num=1;cfg.den=4;reset();
     for(int j=0;j<4;j++)key('5',0);
     s.t=0;anchor=768;line(win,"GRP 4");line(win,"RPT 1");

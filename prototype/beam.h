@@ -55,6 +55,17 @@ static int crossedInk(int a,int left,int right){
 }
 /* A grace run supplies an ordered row and its local x positions.
    Its synthetic stride is private to this solver, never a score tick. */
+static int restLevel(const Event *e){
+    int d=written((Event *)e),n=0;
+    while(d>0&&d<WHOLE&&n<11){d*=2;n++;}
+    return n;
+}
+/* Ink bounds, independent of dots and glyph side bearings. */
+static int restEdge(int x,int level,int right,int percent){
+    int j=0x1e3+level,w=advance(0xe000+j);
+    int edge=right?headRight[j]:headLeft[j];
+    return x-w/2+(headRight[j]>headLeft[j]?MulDiv(edge,percent,400):(right?w:0));
+}
 static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick,int percent){
     static int height[LIMIT+1],clearance[LIMIT+1];
     beamPercent=percent;
@@ -64,6 +75,16 @@ static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick
     bx=(positions?positions[t]:staffX(a,t))+shift;run=max(1,(positions?positions[beamLast]:staffX(a,beamLast))+shift-bx);midY=y;
     int first=nearPitch(notes+t,beamUp)-pitchCenter(a,positions?tick:t);
     int last=nearPitch(notes+beamLast,beamUp)-pitchCenter(a,positions?tick:beamLast);
+    if(!notes[t].n||!notes[beamLast].n)first=last=0;
+    if(!positions){
+        int right=bx+run;
+        if(!notes[t].n)bx=restEdge(staffX(a,t),restLevel(notes+t),0,notes[t].cue?cuePercent:100);
+        if(!notes[beamLast].n)right=restEdge(staffX(a,beamLast),restLevel(notes+beamLast),1,notes[beamLast].cue?cuePercent:100);
+        int offset=MulDiv(notes[t].beamReach,1,4);
+        if(notes[t].beamEdge<0)bx=min(bx-8,MulDiv(incomingX[a],1,4)+offset);
+        if(notes[t].beamEdge>0)right=max(right+8,MulDiv(outgoingX[a],1,4)+offset);
+        run=max(1,right-bx);
+    }
     int dir=(first>last)-(first<last),target=min(20,min(run/2,5*magnitude(first-last)));
     int sign=beamUp?-1:1;
     int prev=t,prevLevel=0;
@@ -77,7 +98,7 @@ static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick
         int stack=inkWidth+2*(min(prevLevel,level)-1)*interval;
         clearance[i]=ink?ink+7+MulDiv(stack,1,10000):0;
         prev=i;prevLevel=level;
-        if(beamUp?p>max(first,last):p<min(first,last))dir=0;
+        if(notes[i].n&&(beamUp?p>max(first,last):p<min(first,last)))dir=0;
 
     }
     if(!dir)target=0;
@@ -92,6 +113,12 @@ static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick
                 30*percent*100+inkWidth+(level-1)*2*interval),1,10000);
             int need=sign*h+minimum;
             if(sign*h<=-60)need=max(need,-style.beam);
+            if(!notes[i].n){
+                int scale=notes[i].cue?cuePercent:100;
+                int gap=notes[t].restClearance?notes[t].restClearance-1:beamRestGap;
+                need=inkReach(0xe4e3+level+2,2*restY(a,notes+i),scale,30)+2*gap+
+                     MulDiv(inkWidth+2*(level-1)*interval,1,10000)+2;
+            }
             int slope=sign*MulDiv((positions?positions[i]:staffX(a,i))+shift-bx,r*dir,run);
             required=max(required,need-slope);
             if(clearance[i])required=max(required,clearance[i]-min(priorSlope,slope));
@@ -122,11 +149,11 @@ static int projected(int width,int span,int delta){
 static int beamThickness(int span,int delta){return projected(style.beam,span,delta);}
 /* All joins below use device coordinates. Each uninterrupted beam level
    has exactly two endpoints, even if the group contains inner stems. */
-typedef struct {int x,y,w,levels,cut,up,hidden;} StemJoin;
+typedef struct {int x,y,w,levels,cut,up,hidden,rest;} StemJoin;
 static int connected(StemJoin l,StemJoin r){
     return max(1,min(l.levels,r.levels)-r.cut);
 }
-static StemJoin measuredJoins[LIMIT+1],*joins=measuredJoins;
+static StemJoin measuredJoins[LIMIT+3],*joins=measuredJoins;
 static int joinCount;
 static int deviceScale(int n,int denominator){
     SIZE view,window;GetViewportExtEx(dc,&view);GetWindowExtEx(dc,&window);
@@ -186,7 +213,7 @@ static void finishBeams(void){
         int inner=stemJoinDepth(i,prev,next,side);
         int end=start+inner*side[inner]*step+MulDiv(q.x+q.w/2-left,delta,span);
         int top=min(end,q.y),height=max(1,magnitude(end-q.y));
-        if(!q.hidden){
+        if(!q.rest&&!q.hidden){
             if(vectorMode)strip(q.x,q.x+q.w,top,top,height);
             else box(q.x,top,q.w,height,INK);
         }

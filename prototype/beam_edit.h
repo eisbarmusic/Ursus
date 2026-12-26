@@ -86,6 +86,16 @@ static void commitBeamPosition(void){
 }
 static int editBeamKey(int k,int shift){
     if(!s.preview||setup)return 0;
+    if(editA>=0&&!editGrace&&(k==VK_LEFT||k==VK_RIGHT)){
+        Event *owner=&s.notes[editA][editT];
+        if(owner->beamEdge&&editSide==(owner->beamEdge<0?1:2)){
+            if(saveBatch(editA)){
+                owner->beamReach=max(-120,min(120,owner->beamReach+(k==VK_LEFT?-1:1)*(shift?40:10)));
+                draft.notes[editA][editT]=*owner;
+            }
+            return 1;
+        }
+    }
     if((k==VK_LEFT||k==VK_RIGHT)&&hitCount){
         int i=0;
         while(i<hitCount&&(hits[i].a!=editA||hits[i].t!=editT||hits[i].g!=editGrace))i++;

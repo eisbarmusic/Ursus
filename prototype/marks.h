@@ -318,7 +318,7 @@ static void copySelection(void){
     clipEventCount=clipMarkCount=clipLength=0;clipStaff=a;clipTick=l;
     if(!hasMarks)for(int t=l;t<=r;t++){
         Event e=src->notes[a][t];if(!e.dur&&!e.clef&&!e.countGrace)continue;
-        if(e.beamEnd){if(e.beamEnd>r){e.beamEnd=e.adjustL=e.adjustR=0;}else e.beamEnd-=l;}
+        if(e.beamEnd||e.beamEdge){if(e.beamEnd>r){e.beamEdge=e.beamEnd=e.adjustL=e.adjustR=0;}else e.beamEnd-=l;}
         clipEvents[clipEventCount++]=(ClipEvent){t-l,e};
         clipLength=max(clipLength,t-l+max(1,e.dur));
     }
@@ -373,7 +373,7 @@ static int pasteAt(int a,int t){
     if(!saveBatch(a))return 0;
     for(int j=0;j<clipEventCount;j++){
         ClipEvent *c=clipEvents+j;Event e=c->event;
-        if(e.beamEnd)e.beamEnd+=t;
+        if(e.beamEnd||e.beamEdge)e.beamEnd+=t;
         src->notes[a][t+c->tick]=e;
     }
     int first=nmarks;
@@ -807,6 +807,11 @@ static int strokeCommand(const char *v){
     return 1;
 }
 static int markCommand(const char *v,const char *original){
+    if(!lstrcmpA(v,"BEM PREV")||!lstrcmpA(v,"BEM NEXT")){
+        if(spanToEdge(v[4]=='P'?-1:1))commitBeam();
+        else notice="Choose a measured note or rest.";
+        return 1;
+    }
     if(graceRange()&&(!lstrcmpA(v,"CHD")||!lstrcmpA(v,"TUP")||
         (v[0]=='T'&&v[1]=='U'&&(v[2]=='P'||v[2]=='N'||v[2]=='B')))){
         notice="Select a measured event for chord or tuplet entry.";return 1;

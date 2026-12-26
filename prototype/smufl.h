@@ -24,7 +24,7 @@ static void measureDigits(HDC screen){
         }
     }
     for(int j=0;j<0x265;j++){
-        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||(j>=0x260&&j<=0x264)))continue;
+        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||(j>=0x1e3&&j<=0x1ee)||(j>=0x260&&j<=0x264)))continue;
         GLYPHMETRICS gm;
         if(GetGlyphOutlineW(screen,0xe000+j,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR){
             headRight[j]=MulDiv(gm.gmptGlyphOrigin.x+(int)gm.gmBlackBoxX,160,1000);
@@ -157,6 +157,21 @@ static void startBeam(int a,int t,int y){
     rememberBeam(a,t,base,base+rise);
     base+=left;rise+=right-left;
     recordBeam(a,t,bx,midY+MulDiv(base,1,2),bx+run,midY+MulDiv(base+rise,1,2));
+}
+static void measuredJoin(int a,int t,StemJoin q){
+    Event *owner=&s.notes[a][beamStart];
+    if(!joinCount&&owner->beamEdge<0){
+        POINT p={bx,0};LPtoDP(dc,&p,1);
+        StemJoin edge=q;edge.x=min(q.x-1,p.x);edge.w=1;edge.rest=1;
+        joins[joinCount++]=edge;
+    }
+    joins[joinCount++]=q;
+    if(t!=beamLast)return;
+    if(owner->beamEdge>0){
+        POINT p={bx+run,0};LPtoDP(dc,&p,1);
+        q.x=max(q.x+q.w,p.x-1);q.w=1;q.rest=1;q.cut=0;joins[joinCount++]=q;
+    }
+    finishBeams();
 }
 static HFONT sizedFont(int percent100){
     return CreateFontA(-max(1,MulDiv(40,percent100,10000)),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
@@ -400,6 +415,13 @@ static void event(int a,int t,int x,int y,Event *e){
     for(int d=written(e);d<WHOLE;d*=2)level++;
     level=min(level,11)-(first||second);
     if(!e->n){
+        if(t<=beamLast){
+            int scale=e->cue?cuePercent:100;
+            int start=t==beamStart&&s.notes[a][beamStart].beamEdge>=0;
+            int end=t==beamLast&&s.notes[a][beamStart].beamEdge<=0;
+            POINT p={start||end?restEdge(x,level,end,scale):x,0};LPtoDP(dc,&p,1);
+            measuredJoin(a,t,(StemJoin){p.x-end,0,1,level-2,e->cut,beamUp,0,1});
+        }
         y+=restY(a,e);
         if(e->hidden&&s.preview)return;
         centered(x,y-(level==0?10:0),0xe4e3+level,e->hidden?RGB(158,176,202):INK);
@@ -500,8 +522,7 @@ static void event(int a,int t,int x,int y,Event *e){
         int outer=up?lo-length:hi+length;
         StemJoin q=headJoin(left,up?hi:lo,width,up,e->cue?cuePercent*100:10000,head);
         if(joined){
-            q.cut=e->cut;q.levels=level-2;joins[joinCount++]=q;
-            if(t==beamLast)finishBeams();
+            q.cut=e->cut;q.levels=level-2;measuredJoin(a,t,q);
         }else singleStem(q,outer,stem,level>=3?0xe240+2*(level-3)+!up:0,stemOffset(length,up,e->stemY));
     }
 }

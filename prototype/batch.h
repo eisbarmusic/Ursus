@@ -65,12 +65,12 @@ static int applyRange(int op){
             Event *e=&s.notes[a][i];
             if(!e->dur)continue;
             if(op==DROP_EVENTS){
-                if(i<l)e->beamEnd=0;
+                if(i<l)e->beamEdge=e->beamEnd=0;
                 else eraseEvent(e);
             }else{
                 if(!e->n)continue;
                 int last=e->beamEnd;
-                if(op==UNBEAM_RANGE)e->beamEnd=0;
+                if(op==UNBEAM_RANGE)e->beamEdge=e->beamEnd=0;
                 else if(op==FLIP_RANGE||op==FLIP_STEMS){
                     e->stem=stemPointsUp(a,i)?-1:1;
                     e->stemY=-e->stemY;e->adjustL=-e->adjustL;e->adjustR=-e->adjustR;
