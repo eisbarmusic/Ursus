@@ -14,7 +14,7 @@ static void prepareTapes(int origin,int *rows){
         Mark *m=marks+i;if(m->kind!=TAPE)continue;
         int a=m->a;
         int x=4*origin+m->delta[0].x,y=4*rows[a]+m->delta[0].y;
-        RECT r={x,y,x+m->delta[1].x,y+m->delta[1].y};
+        POINT size=tapeSize(m);RECT r={x,y,x+size.x,y+size.y};
         int st=SaveDC(dc);ScaleWindowExtEx(dc,4,1,4,1,NULL);
         LPtoDP(dc,(POINT *)&r,2);RestoreDC(dc,st);
         r.right=max(r.left+1,r.right);r.bottom=max(r.top+1,r.bottom);

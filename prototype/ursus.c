@@ -213,7 +213,14 @@ static void drawStaff(int a,int x,int y,int right){
         box(x,y+i*10,right-x,1,GUIDE_INK);
     }
     if(!assembly)label(6,y-9,ui,!setup&&s.staff==a?TEAL:DIM,name);
-    if(!vectorMode)WITH_INK(MASK_STAFF,0)for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
+    if(!vectorMode){
+        StaffOffset linesEdit=staffLive((StaffRef){0,a,SC_LINES,0});
+        if(!linesEdit.hidden||shadows())WITH_INK(MASK_STAFF,linesEdit.exempt){
+            ghost=linesEdit.hidden;
+            for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
+            ghost=0;
+        }
+    }
 
     measureHead=1;headInk=x*4;
     int id=cfg.bass[a];
@@ -383,19 +390,30 @@ static void staffFrame(int x,int right,int *posY,int systemic){
     if(systemic&&first>=0&&first!=last){
         int top=staffEdge(first,posY[first],-20),bottom=staffEdge(last,posY[last],21);
         int l=scoreX(x),r=scoreX(x+rules[BL_SINGLE].width);
-        if(vectorMode)addInkRect(p,types,&n,l,top,r,bottom);
+        StaffRef ref={0,first,SC_SYSTEM,0};StaffOffset q=staffLive(ref);
+        if(!assembly&&s.preview&&!setup&&staffCount<8192)
+            staffHits[staffCount++]=(StaffHit){ref,0,q.hidden,{l-2,top,r+2,bottom}};
+        if(!q.hidden||shadows())WITH_INK(MASK_BAR,q.exempt){
+        ghost=q.hidden;
+        if(vectorMode){addInkRect(p,types,&n,l,top,r,bottom);
+            if(tapeCount){geometry(p,types,n,-1);n=0;}
+        }
         else{
             int state=deviceSpace();
             box(l,top,max(1,r-l),bottom-top,INK);RestoreDC(dc,state);
         }
+        ghost=0;
+        }
     }
     if(!vectorMode)return;
     for(int a=0;a<cfg.count;a++)if(!merged(a)){
+        StaffOffset q=staffLive((StaffRef){0,a,SC_LINES,0});if(q.hidden)continue;
         int l=scoreX(x+cfg.leftInset[a]),r=scoreX(right-cfg.rightInset[a]);
         for(int k=-20;k<=20;k+=10)
             addInkRect(p,types,&n,l,staffEdge(a,posY[a],k),r,staffEdge(a,posY[a],k+1));
+        if(tapeCount){WITH_INK(MASK_STAFF,q.exempt)geometry(p,types,n,-1);n=0;}
     }
-    geometry(p,types,n,-1);
+    if(n)geometry(p,types,n,-1);
 }
 static int systemHeadWidth(void){return measureHeadColumns();}
 static void paintSystem(int origin,int topLine,int h){
@@ -455,7 +473,7 @@ static void paintSystem(int origin,int topLine,int h){
         }
     }
     prepareTapes(x,posY);
-    WITH_INK(MASK_STAFF,0)staffFrame(x,right,posY,cfg.line&&span);
+    staffFrame(x,right,posY,cfg.line&&span);
     for(int i=0;i<cfg.group;i++){
         Group g=cfg.layers[i];
         int top=posY[g.top]-scaled(g.top,20),bottom=posY[g.bottom]+scaled(g.bottom,20),edge=x-offset[i];
@@ -1083,9 +1101,13 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             int x=(short)LOWORD(lp),y=(short)HIWORD(lp);
             signStaff=-1;
             dropStaffChoice();
+            if(s.preview&&!selecting&&cycleHit&&(wp&MK_SHIFT)){
+                int a=0;for(int j=1;j<cfg.count;j++)if(magnitude(y-hitY[j])<magnitude(y-hitY[a]))a=j;
+                chooseStaff((StaffRef){0,a,SC_LINES,0},0);InvalidateRect(win,NULL,FALSE);return 0;
+            }
             if(s.preview&&!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&tuplePick(win,x,y,msg==WM_LBUTTONDBLCLK))return 0;
             if(!selecting&&(wp&MK_SHIFT)&&toggleMarkHit(x,y)){}
-            else if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&staffHit(x,y,msg==WM_LBUTTONDBLCLK,1)){SetCapture(win);}
+            else if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&staffHit(x,y,msg==WM_LBUTTONDBLCLK,1)){if(staffDrag)SetCapture(win);}
             else if(!selecting&&!(wp&MK_SHIFT)&&!cycleHit&&hitSign(x,y)){SetCapture(win);}
             else if(!selecting&&!(wp&MK_SHIFT)&&hitMark(x,y)){
                 if(markedCount()>1)selectMark(selected);
@@ -2332,7 +2354,7 @@ static int test(HWND win){
     HWND hs=CreateDialogIndirectParamW(GetModuleHandleW(NULL),&hsTemplate.d,win,hsProc,0);
     CHECK(hs&&hsRead(hs,&changed)<0);
     for(int j=0;j<FIELD_COUNT;j++)CHECK(original.v[j]==changed.v[j]);
-    for(int j=0;j<8;j++){
+    for(int j=0;j<9;j++){
         hsPage(hs,j);
         for(int k=0;k<FIELD_COUNT;k++)
             CHECK(!!(GetWindowLongW(GetDlgItem(hs,HS_INPUT+k),GWL_STYLE)&WS_VISIBLE)==(fields[k].page==j));
@@ -2584,7 +2606,7 @@ static int test(HWND win){
     }
     SetWindowPos(win,NULL,0,0,beforeDrag.right-beforeDrag.left,beforeDrag.bottom-beforeDrag.top,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
     marks[3].lineFlags=FIXED_GAP;
-    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==20);
+    CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==21);
     CHECK(openProject(path)&&DeleteFileW(path)&&marks[3].lineFlags==FIXED_GAP&&
         marks[6].lineFlags==(OTTAVA|DASH_HOOKS)&&marks[6].delta[3].x==12&&marks[6].delta[4].y==-9);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));

@@ -77,7 +77,7 @@ static int readTarget(Properties *p){
     }else if(selected>=0){
         Mark *m=marks+selected;
         p->a=m->a;p->t=m->t;p->kind=m->kind;p->side=m->side;p->cue=m->cue;p->hidden=m->hidden;
-        if(linear(m->kind)){p->line=m->line;p->lineFlags=m->lineFlags;}
+        if(linear(m->kind)){p->line=resolvedLine(m);p->lineFlags=m->lineFlags;}
         if(m->kind==DYNAMIC||linear(m->kind))lstrcpyA(p->dynamic,m->text);
         POINT off=m->delta[handle==5?0:handle];
         if(!handle&&m->kind<=TIE)off=(POINT){0,0};
@@ -147,7 +147,10 @@ static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int op
     if(p.type==PT_MARK){
         Mark *m=marks+selected;
         nudgeMark(x-p.x,y-p.y,mirror);
-        if(linear(kind)){m->line=edit->line;m->lineFlags=edit->lineFlags;}
+        if(linear(kind)){
+            if(p.line.dash!=edit->line.dash)m->inherit&=~AUTO_FIRST;
+            if(p.line.gap!=edit->line.gap)m->inherit&=~AUTO_SECOND;
+            m->line=edit->line;m->lineFlags=edit->lineFlags;}
         if(side!=m->side)mirrorMark(m);
         m->cue=cue;m->kind=kind;m->hidden=edit->hidden;
         if(kind==DYNAMIC||linear(kind))lstrcpyA(m->text,edit->dynamic);
@@ -225,7 +228,7 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
                 field(w,36,"BUTTON","Slashed",148,129,130,BS_AUTOCHECKBOX);
                 CheckDlgButton(w,36,p.slash);
             }
-            if(mark||(p.type==PT_NOTE&&(p.g||!s.notes[p.a][p.t].n))){
+            if(mark||p.type==PT_NOTE){
                 field(w,30,"BUTTON","Hidden",315,129,94,BS_AUTOCHECKBOX);CheckDlgButton(w,30,p.hidden);
             }
             if(mark&&p.kind==DYNAMIC){

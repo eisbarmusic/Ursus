@@ -93,7 +93,7 @@ static int staffHit(int x,int y,int part,int drag){
     StaffHit h=staffHits[best];
     chooseStaff(part?h.ref:wholeStaffRef(h.ref),h.tick);
     staffOrigin=staffPreview=staffLive(staffChoice);
-    staffDown=(POINT){x,y};staffDrag=drag;return 1;
+    staffDown=(POINT){x,y};staffDrag=drag&&h.ref.kind!=SC_SYSTEM;return 1;
 }
 static int storeComponent(int x,int y,int hide,int exempt){
     if(!staffActive()||magnitude(x)>3200||magnitude(y)>3200)return 0;
@@ -137,6 +137,7 @@ static int staffKey(int k,int shift){
         staffChoice=parts[(j+n+(shift?-1:1))%n];return 1;
     }
     if(k==VK_ESCAPE||k==VK_RETURN){dropStaffChoice();noteFocus=1;notice="";return 1;}
+    if((staffChoice.kind==SC_LINES||staffChoice.kind==SC_SYSTEM)&&k!='H'&&k!=VK_DELETE)return 0;
     if(k==VK_HOME)q.x=q.y=0;
     else if(k==VK_LEFT)q.x-=step;
     else if(k==VK_RIGHT)q.x+=step;

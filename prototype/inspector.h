@@ -58,6 +58,11 @@ static const char *collectRows(void){
     int note=p.type==PT_NOTE,beam=p.type==PT_BEAM,mark=p.type==PT_MARK;
     int rest=note&&!p.g&&!e->n,tape=mark&&p.kind==TAPE;
     int freeTip=note&&!rest&&(p.g?graceOwner(e,p.g-1)<0:freeStem(p.a,p.t));
+    if(p.type==PT_STAFF&&(staffChoice.kind==SC_LINES||staffChoice.kind==SC_SYSTEM)){
+        row(P_HIDE,"Hidden",p.hidden,boolList);
+        row(P_EXEMPT,"Tape exempt",staffLive(staffChoice).exempt,boolList);
+        return staffPartName(staffChoice);
+    }
     row(P_X,beam?"Left end":"X offset",p.x,NULL);
     if((!note&&p.type!=PT_SIGN)||rest||freeTip)row(P_Y,beam?"Right end":freeTip?"Stem tip":"Y offset",p.y,NULL);
     if(p.type==PT_SIGN){
@@ -80,7 +85,7 @@ static const char *collectRows(void){
     }
     if(tape){
         Mark *m=marks+selected;
-        row(P_WIDTH,"Width",m->delta[1].x,NULL);row(P_HEIGHT,"Height",m->delta[1].y,NULL);
+        POINT sz=tapeSize(m);row(P_WIDTH,"Width",sz.x,NULL);row(P_HEIGHT,"Height",sz.y,NULL);
         for(int i=0;i<COUNT_OF(maskNames);i++)row(P_TARGET+i,maskNames[i],(m->targets>>i)&1,"Pass|Cover");
         return "Tape";
     }
@@ -135,13 +140,21 @@ static int setCell(int id,int v){
     }
     Properties p=current,q=p;
     Event *e=&s.notes[p.a][p.t];
+    if(id==P_WIDTH||id==P_HEIGHT||id==P_DASH||id==P_SPACE){
+        if(selected<0||(v&&v<1)||((id==P_DASH||id==P_SPACE)&&v&&(v<2||v>800)))return 0;
+        if(!saveBatch(p.a))return 0;
+        Mark *m=marks+selected;unsigned bit=id==P_WIDTH||id==P_DASH?AUTO_FIRST:AUTO_SECOND;
+        if(!v){m->inherit|=bit;return 1;}
+        m->inherit&=~bit;
+        if(id==P_WIDTH)m->delta[1].x=v;else if(id==P_HEIGHT)m->delta[1].y=v;
+        else if(id==P_DASH)m->line.dash=v;else m->line.gap=v;
+        return 1;
+    }
     if(id==P_EXEMPT&&p.type==PT_STAFF)return storeComponent(p.x,p.y,p.hidden,v);
-    if(id>=P_TARGET||id==P_WIDTH||id==P_HEIGHT||(id==P_EXEMPT&&p.type==PT_MARK)){
-        if(selected<0||((id==P_WIDTH||id==P_HEIGHT)&&v<1)||!saveBatch(p.a))return 0;
+    if(id>=P_TARGET||(id==P_EXEMPT&&p.type==PT_MARK)){
+        if(selected<0||!saveBatch(p.a))return 0;
         Mark *m=marks+selected;
-        if(id==P_WIDTH)m->delta[1].x=v;
-        else if(id==P_HEIGHT)m->delta[1].y=v;
-        else if(id==P_EXEMPT)m->exempt=v;
+        if(id==P_EXEMPT)m->exempt=v;
         else {unsigned bit=1u<<(id-P_TARGET);m->targets=(m->targets&~bit)|(v?bit:0);}
         return 1;
     }
@@ -185,6 +198,9 @@ static void cellValue(Cell c,char *out){
         if((!c.value&&(c.id==P_LENGTH||c.id==P_WEIGHT||c.id==P_GAP))||(c.id==P_CLEAR&&c.value<0)){
             int n=c.id==P_LENGTH?style.stem:c.id==P_WEIGHT?style.beam:c.id==P_GAP?cfg.gap:beamRestGap;
             lstrcpyA(out,"Auto ");formatSP(out+5,n*4);
+        }else if(selected>=0&&((marks[selected].inherit&1&&(c.id==P_WIDTH||c.id==P_DASH))||
+                 (marks[selected].inherit&2&&(c.id==P_HEIGHT||c.id==P_SPACE)))){
+            lstrcpyA(out,"Auto ");formatSP(out+5,c.value);
         }else formatSP(out,c.value);
         return;
     }

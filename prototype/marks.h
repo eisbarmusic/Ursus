@@ -45,7 +45,7 @@ typedef struct {
     int edge; /* -1 from previous, +1 to next. Both ticks stay on the real event. */
     unsigned short startGrace,endGrace;
     unsigned lineFlags; /* Appended in slice 20. Zero keeps automatic fitting on. */
-    unsigned exempt,targets;
+    unsigned exempt,targets,inherit;
 } Mark;
 enum { MASK_STAFF=1,MASK_BAR=2,MASK_SIGNATURE=4,MASK_NOTE=8,MASK_REST=16,MASK_SIGN=32,
     MASK_BEAM=64,MASK_TUPLET=128,MASK_CURVE=256,MASK_LINE=512,MASK_SYMBOL=1024,MASK_TEXT=2048,MASK_ALL=4095 };
@@ -55,6 +55,18 @@ static int markMask(int k){
 }
 enum {OTTAVA=1,DASH_HOOKS=2,FIXED_GAP=4};
 static int ottava(const Mark *m){return m->kind==LIN&&(m->lineFlags&OTTAVA);}
+/* Inheritance flags stay clear for legacy projects, retaining their explicit values. */
+enum { AUTO_FIRST=1,AUTO_SECOND=2 };
+static LineStyle resolvedLine(const Mark *m){
+    LineStyle q=m->line;
+    if(m->inherit&AUTO_FIRST)q.dash=MulDiv(ottava(m)?ottDash:defaultDash,40,100);
+    if(m->inherit&AUTO_SECOND)q.gap=MulDiv(ottava(m)?ottSpace:defaultSpace,40,100);
+    return q;
+}
+static POINT tapeSize(const Mark *m){
+    POINT p=m->delta[1];if(m->inherit&AUTO_FIRST)p.x=4*tapeWidth;
+    if(m->inherit&AUTO_SECOND)p.y=4*tapeHeight;return p;
+}
 static const char *octaveLabels[]={"8va","8ba","8vb","15ma","15ba","15mb","22ma","22ba","22mb","8","15","22"};
 static int octaveIndex(const char *v){
     for(unsigned j=0;j<sizeof octaveLabels/sizeof *octaveLabels;j++)
@@ -291,6 +303,9 @@ static void copySelection(void){
             if(q.end)q.end=q.end>last?0:q.end-first;
             if(i==first||graceOwner(e,i)<first)q.cut=0;
             if(i==last&&q.trem<0)q.trem=0;
+            graceClip.signVisibility|=((e->signVisibility>>(16+2*i))&3)<<(16+2*(i-first));
+            graceClip.graceExempt|=((e->graceExempt>>i)&1)<<(i-first);
+            graceClip.graceBeamHidden|=((e->graceBeamHidden>>i)&1)<<(i-first);
             graceClip.small[i-first]=q;graceClip.grace[i-first]=e->grace[i];graceClip.countGrace++;
         }
         for(int i=0;i<nmarks;i++){
@@ -430,6 +445,9 @@ static int pasteSelection(void){
         for(int i=0;i<graceClip.countGrace;i++){
             GraceEdit q=graceClip.small[i];
             if(q.end)q.end+=offset;
+            e->signVisibility|=((graceClip.signVisibility>>(16+2*i))&3)<<(16+2*(offset+i));
+            e->graceExempt|=((graceClip.graceExempt>>i)&1)<<(offset+i);
+            e->graceBeamHidden|=((graceClip.graceBeamHidden>>i)&1)<<(offset+i);
             e->small[offset+i]=q;e->grace[offset+i]=graceClip.grace[i];
         }
         e->countGrace+=graceClip.countGrace;
@@ -461,7 +479,7 @@ static int addMark(int kind,int a,int t,int end,int code,const char *text){
     m->side=(kind==TIE||kind==DYNAMIC||wedge(kind))?1:-1;
     if((kind==SLUR||kind==FLAT)&&stemPointsUp(a,t)&&stemPointsUp(a,end))m->side=1;
     if(voice(a)&&(kind==SLUR||kind==FLAT||kind==ART||kind==ORNAMENT))m->side=-voice(a);
-    if(linear(kind))m->line=lineDefaults(kind);
+    if(linear(kind)){m->line=lineDefaults(kind);m->inherit=AUTO_FIRST|AUTO_SECOND;}
     freezeLineHeight(m);
     if(text)lstrcpynA(m->text,text,sizeof m->text);
     if(kind==LIN&&text&&octaveSide&&octaveIndex(text)>=0)setOctave(m,octaveSide);
@@ -824,7 +842,8 @@ static int markCommand(const char *v,const char *original){
         int t=min(s.t,endOf(s.staff)-1);
         Mark *m=marks+nmarks;ZeroMemory(m,sizeof *m);
         m->kind=TAPE;m->side=1;m->a=s.staff;m->t=m->end=t;m->targets=MASK_ALL;
-        m->delta[1]=(POINT){120,60};
+        m->inherit=AUTO_FIRST|AUTO_SECOND;m->delta[1]=(POINT){120,60};
+        m->delta[0].x=min(50000,max(0,4*(xpos[s.staff][t]-lines[s.staff][0])));
         cancelSpan();selectMark(nmarks++);notice="Tape   Drag to place   Properties to resize or choose ink";
         return 1;
     }
