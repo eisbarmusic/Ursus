@@ -167,7 +167,7 @@ static int displacedHeadLeft(int a,int t){
     return 0;
 }
 static int signReach(int a,int t,int gap){
-    Event *e=&s.notes[a][t];
+    Event *e=&s.notes[a][t];if(e->hidden==NEGLECT)return 0;
     int cols[MAXNOTES],width[MAXNOTES+1]={0},n=signColumns(e,cols);
     if(!n)return 0;
     int reach=extraSignSpace(a,t)+displacedHeadLeft(a,t);
@@ -254,7 +254,7 @@ static void balanceInner(int k,int t,int first,int last){
            q->cross||q->trem<0||q->clef||q->countGrace||spacerAt(k,u)||
            manual[k][u].left||manual[k][u].right||manual[k][u].tuck)return;
         if(j&&j<n-1)for(int a=first;a<=last;a++)
-            if(a!=k&&s.notes[a][u].dur)return;
+            if(a!=k&&s.notes[a][u].dur&&s.notes[a][u].hidden!=NEGLECT)return;
         tick[j]=u;u+=q->dur;
     }
     if(u!=innerStop(t,e))return;
@@ -281,7 +281,7 @@ static void balanceAgainstNested(int k,int t,int end,int first,int last){
         if(e->hidden==NEGLECT||e->dur!=d||e->actual||e->cross||e->clef||e->countGrace||e->trem<0||
            manual[k][u].left||manual[k][u].right||manual[k][u].tuck||
            spacerAt(k,u)||(u!=t&&clefBar(k,u)))return;
-        if(u!=t)for(int j=first;j<=last;j++)if(j!=k&&s.notes[j][u].dur)return;
+        if(u!=t)for(int j=first;j<=last;j++)if(j!=k&&s.notes[j][u].dur&&s.notes[j][u].hidden!=NEGLECT)return;
         int r=u+d,next=x+MulDiv(width,(r-t)/d,n);
         int need=13+style.tightGap+6*e->dots;
         for(int h=0;h<e->n;h++)if(chordShift(e,h,1)){need+=12;break;}

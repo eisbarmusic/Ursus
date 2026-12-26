@@ -15,9 +15,10 @@ typedef struct {
    the deficit keeps earlier constraints valid, including overlapping ones. */
 static void spanMinimum(SpacingSpring *v,int count,int distance){
     int target=distance;
-    for(int i=0;i<count;i++)distance-=v[i].minimum;
-    for(int i=0;i<count&&distance>0;i++){
-        int add=distance/(count-i);
+    int active=0;
+    for(int i=0;i<count;i++){distance-=v[i].minimum;if(v[i].weight)active++;}
+    for(int i=0;i<count&&distance>0;i++)if(v[i].weight){
+        int add=distance/active--;
         v[i].minimum+=add;distance-=add;
     }
     /* Preserve the span during compression without locking every interval

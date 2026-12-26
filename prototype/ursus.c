@@ -3351,7 +3351,13 @@ static int test(HWND win){
     s.notes[1][256]=a[256];s.notes[1][256].hidden=0;s.notes[1][256].accidental[0]=0;
     layout(100,720);CHECK(xpos[0][256]==xpos[1][256]&&xpos[1][256]<xpos[1][512]);
     s.notes[1][256].hidden=NEGLECT;layout(100,720);CHECK(xpos[0][256]==xpos[0][512]);
-    cfg.count=1;s.t=256;line(win,"HNG");CHECK(!a[256].hidden);
+    cfg.count=1;s.t=256;line(win,"HNG");CHECK(!a[256].hidden);preview();
+    signStaff=signMember=0;signTimeIndex=256;
+    SendMessageA(win,WM_COMMAND,519,0);CHECK(neglectedSign(a+256,0)&&!signReach(0,256,style.normalGap));
+    SendMessageA(win,WM_COMMAND,518,0);CHECK(!signHidden(a+256,0,0)&&signReach(0,256,style.normalGap)>0);
+    signStaff=-1;anchor=0;s.t=768;line(win,"HNG");layout(100,720);
+    CHECK(a->hidden==NEGLECT&&a[768].hidden==NEGLECT&&xpos[0][0]==xpos[0][768]);
+    line(win,"HID");CHECK(!a->hidden&&!a[768].hidden);cancelSpan();
     a[256].accidental[0]=draft.notes[0][256].accidental[0]=0;s.t=0;
     a->accidental[0]=0xe262;projectCommand(win,"HID");CHECK(a->hidden&&signHidden(a,0,1));
     collectRows();CHECK(setCell(P_PART+INK_HEAD,2)&&!partHidden(a,INK_HEAD)&&partHidden(a,INK_STEM));

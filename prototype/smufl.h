@@ -459,7 +459,7 @@ static void event(int a,int t,int x,int y,Event *e){
         int z=y+heads[i].dy;lo=min(lo,z);hi=max(hi,z);
         if(columns[i]){
             int w=signWidth[i]=advance(e->accidental[i]);
-            depths[columns[i]]=max(depths[columns[i]],max(9,w+onsetGap[a][t]));
+            if(!neglectedSign(e,i))depths[columns[i]]=max(depths[columns[i]],max(9,w+onsetGap[a][t]));
         }
     }
     for(int i=1;i<=MAXNOTES;i++)depths[i]+=depths[i-1];
@@ -474,7 +474,7 @@ static void event(int a,int t,int x,int y,Event *e){
     for(int i=0;i<e->n;i++)if(columns[i]){
         int moving=signSelected(a,t,i)&&s.preview&&!setup&&signDragging;
         int edge=leftmost-onsetGap[a][t]-depths[columns[i]-1]-voiceShift(a,t)-extraSignSpace(a,t);
-        heads[i].hasSign=1;
+        heads[i].hasSign=!neglectedSign(e,i);
         heads[i].signRight40=4*edge+(moving?signPreview:e->signX[i]);
     }
     ghost=e->hidden;
