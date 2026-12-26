@@ -23,7 +23,7 @@ static void includePoint(RECT *r,POINT p,int pad){
 }
 static RECT selectionBounds(HWND win){
     SetRectEmpty(&measuredInk);
-    measuringInk=1;InvalidateRect(win,NULL,FALSE);UpdateWindow(win);measuringInk=0;
+    measuringInk=1;InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);measuringInk=0;
     RECT r=measuredInk;
     if(selected>=0){
         for(int i=0;i<nmarks;i++)if(isMarked(i)&&markVisible[i]){

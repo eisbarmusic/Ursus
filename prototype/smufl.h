@@ -125,7 +125,21 @@ static void glyph(int x,int baseline,WCHAR c,COLORREF color){
     }
     SetTextColor(dc,color);
     UINT align=SetTextAlign(dc,TA_BASELINE|TA_LEFT);
+    /* TextOut bounds include the music font's full line height. Use the
+       glyph's pixel ink box so a tape on a note does not span the staff. */
+    int measured=0;
+    if(trackingBounds){
+        MAT2 identity={{0,1},{0,0},{0,0},{0,1}};GLYPHMETRICS gm;
+        if(GetGlyphOutlineW(dc,c,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR&&gm.gmBlackBoxX&&gm.gmBlackBoxY){
+            POINT p={x,baseline};LPtoDP(dc,&p,1);
+            int l=p.x+gm.gmptGlyphOrigin.x,t=p.y-gm.gmptGlyphOrigin.y;
+            RECT r={l,t,l+(int)gm.gmBlackBoxX,t+(int)gm.gmBlackBoxY};
+            collectBounds();UnionRect(&measuredInk,&measuredInk,&r);
+            SetBoundsRect(dc,NULL,DCB_DISABLE);measured=1;
+        }
+    }
     if(!TextOutW(dc,x,baseline,&c,1))glyphErrors++;
+    if(measured)SetBoundsRect(dc,NULL,DCB_ENABLE|DCB_RESET);
     SetTextAlign(dc,align);
 }
 static void centered(int x,int y,WCHAR c,COLORREF color){
