@@ -8,9 +8,11 @@ The current alpha is [R0.2.1](https://github.com/eisbarmusic/Ursus/releases/tag/
 
 ## Latest preview build
 
-[Browse successful Windows previews](https://github.com/eisbarmusic/Ursus/actions/workflows/windows.yml?query=branch%3Afeature%2Fengraving-tools+status%3Asuccess) · [Changes being tested](https://github.com/eisbarmusic/Ursus/pull/13)
+<!-- preview:start -->
+**[Download Windows preview 69 (portable ZIP)](https://github.com/eisbarmusic/Ursus/actions/runs/51957552708/artifacts/17915662468)** · [Build and test results](https://github.com/eisbarmusic/Ursus/actions/runs/51957552708)
+<!-- preview:end -->
 
-Sign in to GitHub, open the newest successful run, then download **Ursus-Windows-〈build number〉** under **Artifacts**. Preview downloads expire after seven days. If the newest download has expired, use the release above.
+Sign in to GitHub to download. Preview downloads expire after seven days. [See changes being tested](https://github.com/eisbarmusic/Ursus/pull/13).
 
 Test on copies of your scores. A preview may save files that earlier builds cannot open.
 
