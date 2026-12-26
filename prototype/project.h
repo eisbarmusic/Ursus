@@ -175,7 +175,7 @@ static int validProject(Project *p,DWORD size){
     }
     for(int i=0;i<p->markCount;i++){
         Mark *m=(Mark *)((o+p->count*onsetSize(p->version))+i*markSize(p->version));
-        if(p->version>=21&&(m->inherit>3||m->exempt>1||(m->targets&~MASK_ALL)||
+        if(p->version>=21&&(m->inkId>0x7ffffff||m->inherit>3||m->exempt>1||(m->targets&~MASK_ALL)||
            (m->kind==TAPE&&(m->delta[1].x<1||m->delta[1].y<1))))return 0;
         if(p->version>=20&&m->lineFlags&&(!linear(m->kind)||
             (m->lineFlags&~(OTTAVA|DASH_HOOKS|FIXED_GAP))||
@@ -253,7 +253,7 @@ static Project *packSlice(DWORD *bytes){
     if(flipped)version=18;
     if(graceEdits)version=19;
     for(int i=0;i<nmarks;i++)if(marks[i].lineFlags)version=20;
-    for(int i=0;i<nmarks;i++)if(marks[i].kind==TAPE||marks[i].exempt||marks[i].inherit)modern=1;
+    for(int i=0;i<nmarks;i++)if(marks[i].kind==TAPE||marks[i].exempt||marks[i].inherit||marks[i].inkId)modern=1;
     for(int i=0;i<staffEdits.count;i++)if(staffEdits.item[i].ref.kind>=SC_BAR||staffEdits.item[i].exempt)modern=1;
     if(modern)version=21;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);

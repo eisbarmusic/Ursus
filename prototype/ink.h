@@ -22,9 +22,28 @@ static void prepareTapes(int origin,int *rows){
     }
 }
 typedef struct {int saved,depth;} InkClip;
-static InkClip clipInk(unsigned kind,int exempt){
+/* High nibble identifies an ink family. An onset uses 6 bits for the
+   staff, 15 for time and 6 for the member. Marks have their own IDs. */
+static unsigned objectKey(unsigned kind,int a,int t,int part){
+    unsigned n=1;while(kind>1){kind>>=1;n++;}
+    return (n<<28)|((unsigned)a<<21)|((unsigned)t<<6)|part;
+}
+static unsigned componentKey(StaffRef ref){
+    int k=ref.kind==SC_BAR||ref.kind==SC_SYSTEM?MASK_BAR:ref.kind>=SC_LINES?MASK_STAFF:MASK_SIGNATURE;
+    return objectKey(k,ref.a,ref.at,ref.kind==SC_KEY?ref.part:ref.kind==SC_TIME?16+ref.part:32+ref.kind);
+}
+static unsigned markKeyId(const Mark *m){
+    return objectKey(markMask(m->kind),0,0,0)|0x8000000u|m->inkId;
+}
+static int covers(const Mark *m,unsigned key){
+    if(!key||m->hidden)return 0;
+    int match=!!(m->targets&(1u<<((key>>28)-1)));
+    for(int i=0;i<64&&m->exceptions[i];i++)if(m->exceptions[i]==key)return !match;
+    return match;
+}
+static InkClip clipInk(unsigned key,int exempt){
     InkClip clip={0};if(exempt||!tapeCount)return clip;
-    for(int i=0;i<tapeCount;i++)if(tapes[i].targets&kind){
+    for(int i=0;i<tapeCount;i++)if(covers(marks+tapes[i].id,key)){
         RECT r=tapes[i].rect;
         if(!vectorMode){
             if(!clip.saved)clip.saved=SaveDC(dc);
@@ -48,4 +67,4 @@ static void endClip(InkClip clip){
     if(clip.saved)RestoreDC(dc,clip.saved);
     while(clip.depth-->0)emit(vectorMode==OUT_SVG?"</g>\n":vectorMode==OUT_PDF?"Q\n":"grestore\n");
 }
-#define WITH_INK(kind,skip) for(InkClip scope=clipInk(kind,skip);scope.depth>=0;endClip(scope),scope.depth=-1)
+#define WITH_INK(key,skip) for(InkClip scope=clipInk(key,skip);scope.depth>=0;endClip(scope),scope.depth=-1)

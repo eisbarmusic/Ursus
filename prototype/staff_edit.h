@@ -44,7 +44,7 @@ static int staffBegin(StaffRef ref,int tick,int x,int y,int width,int top,int bo
         InflateRect(&h->rect,1,1);
     }
     if(hidden&&!shadows()){RestoreDC(dc,state);return 0;}
-    staffClip=clipInk(ref.kind==SC_BAR||ref.kind==SC_SYSTEM?MASK_BAR:ref.kind>=SC_LINES?MASK_STAFF:MASK_SIGNATURE,group.exempt||part.exempt);
+    staffClip=clipInk(componentKey(ref),group.exempt||part.exempt);
     ghost=hidden;staffInkDX=dx;
     return state;
 }

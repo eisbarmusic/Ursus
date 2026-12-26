@@ -215,7 +215,7 @@ static void drawStaff(int a,int x,int y,int right){
     if(!assembly)label(6,y-9,ui,!setup&&s.staff==a?TEAL:DIM,name);
     if(!vectorMode){
         StaffOffset linesEdit=staffLive((StaffRef){0,a,SC_LINES,0});
-        if(!linesEdit.hidden||shadows())WITH_INK(MASK_STAFF,linesEdit.exempt){
+        if(!linesEdit.hidden||shadows())WITH_INK(componentKey(((StaffRef){0,a,SC_LINES,0})),linesEdit.exempt){
             ghost=linesEdit.hidden;
             for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
             ghost=0;
@@ -302,7 +302,7 @@ static void drawStaff(int a,int x,int y,int right){
                     SetViewportOrgEx(dc,point.x,point.y,NULL);
                     int hidden=(e->tupletHidden>>inner)&1;
                     if(!hidden||shadows()){
-                        ghost=hidden;WITH_INK(MASK_TUPLET,e->exempt)tuplePaint(a,t,inner,lastTime,l-m,r-m,e,below);ghost=0;
+                        ghost=hidden;WITH_INK(objectKey(MASK_TUPLET,a,t,inner),e->exempt)tuplePaint(a,t,inner,lastTime,l-m,r-m,e,below);ghost=0;
                     }
                     RestoreDC(dc,tupletDC);
                 }
@@ -393,7 +393,7 @@ static void staffFrame(int x,int right,int *posY,int systemic){
         StaffRef ref={0,first,SC_SYSTEM,0};StaffOffset q=staffLive(ref);
         if(!assembly&&s.preview&&!setup&&staffCount<8192)
             staffHits[staffCount++]=(StaffHit){ref,0,q.hidden,{l-2,top,r+2,bottom}};
-        if(!q.hidden||shadows())WITH_INK(MASK_BAR,q.exempt){
+        if(!q.hidden||shadows())WITH_INK(componentKey(ref),q.exempt){
         ghost=q.hidden;
         if(vectorMode){addInkRect(p,types,&n,l,top,r,bottom);
             if(tapeCount){geometry(p,types,n,-1);n=0;}
@@ -411,7 +411,7 @@ static void staffFrame(int x,int right,int *posY,int systemic){
         int l=scoreX(x+cfg.leftInset[a]),r=scoreX(right-cfg.rightInset[a]);
         for(int k=-20;k<=20;k+=10)
             addInkRect(p,types,&n,l,staffEdge(a,posY[a],k),r,staffEdge(a,posY[a],k+1));
-        if(tapeCount){WITH_INK(MASK_STAFF,q.exempt)geometry(p,types,n,-1);n=0;}
+        if(tapeCount){WITH_INK(componentKey(((StaffRef){0,a,SC_LINES,0})),q.exempt)geometry(p,types,n,-1);n=0;}
     }
     if(n)geometry(p,types,n,-1);
 }
@@ -517,7 +517,7 @@ static void paintSystem(int origin,int topLine,int h){
         SetWindowExtEx(dc,10*deviceRef(),10*deviceRef(),NULL);SetViewportExtEx(dc,zoom*staffSpace(a),zoom*staffSpace(a),NULL);
         SetViewportOrgEx(dc,pt.x,pt.y,NULL);
         if(m->cue)ScaleViewportExtEx(dc,cuePercent,100,cuePercent,100,NULL);
-        ghost=m->hidden;WITH_INK(MASK_TEXT,m->exempt)drawRichCentered(&m->rich,a,0,0,bounds+i,1);ghost=0;RestoreDC(dc,st);
+        ghost=m->hidden;WITH_INK(markKeyId(m),m->exempt)drawRichCentered(&m->rich,a,0,0,bounds+i,1);ghost=0;RestoreDC(dc,st);
         markVisible[i]=1;
     }
     for(int a=0;a<cfg.count;a++)hitY[a]=scoreY(posY[a]);
@@ -970,6 +970,7 @@ static void invokeTool(HWND win,int id){
         else submit(win);
         return;
     }
+    if(id==982&&!setup&&s.preview){markCommand("TAPE","TAPE");SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}
     if(id<0)return;
     if(setup&&id>=800&&id<=801){SetFocus(entry);if(id==800)SendMessageA(entry,EM_UNDO,0,0);return;}
     if(setup==ENGRAVE_LAYOUT&&(id<500||id>=700)){
@@ -3304,12 +3305,16 @@ static int test(HWND win){
     CHECK(setCell(P_CLEAR,-1)&&!a->restClearance);
     editA=-1;line(win,"TAPE");CHECK(nmarks==1&&marks[0].kind==TAPE);
     collectRows();CHECK(setCell(P_WIDTH,212)&&setCell(P_TARGET+6,0)&&!(marks->targets&MASK_BEAM));
+    unsigned picked=objectKey(MASK_NOTE,0,256,0);
+    CHECK(covers(marks,picked)&&!covers(marks,objectKey(MASK_BEAM,0,0,0)));
+    marks->exceptions[0]=picked;
+    CHECK(!covers(marks,picked)&&covers(marks,objectKey(MASK_NOTE,0,512,0)));
     for(int i=0;i<2;i++){
         showHidden=i;InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
         CHECK(!ghost&&!tapeCount&&markVisible[0]);
     }
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&openProject(path)&&DeleteFileW(path));
-    CHECK(nmarks==1&&marks->kind==TAPE&&marks->delta[1].x==212&&a->hidden&&a->beamHidden&&a->weightOverride==6);
+    CHECK(nmarks==1&&marks->kind==TAPE&&!covers(marks,picked)&&marks->delta[1].x==212&&a->hidden&&a->beamHidden&&a->weightOverride==6);
     for(int i=0;i<3;i++){
         int formats[]={OUT_PDF,OUT_SVG,OUT_EPS};
         CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,formats[i],1)&&DeleteFileW(path));

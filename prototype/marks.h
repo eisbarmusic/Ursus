@@ -45,7 +45,9 @@ typedef struct {
     int edge; /* -1 from previous, +1 to next. Both ticks stay on the real event. */
     unsigned short startGrace,endGrace;
     unsigned lineFlags; /* Appended in slice 20. Zero keeps automatic fitting on. */
-    unsigned exempt,targets,inherit;
+    unsigned exempt,targets,inherit,inkId;
+    /* Per-tape exceptions to category choices. A key names a concrete item. */
+    unsigned exceptions[64];
 } Mark;
 enum { MASK_STAFF=1,MASK_BAR=2,MASK_SIGNATURE=4,MASK_NOTE=8,MASK_REST=16,MASK_SIGN=32,
     MASK_BEAM=64,MASK_TUPLET=128,MASK_CURVE=256,MASK_LINE=512,MASK_SYMBOL=1024,MASK_TEXT=2048,MASK_ALL=4095 };
@@ -82,6 +84,11 @@ static void setOctave(Mark *m,int side){
 static int wedge(int kind){return kind==CRESC||kind==DIMIN;}
 static Mark marks[MAXMARK];
 static int nmarks,selected=-1,handle,markDrag,rangeKind,rangePitch,noteFocus;
+static unsigned newInkId(void){
+    unsigned m=0;
+    for(int i=0;i<nmarks;i++)m=max(m,marks[i].inkId);
+    return m+1;
+}
 static BYTE marked[MAXMARK];
 static void clearMarked(void){ZeroMemory(marked,sizeof marked);}
 static int markedCount(void){
@@ -406,7 +413,7 @@ static int pasteAt(int a,int t){
     for(int j=0;j<clipMarkCount;j++){
         Mark m=clipMarks[j];m.a+=a-clipStaff;m.t+=t-clipTick;m.end+=t-clipTick;
         if(m.kind==STAFFLABEL){m.t=m.end=0;m.code+=a-clipStaff;}
-        marks[nmarks++]=m;
+        m.inkId=0;marks[nmarks++]=m;
     }
     clearMarked();selected=-1;cancelSpan();s.chord=s.rest=s.pendingSign=0;s.staff=a;
     if(clipEventCount){s.t=t+clipLength;s.aligned=0;}
@@ -453,7 +460,7 @@ static int pasteSelection(void){
         e->countGrace+=graceClip.countGrace;
         for(int i=0;i<clipMarkCount;i++){
             Mark m=clipMarks[i];m.a=s.staff;m.t=m.end=s.t;
-            m.startGrace+=offset;m.endGrace+=offset;marks[nmarks++]=m;
+            m.startGrace+=offset;m.endGrace+=offset;m.inkId=0;marks[nmarks++]=m;
         }
         cancelSpan();focusAt(offset+1);syncGrace();notice="Grace notes pasted";return 1;
     }

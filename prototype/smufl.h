@@ -172,7 +172,7 @@ static void measuredJoin(int a,int t,StemJoin q){
         POINT p={bx+run,0};LPtoDP(dc,&p,1);
         q.x=max(q.x+q.w,p.x-1);q.w=1;q.rest=1;q.cut=0;joins[joinCount++]=q;
     }
-    muteBeam=owner->beamHidden;freeBeam=owner->beamExempt;
+    beamKey=objectKey(MASK_BEAM,a,beamStart,0);muteBeam=owner->beamHidden;freeBeam=owner->beamExempt;
     int save=style.beam;if(owner->weightOverride)style.beam=owner->weightOverride;
     finishBeams();style.beam=save;muteBeam=freeBeam=0;
 }
@@ -306,9 +306,9 @@ static void graceBeam(int a,int t,Event *e,int first,int last,int *pos,StemJoin 
         hits[k].g=first+1;baseL=oldL;baseR=oldR;
     }
     base+=l;rise+=r-l;
-    muteBeam=(e->graceBeamHidden>>first)&1;freeBeam=e->beamExempt;
+    beamKey=objectKey(MASK_BEAM,a,t,first+1);muteBeam=(e->graceBeamHidden>>first)&1;freeBeam=e->beamExempt;
     finishBeams();
-    if(slashed&&(!muteBeam||shadows()))WITH_INK(MASK_BEAM,freeBeam){
+    if(slashed&&(!muteBeam||shadows()))WITH_INK(beamKey,freeBeam){
         ghost=muteBeam;
         int dir=beamUp?1:-1;
         int stem=pos[first]+dir*MulDiv(5,graceScale(e->grace+first),10000);
@@ -341,18 +341,18 @@ static void graceRun(int a,int t,Event *e){
         LedgerHead h={left,z-staffY,g->sign,4*(left-2)+q.signX};
         int visible=!q.hidden||shadows();
         ghost=q.hidden;
-        if(visible)WITH_INK(MASK_NOTE,e->graceExempt&(1<<i)){
+        if(visible)WITH_INK(objectKey(MASK_NOTE,a,t,i+1),e->graceExempt&(1<<i)){
             drawLedgers(&h,1,staffY,w,ledgerPad(scale),INK);
             glyph(left,z,ch,INK);
         }
         int sh=signHidden(e,MAXNOTES+i,q.hidden);
-        if(g->sign&&(!sh||shadows()))WITH_INK(MASK_SIGN,e->graceExempt&(1<<i)){
+        if(g->sign&&(!sh||shadows()))WITH_INK(objectKey(MASK_SIGN,a,t,MAXNOTES+i),e->graceExempt&(1<<i)){
                 ghost=sh;
                 WCHAR sign=0xe25f+g->sign;int sw=advance(sign),sx=left-sw-2+MulDiv(q.signX,1,4);
                 glyph(sx,z,sign,INK);recordSign(a,t,MAXNOTES+i,sx,z,sw);
             }
         ghost=q.hidden;
-        if(visible&&q.dots)WITH_INK(MASK_NOTE,e->graceExempt&(1<<i))drawDots(left+w+2,z%10?z:z-5,q.dots);
+        if(visible&&q.dots)WITH_INK(objectKey(MASK_NOTE,a,t,i+1),e->graceExempt&(1<<i))drawDots(left+w+2,z%10?z:z-5,q.dots);
         int owner=graceOwner(e,i);
         POINT pt={stem,z+(top-z)*2/3};
         LPtoDP(dc,&pt,1);pt.y+=deviceScale(q.tip,4);
@@ -367,9 +367,9 @@ static void graceRun(int a,int t,Event *e){
         if(g->level&&(visible||owner>=0)){
             group[i]=headJoin(left,z,w,up,scale,ch);
             if(owner>=0){
-                group[i].levels=g->level-2;group[i].cut=q.cut;group[i].hidden=q.hidden;group[i].exempt=e->graceExempt&(1<<i);
+                group[i].levels=g->level-2;group[i].cut=q.cut;group[i].inkKey=objectKey(MASK_NOTE,a,t,i+1);group[i].hidden=q.hidden;group[i].exempt=e->graceExempt&(1<<i);
                 if(e->small[owner].end==i)graceBeam(a,t,e,owner,i,pos,group);
-            }else WITH_INK(MASK_NOTE,e->graceExempt&(1<<i)){
+            }else WITH_INK(objectKey(MASK_NOTE,a,t,i+1),e->graceExempt&(1<<i)){
                 singleStem(group[i],top,stem,g->level>=3?0xe240+2*(g->level-3)+!up:0,q.tip);
                 int mid=top+(z-top)*2/5+MulDiv(q.tip,1,4);
                 if(g->slash&&up)graceSlash(stem,mid,w);
@@ -434,7 +434,7 @@ static void event(int a,int t,int x,int y,Event *e){
             measuredJoin(a,t,(StemJoin){p.x-end,0,1,level-2,e->cut,beamUp,0,1});
         }
         y+=restY(a,e);
-        if(!e->hidden||shadows())WITH_INK(MASK_REST,e->exempt){
+        if(!e->hidden||shadows())WITH_INK(objectKey(MASK_REST,a,t,0),e->exempt){
             ghost=e->hidden;centered(x,y-(level==0?10:0),0xe4e3+level,INK);
             drawDots(x+advance(0xe4e3+level)/2+5,y-5,e->dots);ghost=0;
         }
@@ -475,12 +475,12 @@ static void event(int a,int t,int x,int y,Event *e){
     }
     int visible=!e->hidden||shadows();
     ghost=e->hidden;
-    if(visible)WITH_INK(MASK_NOTE,e->exempt)drawLedgers(heads,e->n,y,width,ledgerPad(e->cue?cuePercent*100:10000),INK);
+    if(visible)WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt)drawLedgers(heads,e->n,y,width,ledgerPad(e->cue?cuePercent*100:10000),INK);
     for(int i=0;i<e->n;i++){
         int z=y+heads[i].dy;
-        if(visible)WITH_INK(MASK_NOTE,e->exempt)glyph(heads[i].x,z,head,INK);
+        if(visible)WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt)glyph(heads[i].x,z,head,INK);
         int sh=signHidden(e,i,e->hidden);
-        if(columns[i]&&(!sh||shadows()))WITH_INK(MASK_SIGN,e->exempt){
+        if(columns[i]&&(!sh||shadows()))WITH_INK(objectKey(MASK_SIGN,a,t,i),e->exempt){
             ghost=sh;
             WCHAR sign=e->accidental[i];
             int active=signSelected(a,t,i)&&s.preview&&!setup;
@@ -494,14 +494,14 @@ static void event(int a,int t,int x,int y,Event *e){
             recordSign(a,t,i,0,z,w);RestoreDC(dc,state);
         }
         ghost=e->hidden;
-        if(visible&&e->dots)WITH_INK(MASK_NOTE,e->exempt){
+        if(visible&&e->dots)WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt){
             int row=z-((z-y)%10?0:5);
             for(int j=0;j<i;j++)if(dotRows[j]==row){row+=10;j=-1;}
             dotRows[i]=row;
             drawDots(rightmost+width+5,row,e->dots);
         }
     }
-    if(first||second||e->trem>0)WITH_INK(MASK_NOTE,e->exempt){
+    if(first||second||e->trem>0)WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt){
         int scale=e->cue?cuePercent:100,dir=up?-1:1;
         int edge=up?lo:hi;
         POINT pt={level?left+(up?width-1:0):x,edge+dir*(level?stemLength(e)*2/3:23)};
@@ -538,8 +538,8 @@ static void event(int a,int t,int x,int y,Event *e){
         int outer=up?lo-length:hi+length;
         StemJoin q=headJoin(left,up?hi:lo,width,up,e->cue?cuePercent*100:10000,head);
         if(joined){
-            q.hidden=e->hidden;q.exempt=e->exempt;q.cut=e->cut;q.levels=level-2;measuredJoin(a,t,q);
-        }else if(visible)WITH_INK(MASK_NOTE,e->exempt)singleStem(q,outer,stem,level>=3?0xe240+2*(level-3)+!up:0,stemOffset(length,up,e->stemY));
+            q.inkKey=objectKey(MASK_NOTE,a,t,0);q.hidden=e->hidden;q.exempt=e->exempt;q.cut=e->cut;q.levels=level-2;measuredJoin(a,t,q);
+        }else if(visible)WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt)singleStem(q,outer,stem,level>=3?0xe240+2*(level-3)+!up:0,stemOffset(length,up,e->stemY));
     }
     ghost=0;
 }

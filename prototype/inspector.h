@@ -15,6 +15,7 @@ static const char *maskNames[]={"Staff & braces","Barlines","Clefs / signatures"
 static void row(int id,const char *name,int value,const char *choices){
     if(cellCount<COUNT_OF(cells))cells[cellCount++]=(Cell){id,value,name,choices};
 }
+#include "targets.h"
 static const char *collectRows(void){
     cellCount=0;
     int a=s.staff;
@@ -86,7 +87,11 @@ static const char *collectRows(void){
     if(tape){
         Mark *m=marks+selected;
         POINT sz=tapeSize(m);row(P_WIDTH,"Width",sz.x,NULL);row(P_HEIGHT,"Height",sz.y,NULL);
-        for(int i=0;i<COUNT_OF(maskNames);i++)row(P_TARGET+i,maskNames[i],(m->targets>>i)&1,"Pass|Cover");
+        for(int i=0;i<COUNT_OF(maskNames);i++){
+            int v=(m->targets>>i)&1;
+            for(int j=0;j<64&&m->exceptions[j];j++)if((m->exceptions[j]>>28)==i+1)v=2;
+            row(P_TARGET+i,maskNames[i],v,"Pass|Cover|Choose...");
+        }
         return "Tape";
     }
     if(mark){
@@ -155,7 +160,10 @@ static int setCell(int id,int v){
         if(selected<0||!saveBatch(p.a))return 0;
         Mark *m=marks+selected;
         if(id==P_EXEMPT)m->exempt=v;
-        else {unsigned bit=1u<<(id-P_TARGET);m->targets=(m->targets&~bit)|(v?bit:0);}
+        else {int n=0;
+            for(int j=0;j<64&&m->exceptions[j];j++)if((m->exceptions[j]>>28)!=id-P_TARGET+1)m->exceptions[n++]=m->exceptions[j];
+            while(n<64)m->exceptions[n++]=0;
+            unsigned bit=1u<<(id-P_TARGET);m->targets=(m->targets&~bit)|(v?bit:0);}
         return 1;
     }
     if(id==P_SIGN||id==P_LENGTH||id==P_REACH||id==P_WEIGHT||id==P_CLEAR||id==P_EXEMPT||(id==P_HIDE&&p.type==PT_BEAM)){
@@ -220,6 +228,10 @@ static void closeCell(HWND win,int apply){
             char buf[32];GetWindowTextA(cellText,buf,sizeof buf);
             if(!*buf||!lstrcmpiA(buf,"Auto"))v=c.id==P_CLEAR?-1:0;
             else ok=readOffset(buf,&v);
+        }
+        if(c.id>=P_TARGET&&v==2){
+            ShowWindow(cellChoice,SW_HIDE);inspectorBusy=0;
+            targetDialog(win,c.id-P_TARGET);return;
         }
         if(ok&&v!=c.value)ok=(!c.choices||v>=0)&&setCell(c.id,v);
         if(!ok)notice="Invalid property. Check the units and range. Enter Auto to reset.";

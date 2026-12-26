@@ -149,7 +149,7 @@ static int projected(int width,int span,int delta){
 static int beamThickness(int span,int delta){return projected(style.beam,span,delta);}
 /* All joins below use device coordinates. Each uninterrupted beam level
    has exactly two endpoints, even if the group contains inner stems. */
-typedef struct {int x,y,w,levels,cut,up,hidden,rest,exempt;} StemJoin;
+typedef struct {int x,y,w,levels,cut,up,hidden,rest,exempt;unsigned inkKey;} StemJoin;
 static int connected(StemJoin l,StemJoin r){
     return max(1,min(l.levels,r.levels)-r.cut);
 }
@@ -191,6 +191,7 @@ static int beamInk(int span,int delta){
     return max(1,projected(deviceScale(style.beam*beamWeight,10000),span,delta));
 }
 static int muteBeam,freeBeam;
+static unsigned beamKey;
 static void finishBeams(void){
     StemJoin *last=joins+joinCount-1;
     int left=joins[0].x,span=max(1,last->x+last->w-left);
@@ -215,7 +216,7 @@ static void finishBeams(void){
         int inner=stemJoinDepth(i,prev,next,side);
         int end=start+inner*side[inner]*step+MulDiv(q.x+q.w/2-left,delta,span);
         int top=min(end,q.y),height=max(1,magnitude(end-q.y));
-        if(!q.rest&&(!q.hidden||shadows()))WITH_INK(MASK_NOTE,q.exempt){
+        if(!q.rest&&(!q.hidden||shadows()))WITH_INK(q.inkKey,q.exempt){
             if(vectorMode){
                 if(split)beginGeometry(-1);
                 strip(q.x,q.x+q.w,top,top,height);
@@ -229,7 +230,7 @@ static void finishBeams(void){
             int x=from[j],right=q.x+q.w;
             if(j>=prev){if(next&&(!joins[i+1].cut||!prev))right+=hook;else x-=hook;}
             int y=start+j*side[j]*step-thick/2;
-            WITH_INK(MASK_BEAM,freeBeam){
+            WITH_INK(beamKey,freeBeam){
                 if(split)beginGeometry(-1);
                 HGDIOBJ old=muteBeam?SelectObject(dc,GetStockObject(LTGRAY_BRUSH)):NULL;
                 strip(x,right,y+MulDiv(x-left,delta,span),y+MulDiv(right-left,delta,span),thick);

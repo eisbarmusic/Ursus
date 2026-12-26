@@ -188,7 +188,7 @@ static void renderMarks(int a,int staffLeft){
         if((m->startGrace&&!l->n)||(m->endGrace&&!r->n))continue;
         if(!byTime(m->kind)&&((!l->dur&&!m->startGrace)||(!r->dur&&!m->endGrace)))continue;
         ghost=m->hidden;
-        WITH_INK(markMask(m->kind),m->exempt){
+        WITH_INK(markKeyId(m),m->exempt){
         POINT *p=grips[i];
         int side=m->side,x=staffX(a,m->t),end=staffX(a,m->end);
         if(byTime(m->kind)){x=local(a,rhythmX[a][m->t]);end=local(a,rhythmX[a][m->end]);}
