@@ -1,8 +1,18 @@
 # Ursus Music Engraving System
 
-**[Download the latest Windows build (portable ZIP)](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip)** · [Windows installer](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) · [Release notes and earlier builds](https://github.com/eisbarmusic/Ursus/releases)
+## Latest release
+
+**[Download the latest Windows release (portable ZIP)](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip)** · [Windows installer](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) · [Release notes and earlier builds](https://github.com/eisbarmusic/Ursus/releases)
 
 The current alpha is [R0.2.1](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1). Use Help > About to identify your build. The file BUILD.txt in the download links to its exact source revision and test run.
+
+## Latest preview build
+
+[Browse successful Windows previews](https://github.com/eisbarmusic/Ursus/actions/workflows/windows.yml?query=branch%3Afeature%2Fengraving-tools+status%3Asuccess) · [Changes being tested](https://github.com/eisbarmusic/Ursus/pull/13)
+
+Sign in to GitHub, open the newest successful run, then download **Ursus-Windows-〈build number〉** under **Artifacts**. Preview downloads expire after seven days. If the newest download has expired, use the release above.
+
+Test on copies of your scores. A preview may save files that earlier builds cannot open.
 
 [Spacing test guide](docs/SPACING_TESTS.md) · [Spacing rules](docs/SPACING.md)
 
