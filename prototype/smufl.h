@@ -516,7 +516,7 @@ static void event(int a,int t,int x,int y,Event *e){
             POINT centre={heads[i].x+width/2,z};LPtoDP(dc,&centre,1);
             noteHits[noteCount++]=(NoteHit){a,t,i,centre,max(3,deviceScale(width,2))};
         }
-        if(visiblePart(e,INK_HEAD))WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt)glyph(heads[i].x,z,head,INK);
+        if(visiblePart(e,INK_HEAD))WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt)glyph(heads[i].x,z,head,!assembly&&!printingScore&&!vectorMode&&!setup&&(selectedMembers(a,t)&(1u<<i))?TEAL:INK);
         int sh=signHidden(e,i,e->hidden);
         if(columns[i]&&(!sh||shadows()))WITH_INK(objectKey(MASK_SIGN,a,t,i),e->exempt||(e->signExempt&(1<<i))){
             ghost=sh;

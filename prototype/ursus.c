@@ -672,19 +672,47 @@ static void scoreView(int w,int h){
 }
 static const char *actions[]={"BEM","UNB","SU","SD","SO","CLF TR","CLF BA","CLF NONE"};
 static int rangeDrag,rangeX;
+static int headAt(int x,int y,int restrictStaff){
+    int best=-1,cost=1000000;
+    for(int i=0;i<noteCount;i++){
+        NoteHit *q=noteHits+i;
+        if((restrictStaff&&q->a!=s.staff)||q->a>=cfg.count||q->j>=s.notes[q->a][q->t].n)continue;
+        int dx=magnitude(x-q->centre.x),dy=magnitude(y-q->centre.y);
+        if(dx<=q->size&&dy<=q->size&&dx+dy<cost){best=i;cost=dx+dy;}
+    }
+    return best;
+}
+static int pickMembers(int x,int y,int toggle,int extend){
+    int index=headAt(x,y,0);
+    if(index<0)return 0;
+    NoteHit q=noteHits[index];Event *e=&s.notes[q.a][q.t];
+    unsigned bit=1u<<q.j;
+    if(chordStaff>=0&&(toggle||extend)){
+        if(q.a!=chordStaff){notice="Choose heads in one source voice.";return 1;}
+        if(extend&&q.t==chordTick){
+            int l=min(s.pitch,e->p[q.j]),r=max(s.pitch,e->p[q.j]);
+            for(int j=0;j<e->n;j++)if(e->p[j]>=l&&e->p[j]<=r)chordMask[q.t]|=1u<<j;
+        }else chordMask[q.t]^=bit;
+        if(!chordMask[q.t]){
+            for(int i=0;i<endOf(q.a);i++)if(chordMask[i]){
+                chordTick=s.t=i;
+                for(int j=0;j<s.notes[q.a][i].n;j++)if(chordMask[i]&(1u<<j)){s.pitch=s.notes[q.a][i].p[j];break;}
+                return 1;
+            }
+            clearMembers();notice="Whole chord selected";return 1;
+        }
+        chordTick=s.t=q.t;s.pitch=e->p[q.j];
+        if(!(chordMask[q.t]&bit))for(int j=0;j<e->n;j++)if(chordMask[q.t]&(1u<<j)){s.pitch=e->p[j];break;}
+    }else selectMembers(q.a,q.t,bit);
+    return 1;
+}
 static int pickNote(int x,int y,int extend,int confirm){
     int staff=-1,distance=100000;
     for(int a=0;a<cfg.count;a++)if(magnitude(hitY[a]-y)<distance){
         staff=a;distance=magnitude(hitY[a]-y);
     }
     if(s.preview){
-        int best=-1,cost=1000000;
-        for(int i=0;i<noteCount;i++){
-            NoteHit *q=noteHits+i;
-            if((extend||selecting)&&q->a!=s.staff)continue;
-            int dx=magnitude(x-q->centre.x),dy=magnitude(y-q->centre.y);
-            if(dx<=q->size&&dy<=q->size&&dx+dy<cost){best=i;cost=dx+dy;}
-        }
+        int best=headAt(x,y,extend||selecting);
         if(best>=0){
             NoteHit q=noteHits[best];
             if(!extend&&!selecting)cancelSpan();else if(extend&&anchor<0)anchorHere();
@@ -1184,6 +1212,12 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             int x=(short)LOWORD(lp),y=(short)HIWORD(lp);
             signStaff=-1;
             dropStaffChoice();
+            if(s.preview&&!selecting&&(msg==WM_LBUTTONDBLCLK||
+               (chordStaff>=0&&(wp&(MK_SHIFT|MK_CONTROL))))&&
+               pickMembers(x,y,wp&MK_CONTROL,wp&MK_SHIFT)){
+                InvalidateRect(win,NULL,FALSE);return 0;
+            }
+            if(!selecting)clearMembers();
             if(s.preview&&!selecting&&cycleHit&&(wp&MK_SHIFT)){
                 int a=0;for(int j=1;j<cfg.count;j++)if(magnitude(y-hitY[j])<magnitude(y-hitY[a]))a=j;
                 chooseStaff((StaffRef){0,a,SC_LINES,0},0);InvalidateRect(win,NULL,FALSE);return 0;
@@ -1503,6 +1537,15 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==501){key('R',1);InvalidateRect(win,NULL,FALSE);return 0;}
         return SendMessageA(win,WM_KEYDOWN,wp,0);
     case WM_SYSKEYDOWN:
+        if(!assembly&&!setup&&s.preview&&(wp==VK_UP||wp==VK_DOWN||wp==VK_HOME)&&
+           !selecting&&!markDrag&&!dragging&&!staffDrag&&!signDragging){
+            if(!(lp&(1L<<30))){
+                if(graceAt())displayCommand(wp==VK_HOME?"HOME":wp==VK_UP?"UP":"DOWN");
+                else routeSelection(s.staff,wp==VK_HOME?0:wp==VK_UP?-1:1);
+                InvalidateRect(win,NULL,FALSE);
+            }
+            return 0;
+        }
         if(assembly&&wp==VK_RETURN){
             if(pageTextIndex>=0&&!(lp&(1L<<30)))editPageText(win,pageTextIndex,0,0,0);
             return 0;
@@ -1514,6 +1557,10 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==VK_F12){if(!(lp&(1L<<30)))toggleLog(win);return 0;}
         if(staffDrag||markDrag||dragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
         if(signDragging){if(wp==VK_ESCAPE)ReleaseCapture();return 0;}
+        if(chordStaff>=0&&!selecting&&wp==VK_ESCAPE){
+            clearMembers();notice="Whole chord selected";InvalidateRect(win,NULL,FALSE);return 0;
+        }
+        if(chordStaff>=0&&!selecting&&wp>=VK_LEFT&&wp<=VK_DOWN)clearMembers();
         if(staffKey(wp,GetKeyState(VK_SHIFT)<0)){InvalidateRect(win,NULL,FALSE);return 0;}
         if(wp==VK_F5&&GetKeyState(VK_SHIFT)<0){
             if(!(lp&(1L<<30)))SendMessageA(win,WM_COMMAND,LAYOUT_EDIT,0);
@@ -1782,7 +1829,7 @@ static int testDisplayStaff(HWND win){
     layout(100,900);CHECK(voiceShift(0,0)==5&&!voiceShift(1,0));
     line(win,"XST D 1 3");CHECK(memberStaff(0,a,0)==2&&memberStaff(0,a,1)==2&&memberStaff(0,a,2)==0);
     CHECK(draft.notes[0][0].n==3&&a->dur==512&&c->n==1&&!a->beamEnd);
-    layout(100,900);CHECK(voiceShift(1,0)==5&&voiceShift(0,0)==5);
+    layout(100,900);CHECK(voiceShift(0,0)==5&&voiceShift(1,0)-voiceShift(0,0)==5);
     line(win,"XST E NOTE");CHECK(memberStaff(0,a,1)==4&&memberStaff(0,a,0)==2);
     SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(memberStaff(0,a,1)==2);
     SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(memberStaff(0,a,1)==4);

@@ -1,5 +1,14 @@
 /* Endpoint selection is independent of whether it came from a key or a click. */
-static void cancelSpan(void){anchor=-1;anchorGrace=selecting=spanEdge=0;}
+/* A zero mask selects the whole event. Keep the source address while
+   choosing the other end of a tie, even for a reversed range. */
+static int chordStaff=-1,chordTick;
+static BYTE chordMask[LIMIT+1];
+static unsigned selectedMembers(int a,int t){
+    if(!s.preview||a!=chordStaff||a<0||t<0||t>=endOf(a))return 0;
+    return chordMask[t]&((1u<<s.notes[a][t].n)-1);
+}
+static void clearMembers(void){if(chordStaff>=0)ZeroMemory(chordMask,sizeof chordMask);chordStaff=-1;}
+static void cancelSpan(void){clearMembers();anchor=-1;anchorGrace=selecting=spanEdge=0;}
 /* The insertion point after the last duration is not an onset. */
 static int rangeStart(int a,int t){
     if(t>0&&!s.notes[a][t].dur&&t==tail(a)){

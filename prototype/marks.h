@@ -154,6 +154,7 @@ static void captureSpacing(void){
     }
 }
 static void resetMarks(void){
+    clearMembers();
     nmarks=markDrag=rangeKind=noteFocus=0;selected=-1;clearMarked();
 }
 static int wholeGrip(int kind){return kind<=TIE?5:0;}
@@ -533,6 +534,11 @@ static void tieChord(int a,int l,int r,int edge){
     for(int i=0;i<right->n;i++){
         int p=right->p[i];
         if(!hasPitch(left,p))continue;
+        if(chordStaff==a&&(chordTick==l||chordTick==r)&&selectedMembers(a,chordTick)){
+            Event *source=&s.notes[a][chordTick];int chosen=0;
+            for(int k=0;k<source->n;k++)if(source->p[k]==p&&(chordMask[chordTick]&(1u<<k)))chosen=1;
+            if(!chosen)continue;
+        }
         if(right->accidental[i]&&sourceAlteration(a,l,p)!=sourceAlteration(a,r,p))continue;
         int j=0;while(j<count&&pitches[j]<p)j++;
         if(j<count&&pitches[j]==p)continue;
@@ -861,11 +867,65 @@ static int chordRank(const Event *e,int i){
     for(int j=0;j<e->n;j++)if(e->p[j]<e->p[i])n++;
     return n;
 }
+static unsigned memberList(Event *e,const char *arg){
+    unsigned mask=0;
+    if(!lstrcmpA(arg,"NOTE")){
+        for(int j=0;j<e->n;j++)if(e->p[j]==s.pitch||e->n==1)mask|=1u<<j;
+        return mask;
+    }
+    while(*arg){
+        int rank=*arg++-'0';
+        if(rank<1||rank>e->n||(*arg&&*arg!=','&&*arg!=' '))return 0;
+        for(int j=0;j<e->n;j++)if(chordRank(e,j)==rank)mask|=1u<<j;
+        while(*arg==' '||*arg==',')arg++;
+    }
+    return mask;
+}
+static void selectMembers(int a,int t,unsigned mask){
+    cancelSpan();selectMark(-1);tupleStaff=-1;focusAt(0);
+    s.staff=a;s.t=t;noteFocus=1;
+    if(mask){
+        chordStaff=a;chordTick=t;chordMask[t]=mask;
+        for(int i=0;i<s.notes[a][t].n;i++)if(mask&(1u<<i)){s.pitch=s.notes[a][t].p[i];break;}
+        notice="Chord members   Ctrl+click toggles   Esc selects whole chord";
+    }else notice="Whole chord selected";
+}
 static void routeMembers(Event *e,int delta,unsigned mask){
     for(int i=0;i<e->n;i++)e->display[i]=(mask&(1u<<i))?delta:memberDelta(e,i);
     e->cross=0;
     for(int i=1;i<e->n;i++)if(e->display[i]!=e->display[0])return;
     e->cross=e->display[0];ZeroMemory(e->display,sizeof e->display);
+}
+static int nextDisplay(int a,int d,int step){
+    int b=displayStaff(a,d);
+    b+=step;
+    while(b>=0&&b<cfg.count&&merged(b))b+=step;
+    return b;
+}
+/* Check the full gesture before writing. One undo restores every chord. */
+static int routeSelection(int dest,int step){
+    int a=s.staff,picked=chordStaff==a;
+    int l=picked?0:ranged()?min(anchor,s.t):rangeStart(a,s.t);
+    int r=picked?endOf(a)-1:ranged()?max(anchor,s.t):l;
+    if(l<0||r>=endOf(a))return 0;
+    int changed=0;
+    for(int pass=0;pass<2;pass++){
+        if(pass&&(!changed||!saveBatch(a)))return 0;
+        for(int t=l;t<=r;t++){
+            Event *e=&s.notes[a][t];
+            unsigned mask=picked?selectedMembers(a,t):~0u;
+            if(!e->n||!mask)continue;
+            for(int j=0;j<e->n;j++)if(mask&(1u<<j)){
+                int d=memberDelta(e,j);
+                int b=step?nextDisplay(a,d,step):dest;
+                if(b<0||b>=cfg.count){notice="Selection would leave the system.";return 0;}
+                if(d!=b-a)changed=1;
+                if(pass)routeMembers(e,b-a,1u<<j);
+            }
+            if(pass)draft.notes[a][t]=*e;
+        }
+    }
+    notice="Display staff updated. One undo restores the selection.";return 1;
 }
 static void displayCommand(const char *arg){
     int a=s.staff,t=s.t,b=-1;
@@ -879,6 +939,7 @@ static void displayCommand(const char *arg){
     else b=staffNumber(dest);
     if(b<0||b>=cfg.count){notice="XST requires a staff letter, UP, DOWN or HOME.";return;}
     Event *e=&s.notes[a][t];int g=graceAt();
+    if(!g&&chordStaff==a&&!*arg){routeSelection(b,0);return;}
     if(g){
         int h=anchor>=0?anchorGrace:g;
         if(*arg||!h||(anchor>=0&&anchor!=t)||h>e->countGrace){notice="Select grace notes at one onset.";return;}
@@ -893,15 +954,7 @@ static void displayCommand(const char *arg){
         unsigned mask=~0u;
         if(*arg){
             if(l!=r){notice="Choose one chord for a member selection.";return;}
-            e=&s.notes[a][l];mask=0;
-            if(!lstrcmpA(arg,"NOTE")){
-                for(int j=0;j<e->n;j++)if(e->p[j]==s.pitch||e->n==1)mask|=1u<<j;
-            }else while(*arg){
-                int rank=*arg++-'0';
-                if(rank<1||rank>e->n||(*arg&&*arg!=','&&*arg!=' ')){mask=0;break;}
-                for(int j=0;j<e->n;j++)if(chordRank(e,j)==rank)mask|=1u<<j;
-                while(*arg==' '||*arg==',')arg++;
-            }
+            e=&s.notes[a][l];mask=memberList(e,arg);
             if(!mask){notice="Choose NOTE or chord numbers from the bottom, starting at 1.";return;}
         }
         if(!saveBatch(a))return;
@@ -946,6 +999,21 @@ static int markCommand(const char *v,const char *original){
         return 1;
     }
     if(graceAt()&&selected<0&&!lstrcmpA(v,"DEL")){deleteGrace(graceAt()-1);return 1;}
+    if(v[0]=='S'&&v[1]=='E'&&v[2]=='L'&&v[3]==' '){
+        int a=s.staff,l=ranged()?min(anchor,s.t):s.t,r=ranged()?max(anchor,s.t):s.t;
+        if(!lstrcmpA(v+4,"ALL")){clearMembers();notice="Whole events selected";return 1;}
+        if(!s.preview||graceAt()||r>=endOf(a)){notice="Select measured notes in Engrave.";return 1;}
+        int first=-1;
+        for(int i=l;i<=r;i++){
+            Event *e=&s.notes[a][i];if(!e->n)continue;
+            if(!memberList(e,v+4)){notice="Choose member numbers present in every selected chord.";return 1;}
+            if(first<0)first=i;
+        }
+        if(first<0){notice="Select a chord first.";return 1;}
+        selectMembers(a,first,memberList(&s.notes[a][first],v+4));
+        for(int i=first+1;i<=r;i++)if(s.notes[a][i].n)chordMask[i]=memberList(&s.notes[a][i],v+4);
+        return 1;
+    }
     if(v[0]=='X'&&v[1]=='S'&&v[2]=='T'&&v[3]==' '){displayCommand(v+4);return 1;}
     if(strokeCommand(v))return 1;
     if(v[0]=='T'&&v[1]=='U'&&(v[2]=='N'||v[2]=='B')&&v[3]==' '){
