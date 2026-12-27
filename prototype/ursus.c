@@ -35,6 +35,8 @@ static int scorePixels(int d){return MulDiv(d,zoom*sliceSpace(),10*deviceRef());
 static int scoreX(int x){return pageOriginX+scorePixels(x);}
 static int scoreY(int y){return pageOriginY+scorePixels(y);}
 static int paintOK,systemX,panX,panMax;
+static int probeStaffId;
+static POINT staffPixel;
 static HFONT ui;
 static int showHidden=1,ghost;
 #define INK (ghost?RGB(175,185,198):RGB(0,0,0))
@@ -203,16 +205,10 @@ static void drawStaff(int a,int x,int y,int right){
         }
     }
     if(!merged(a)){
-    char name[12];lstrcpyA(name,staffName(a));
-    if(voice(a)){
-        if(s.preview&&setup!=NEW_SYSTEM)wsprintfA(name,"%s/%s",staffName(a),staffName(a+1));
-        else lstrcatA(name,voice(a)>0?"+":"-");
-    }
     if(extensions&&!setup&&!assembly)for(int i=3;i<=7;i++){
         box(x,y-i*10,right-x,1,GUIDE_INK);
         box(x,y+i*10,right-x,1,GUIDE_INK);
     }
-    if(!assembly)label(6,y-9,ui,!setup&&s.staff==a?TEAL:DIM,name);
     if(!vectorMode){
         StaffOffset linesEdit=staffLive((StaffRef){0,a,SC_LINES,0});
         if(!linesEdit.hidden||shadows())WITH_INK(componentKey(((StaffRef){0,a,SC_LINES,0})),linesEdit.exempt){
@@ -346,11 +342,44 @@ static void drawStaff(int a,int x,int y,int right){
 #include "properties.h"
 #include "inspector.h"
 #include "point_marks.h"
+/* Staff IDs are screen furniture. Only the staff centres follow the score. */
+static int staffGutter;
+#define PLATE_LEFT (LEFT_PANEL+(assembly?0:staffGutter))
+#define DESK_GREY RGB(182,184,186)
+static void staffId(int a,char *name){
+    lstrcpyA(name,staffName(a));
+    if(voice(a)){
+        if(s.preview&&setup!=NEW_SYSTEM)wsprintfA(name,"%s/%s",staffName(a),staffName(a+1));
+        else lstrcatA(name,voice(a)>0?"+":"-");
+    }
+}
+static int staffIdWidth(void){
+    int width=24;
+    HGDIOBJ old=SelectObject(dc,ui);
+    for(int a=0;a<cfg.count;a++)if(!merged(a)){
+        char name[12];SIZE sz;staffId(a,name);
+        if(GetTextExtentPoint32A(dc,name,lstrlenA(name),&sz))width=max(width,sz.cx+12);
+    }
+    SelectObject(dc,old);return width;
+}
+static void drawStaffIds(int bottom){
+    int st=SaveDC(dc);
+    IntersectClipRect(dc,LEFT_PANEL,TOPBAR,PLATE_LEFT,bottom);
+    box(LEFT_PANEL,TOPBAR,staffGutter,bottom-TOPBAR,DESK_GREY);
+    SelectObject(dc,ui);SetBkMode(dc,TRANSPARENT);
+    for(int a=0;a<cfg.count;a++)if(!merged(a)){
+        char name[12];SIZE sz;staffId(a,name);
+        if(!GetTextExtentPoint32A(dc,name,lstrlenA(name),&sz))continue;
+        int active=!setup&&(s.staff==a||(s.staff==a+1&&merged(s.staff)));
+        label(LEFT_PANEL+(staffGutter-sz.cx)/2,hitY[a]-sz.cy/2,ui,active?TEAL:DIM,name);
+    }
+    RestoreDC(dc,st);
+}
 static int panning,startPan,startScroll;
 static POINT panOrigin;
 static void zoomAt(HWND win,int target,int x,int y){
     RECT r;GetClientRect(win,&r);
-    x-=LEFT_PANEL;y-=TOPBAR;
+    x-=PLATE_LEFT;y-=TOPBAR;
     int next=max(1,min(48,target));
     panX+=MulDiv(x,10,zoom)-MulDiv(x,10,next);
     scrollY+=MulDiv(y,10,zoom)-MulDiv(y,10,next);
@@ -572,6 +601,7 @@ static void wheelPan(HWND win,int horizontal,int delta){
     follow=0;InvalidateRect(win,NULL,FALSE);
 }
 static void scoreView(int w,int h){
+    if(!assembly)staffGutter=staffIdWidth();
     int pw=physical(paper.width),ph=physical(paper.height),top=physical(paper.top);
     int rows[STAVES];int height=systemRows(&cfg,s.preview&&setup!=NEW_SYSTEM,rows);
     int inset=cfg.pageTop?cfg.pageTop-1:0;
@@ -584,34 +614,34 @@ static void scoreView(int w,int h){
         low=max(0,top+inset+rows[a]+dy+40-(top+inset+height+65));
     }
     int contentW=pw+32+extra,contentH=max(ph,top+inset+height+65+low)+32+high;
-    zoomFit=max(1,min(48,min((w-LEFT_PANEL-RIGHT_PANEL-32-(assembly?DIMENSION_GUTTER:0))*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph)));
+    zoomFit=max(1,min(48,min((w-PLATE_LEFT-RIGHT_PANEL-32-(assembly?DIMENSION_GUTTER:0))*10/pw,(h-TOPBAR-STRIP-logHeight-32)*10/ph)));
     if(assembly){
         preparePages();
         zoom=max(1,min(48,zoomFit+assemblyZoom));contentW=pw+32+MulDiv(DIMENSION_GUTTER,10,zoom);contentH=ph+32;
     }
     for(int pass=0;pass<3;pass++){
-        panMax=max(0,contentW-MulDiv(w-LEFT_PANEL-RIGHT_PANEL-barW,10,zoom));
+        panMax=max(0,contentW-MulDiv(w-PLATE_LEFT-RIGHT_PANEL-barW,10,zoom));
         scrollMax=max(0,contentH-MulDiv(h-STRIP-logHeight-barH-TOPBAR,10,zoom));
         if(scrollMax)barW=GetSystemMetrics(SM_CXVSCROLL);
         if(panMax)barH=GetSystemMetrics(SM_CYHSCROLL);
     }
     int room=MulDiv(h-STRIP-logHeight-barH-TOPBAR,10,zoom);
-    int wide=MulDiv(w-LEFT_PANEL-RIGHT_PANEL-barW,10,zoom);
+    int wide=MulDiv(w-PLATE_LEFT-RIGHT_PANEL-barW,10,zoom);
     if(follow&&!setup&&!assembly){
         int at=16+high+top+inset+rows[s.staff]+(!s.preview?scaled(s.staff,5*(pitchCenter(s.staff,s.t)-s.pitch)):0);
         if(at-78<scrollY)scrollY=at-78;
         if(at+78>room+scrollY)scrollY=at+78-room;
     }
     follow=0;scrollY=max(0,min(scrollY,scrollMax));panX=max(0,min(panX,panMax));
-    int ox=MulDiv(LEFT_PANEL,10,zoom)+max(16,(wide-pw)/2)-panX,oy=MulDiv(TOPBAR,10,zoom)+max(16,(room-ph)/2)-scrollY+high;
+    int ox=MulDiv(PLATE_LEFT,10,zoom)+max(16,(wide-pw)/2)-panX,oy=MulDiv(TOPBAR,10,zoom)+max(16,(room-ph)/2)-scrollY+high;
     if(assembly){
         int gutter=MulDiv(DIMENSION_GUTTER,10,zoom);
-        ox=MulDiv(LEFT_PANEL,10,zoom)+gutter+max(16,(wide-gutter-pw)/2)-panX;
+        ox=MulDiv(PLATE_LEFT,10,zoom)+gutter+max(16,(wide-gutter-pw)/2)-panX;
     }
     int left=ox+physical(paper.left),start=oy+top;
     int state=SaveDC(dc);
-    IntersectClipRect(dc,LEFT_PANEL,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-barH-logHeight);
-    box(0,TOPBAR,w,h,RGB(182,184,186));
+    IntersectClipRect(dc,PLATE_LEFT,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-barH-logHeight);
+    box(0,TOPBAR,w,h,DESK_GREY);
     SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
     box(ox+4,oy+4,pw,ph,RGB(110,110,110));box(ox,oy,pw,ph,PAPER);
     int uw=usableWidth(),uh=usableHeight();
@@ -622,12 +652,16 @@ static void scoreView(int w,int h){
     else {if(measuringInk)SetRectEmpty(&measuredInk);paintSystem(left,start+inset,MulDiv(h,10,zoom));}
     RestoreDC(dc,state);
     if(!assembly){
-        int st=SaveDC(dc);IntersectClipRect(dc,LEFT_PANEL,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH);
+        int st=SaveDC(dc);IntersectClipRect(dc,PLATE_LEFT,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH);
         drawGuides(w,h-STRIP-logHeight-barH);RestoreDC(dc,st);handles();markHandles();signHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);staffHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);}
+    if(!assembly){
+        drawStaffIds(h-STRIP-logHeight-barH);
+        box(LEFT_PANEL,h-STRIP-logHeight-barH,staffGutter,barH,DESK_GREY);
+    }
     RECT corner={w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH,w-RIGHT_PANEL,h-STRIP-logHeight};
     FillRect(dc,&corner,GetSysColorBrush(COLOR_BTNFACE));
-    int cw=max(1,corner.left-LEFT_PANEL),ch=max(1,corner.top-TOPBAR);
-    placeScroll(hbar,LEFT_PANEL,corner.top,cw,barH,max(1,MulDiv(cw,10,zoom)),panMax,panX);
+    int cw=max(1,corner.left-PLATE_LEFT),ch=max(1,corner.top-TOPBAR);
+    placeScroll(hbar,PLATE_LEFT,corner.top,cw,barH,max(1,MulDiv(cw,10,zoom)),panMax,panX);
     placeScroll(vbar,corner.left,TOPBAR,barW,ch,max(1,MulDiv(ch,10,zoom)),scrollMax,scrollY);
     drawConsole(w,h);
 }
@@ -973,7 +1007,7 @@ static void toolbarZoom(HWND win,int id){
         DestroyMenu(pop);if(!target)return;
     }
     if(target==100){target=zoomFit;panX=scrollY=follow=0;}
-    else zoomAt(win,target,(r.right+LEFT_PANEL-RIGHT_PANEL)/2,(r.bottom-STRIP-logHeight+TOPBAR)/2);
+    else zoomAt(win,target,(r.right+PLATE_LEFT-RIGHT_PANEL)/2,(r.bottom-STRIP-logHeight+TOPBAR)/2);
     zoom=max(1,min(48,target));if(assembly)assemblyZoom=zoom-zoomFit;
     InvalidateRect(win,NULL,FALSE);
 }
@@ -1023,6 +1057,12 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if((msg==WM_KEYDOWN&&wp==VK_F1)||(msg==WM_COMMAND&&!lp&&wp==VK_F1)){
         if(msg==WM_COMMAND||!(lp&(1L<<30)))commandGuide(win);
         return 0;
+    }
+    if(!assembly&&!boxDragging&&(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK)&&
+        (short)LOWORD(lp)>=LEFT_PANEL&&(short)LOWORD(lp)<PLATE_LEFT&&
+        (short)HIWORD(lp)>=TOPBAR){
+        RECT r;GetClientRect(win,&r);
+        if((short)HIWORD(lp)<r.bottom-STRIP-logHeight)return 0;
     }
     if(boxDragging&&boxMessage(win,msg,wp,lp))return 0;
     if(inspectorMessage(win,msg,wp,lp))return 0;
@@ -1088,7 +1128,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     case WM_RBUTTONUP:{
         if(setup||dragging||markDrag||signDragging)return 0;
         POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};
-        if(pt.y<TOPBAR||pt.y>=client.bottom-STRIP-logHeight-barH||pt.x<LEFT_PANEL||pt.x>=client.right-RIGHT_PANEL-barW)return 0;
+        if(pt.y<TOPBAR||pt.y>=client.bottom-STRIP-logHeight-barH||pt.x<PLATE_LEFT||pt.x>=client.right-RIGHT_PANEL-barW)return 0;
         if(!ranged()){
             signStaff=-1;
             dropStaffChoice();
@@ -1115,7 +1155,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     case WM_LBUTTONDOWN:{
         int mx=(short)LOWORD(lp),my=(short)HIWORD(lp);
         if(my>=client.bottom-STRIP&&my<client.bottom-19){SetFocus(entry);return 0;}
-        if(mx<LEFT_PANEL||mx>=client.right-RIGHT_PANEL-barW||my<TOPBAR||my>=client.bottom-STRIP-logHeight-barH)return 0;
+        if(mx<PLATE_LEFT||mx>=client.right-RIGHT_PANEL-barW||my<TOPBAR||my>=client.bottom-STRIP-logHeight-barH)return 0;
         if(!setup){
             SetFocus(win);
             cycleHit=GetKeyState(VK_CONTROL)<0;
@@ -1474,7 +1514,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
            (wp==VK_ADD||wp==VK_SUBTRACT||wp==VK_OEM_PLUS||wp==VK_OEM_MINUS||wp=='0')){
             RECT r;GetClientRect(win,&r);
             int step=(wp==VK_ADD||wp==VK_OEM_PLUS)?1:-1;
-            zoomAt(win,wp=='0'?style.zoom:zoom+step*max(1,zoom/6),(r.right+LEFT_PANEL-RIGHT_PANEL)/2,(r.bottom-STRIP-logHeight-barH+TOPBAR)/2);
+            zoomAt(win,wp=='0'?style.zoom:zoom+step*max(1,zoom/6),(r.right+PLATE_LEFT-RIGHT_PANEL)/2,(r.bottom-STRIP-logHeight-barH+TOPBAR)/2);
             return 0;
         }
         if((wp=='S'||wp=='O')&&GetKeyState(VK_CONTROL)<0){
@@ -1610,6 +1650,14 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         barW=barH=0;SetBkMode(dc,TRANSPARENT);scoreView(r.right,r.bottom);
         paintOK=!glyphErrors && GetPixel(dc,systemX+scaled(0,zoom*2),hitY[0])==INK;
         chrome(r.right,r.bottom);paintInspector(win,r.right,r.bottom);
+        if(unattended&&probeStaffId){
+            staffPixel=(POINT){-1,-1};
+            for(int y=max(TOPBAR,hitY[0]-12);y<=hitY[0]+12&&staffPixel.x<0;y++)
+                for(int x=LEFT_PANEL;x<PLATE_LEFT;x++){
+                    COLORREF pixel=GetPixel(dc,x,y);
+                    if(pixel!=DESK_GREY&&pixel!=CLR_INVALID){staffPixel=(POINT){x,y};break;}
+                }
+        }
         BitBlt(out,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
         SelectObject(dc,old);DeleteObject(b);DeleteDC(dc);EndPaint(win,&ps);return 0;
     }
@@ -2005,6 +2053,17 @@ static int test(HWND win){
     CHECK(zoom==32&&panX>0&&scrollMax>0&&markVisible[0]);
     CHECK(barW>0&&barH>0);
     int px=panX,py=scrollY;
+    /* Probe the finished frame, including palette, at both pan limits. */
+    probeStaffId=1;panX=scrollY=follow=0;
+    SendMessageA(win,WM_PAINT,0,0);
+    CHECK(staffPixel.x>LEFT_PANEL&&staffPixel.x<PLATE_LEFT&&PLATE_LEFT<systemX);
+    static POINT idStart;idStart=staffPixel;
+    int firstY=hitY[0],firstX=systemX;
+    panX=panMax;SendMessageA(win,WM_PAINT,0,0);
+    CHECK(systemX<firstX&&staffPixel.x==idStart.x&&staffPixel.y==idStart.y);
+    scrollY=5;SendMessageA(win,WM_PAINT,0,0);
+    CHECK(hitY[0]<firstY&&staffPixel.x==idStart.x&&staffPixel.y-idStart.y==hitY[0]-firstY);
+    probeStaffId=0;panX=px;scrollY=py;
     SendMessageA(win,WM_HSCROLL,SB_BOTTOM,(LPARAM)hbar);
     SendMessageA(win,WM_VSCROLL,SB_BOTTOM,(LPARAM)vbar);
     SendMessageA(win,WM_PAINT,0,0);
