@@ -545,7 +545,13 @@ static void key(int k,int shift){
     if(s.preview){
         if(k==VK_SPACE){s.aligned=1;captureSpacing();notice="Respaced with current offsets";return;}
         if(k==VK_ESCAPE){cancelSpan();notice="Engrave    F3 for Input";return;}
-        if(k==VK_F3){dropStaffChoice();CopyMemory(&s,&draft,sizeof s);}
+        if(k==VK_F3){
+            /* Return to the edited source attack, not the old input caret.
+               Pending entry modifiers belong only to their original slot. */
+            int pitch=s.pitch;dropStaffChoice();CopyMemory(&s,&draft,sizeof s);
+            if(a!=s.staff||t!=s.t)s.chord=s.rest=s.pendingSign=s.dots=0;
+            s.staff=a;s.t=t;s.pitch=pitch;
+        }
         return;
     }
     if(k==UNDO_EDIT||k==REDO_EDIT){restore(k==REDO_EDIT);return;}
