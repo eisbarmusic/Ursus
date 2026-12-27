@@ -142,7 +142,10 @@ static void restorePage(HWND win,int redo){
     sliceCount=q->count;sliceIndex=q->index;pageOverride=q->view;pageTexts=q->texts;pageTextIndex=-1;
     CopyMemory(slices,q->slot,sizeof slices);CopyMemory(placements,q->place,sizeof placements);
     *q=old;
-    for(int i=0;i<sliceCount;i++)if(slices[i].data==active){sliceIndex=i;break;}
+    /* Undoing removal restores the deleted selection, not the
+       neighbour selected by the removal. Reorders follow identity. */
+    if(sliceCount<=old.count)
+        for(int i=0;i<sliceCount;i++)if(slices[i].data==active){sliceIndex=i;break;}
     if(changedOrder)rangeSlice=-1;
     if(redo){pageHead=(pageHead+1)%32;pagePast++;pageFuture--;}
     else{pagePast--;pageFuture++;}
