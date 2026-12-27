@@ -358,6 +358,9 @@ static Positions *freezePositions(void){
 static int restorePositions(int origin){
     Positions *p=painting;
     if(!p)return 0;
+    /* Frozen X coordinates include the displacement. Rebuild the matching
+       voice offsets for the accidental columns of this slice. */
+    resolveColumns();
     overflow=p->extra;crowding=p->shortage;
     for(int a=0;a<cfg.count;a++){
         for(int b=0;b<=cfg.bars;b++)lines[a][b]=origin+p->bar[a][b];

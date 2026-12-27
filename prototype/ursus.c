@@ -1779,9 +1779,10 @@ static int testDisplayStaff(HWND win){
     b->dur=512;b->n=1;b->p[0]=28;b->stem=1;
     c->dur=512;c->n=1;c->p[0]=26;c->stem=1;c->accidental[0]=0xe261;
     preview();s.staff=s.t=0;s.pitch=22;zoom=10;panX=scrollY=0;
-    layout(100,900);CHECK(voiceShift(1,0)==5);
+    layout(100,900);CHECK(voiceShift(0,0)==5&&!voiceShift(1,0));
     line(win,"XST D 1 3");CHECK(memberStaff(0,a,0)==2&&memberStaff(0,a,1)==2&&memberStaff(0,a,2)==0);
     CHECK(draft.notes[0][0].n==3&&a->dur==512&&c->n==1&&!a->beamEnd);
+    layout(100,900);CHECK(voiceShift(1,0)==5&&voiceShift(0,0)==5);
     line(win,"XST E NOTE");CHECK(memberStaff(0,a,1)==4&&memberStaff(0,a,0)==2);
     SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(memberStaff(0,a,1)==2);
     SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(memberStaff(0,a,1)==4);
@@ -1796,7 +1797,7 @@ static int testDisplayStaff(HWND win){
     CHECK(found);
     static WCHAR folder[MAX_PATH],file[MAX_PATH];
     CHECK(GetTempPathW(MAX_PATH,folder)&&GetTempFileNameW(folder,L"urs",0,file));
-    CHECK(saveProject(file)&&slices[0].data->version==23&&openProject(file)&&DeleteFileW(file));
+    CHECK(saveProject(file));CHECK(slices[0].data->version==23);CHECK(openProject(file));CHECK(DeleteFileW(file));
     preview();CHECK(memberStaff(0,a,1)==4&&memberStaff(0,a,0)==2);
     s.staff=s.t=0;line(win,"XST HOME");CHECK(!movedEvent(a));
     for(int direction=-1;direction<=1;direction+=2){
