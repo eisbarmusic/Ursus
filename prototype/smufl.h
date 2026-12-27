@@ -7,7 +7,7 @@ typedef DWORD (WINAPI *GlyphIndices)(HDC,LPCWSTR,int,LPWORD,DWORD);
 static int alternateBraces;
 /* Distances above and below the glyph origin in 1/20 sp. */
 static int staffInkDX;
-static int digitBottom[10],headRight[GLYPH_METRICS_COUNT],headLeft[GLYPH_METRICS_COUNT],measureHead,headInk;
+static int meterAdvance[11],digitBottom[10],headRight[GLYPH_METRICS_COUNT],headLeft[GLYPH_METRICS_COUNT],measureHead,headInk;
 /* Measure descents in thousandths of an em. A screen-size measurement
    would round away the fractions that matter in vector output. */
 static void measureDigits(HDC screen){
@@ -91,6 +91,10 @@ static int loadMusic(void){
         }
         if(ok){
             SIZE size;
+            for(int j=0;j<=10;j++){
+                WCHAR code=0xe080+j;
+                if(GetTextExtentPoint32W(screen,&code,1,&size))meterAdvance[j]=size.cx;
+            }
             for(int j=0;j<3;j++){
                 WCHAR code=0xe0a2+j;
                 if(GetTextExtentPoint32W(screen,&code,1,&size)&&size.cx>0)chordHeadAdvance[j]=size.cx;

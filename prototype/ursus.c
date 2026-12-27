@@ -106,6 +106,40 @@ static int inkWidth(WCHAR c,int fallback){
     int v=headRight[c-0xe000]-headLeft[c-0xe000];return v>0?(v+3)/4:fallback;
 }
 static int digitsWidth(int n){return inkWidth(0xe080+n%10,14)+(n>=10?inkWidth(0xe081,14):0);}
+/* Measure the ink either side of the centre used by staffMeter.
+   Include the advance between digits, but not the outer side bearings. */
+static void meterExtent(int n,int *left,int *right){
+    int last=n<0?10:n%10,first=n>=10?1:last;
+    int w=meterAdvance[last],prefix=n>=10?meterAdvance[1]:0;
+    int start=-(w+prefix)/2;
+    int l=start+inkLeft(0xe080+first);
+    int r=start+prefix+inkLeft(0xe080+last)+inkWidth(0xe080+last,w?w:14);
+    *left=min(*left,l);*right=max(*right,r);
+}
+static CourtesyPlan courtesyPlan(int a,Signature q){
+    CourtesyPlan p={0};
+    KeyPlan k=keyPlan(a,cfg.bars,q);
+    int x=COURTESY_GAP;
+    int key=(k.naturals||k.signs)&&reserves(q,2)&&!staffNeglected(a,SC_KEY,SC_NEXT);
+    int meter=q.num&&reserves(q,1)&&!staffNeglected(a,SC_TIME,SC_NEXT);
+    p.natural=x-inkLeft(0xe261);
+    if(k.naturals)x+=(k.naturals-1)*KEY_STEP+inkWidth(0xe261,6);
+    if(k.signs&&k.naturals)x+=COURTESY_GAP;
+    WCHAR code=k.value>0?0xe262:0xe260;
+    p.key=x-inkLeft(code);
+    if(k.signs)x+=(k.signs-1)*KEY_STEP+inkWidth(code,9);
+    if(key)x+=staffExtra(a,SC_KEY,SC_NEXT,1)+COURTESY_GAP;
+    else x=COURTESY_GAP;
+    if(q.num){
+        int l=0,r=0;
+        if(q.common)meterExtent(-1,&l,&r);
+        else{meterExtent(q.num,&l,&r);meterExtent(q.den,&l,&r);}
+        p.meter=x-l;
+        if(meter)x+=r-l+staffExtra(a,SC_TIME,SC_NEXT,1)+COURTESY_GAP;
+    }
+    p.width=key||meter?x:0;
+    return p;
+}
 static int measureHeadColumns(void){
     int clef=0,key=0,meter=0,pad=0,extra=0;
     for(int a=0;a<cfg.count;a++)if(!merged(a)){
@@ -242,18 +276,22 @@ static void drawStaff(int a,int x,int y,int right){
             Event change={0};change.clef=cfg.next[a].clef;
             smallClef(a,t,0,y,&change);clef=change.clef-1;
         }
-        int left=local(a,lines[a][b]+rules[cfg.rule[a][b]].width)+11;
+        int edge=local(a,lines[a][b]+rules[cfg.rule[a][b]].width);
+        CourtesyPlan plan={0};
+        if(final)plan=courtesyPlan(a,q);
+        int left=edge+(final?plan.natural:11);
         if(q.key&&reserves(q,2)){
             KeyPlan k=keyPlan(a,b,q);
-            for(int j=0;j<k.naturals;j++,left+=12)
-                if(!(q.hidden&2))staffGlyph((StaffRef){slot,a,SC_KEY,j+1},t,left,y-5*keyStep(clef,k.oldKey,k.first+j),0xe261,1,100);
-            if(k.naturals&&k.signs)left+=6;
-            for(int j=0;j<k.signs;j++,left+=12)
-                if(!(q.hidden&2))staffGlyph((StaffRef){slot,a,SC_KEY,k.naturals+j+1},t,left,y-5*keyStep(clef,k.value,j),k.value>0?0xe262:0xe260,1,100);
+            for(int j=0;j<k.naturals;j++,left+=KEY_STEP)
+                if(!(q.hidden&2))staffGlyph((StaffRef){slot,a,SC_KEY,j+1},t,left,y-5*keyStep(clef,k.oldKey,k.first+j),0xe261,!final,100);
+            if(final)left=edge+plan.key;
+            else if(k.naturals&&k.signs)left+=CANCEL_STEP-KEY_STEP;
+            for(int j=0;j<k.signs;j++,left+=KEY_STEP)
+                if(!(q.hidden&2))staffGlyph((StaffRef){slot,a,SC_KEY,k.naturals+j+1},t,left,y-5*keyStep(clef,k.value,j),k.value>0?0xe262:0xe260,!final,100);
             if(k.signs||k.naturals)left+=8;
         }
         if(q.num&&!(q.hidden&1)){
-            staffMeter(a,slot,t,left+9,y,q.common,q.num,q.den);
+            staffMeter(a,slot,t,final?edge+plan.meter:left+9,y,q.common,q.num,q.den);
         }
     }
     }
@@ -3171,7 +3209,26 @@ static int test(HWND win){
     CHECK(nmarks==2&&marks[0].edge==-1&&marks[1].edge==1);
     line(win,"FSL NEXT");line(win,"DIM 0");line(win,"LIN NEXT");CHECK(nmarks==5);
     preview();layout(100,1450);
-    CHECK(lines[0][6]==1450-rules[0].width-scaled(0,96));
+    {
+        Signature next=cfg.next[0].sig;
+        CourtesyPlan both=courtesyPlan(0,next);
+        CHECK(lines[0][6]==1450-rules[0].width-scaled(0,both.width));
+        CHECK(both.width<96);
+        Signature timeOnly=next;timeOnly.key=0;
+        Signature cancelOnly=next;cancelOnly.num=0;
+        int meter=changeWidth(0,6,timeOnly),cancel=changeWidth(0,6,cancelOnly);
+        CHECK(cancel==10+2*12+inkWidth(0xe261,6));
+        CHECK(magnitude(meter-10-max(digitsWidth(3),digitsWidth(8)))<=1);
+        CHECK(both.width==meter+cancel-5);
+        timeOnly.num=12;CHECK(changeWidth(0,6,timeOnly)>meter);
+        timeOnly.common=1;CHECK(changeWidth(0,6,timeOnly)==inkWidth(0xe08a,24)+10);
+        timeOnly.hidden=1;CHECK(!changeWidth(0,6,timeOnly));
+        timeOnly.hidden=5;CHECK(changeWidth(0,6,timeOnly)==inkWidth(0xe08a,24)+10);
+        cancelOnly.key=10;CourtesyPlan replace=courtesyPlan(0,cancelOnly);
+        int first=replace.natural+inkLeft(0xe261),last=replace.key+inkLeft(0xe262);
+        CHECK(first==5&&last-(first+24+inkWidth(0xe261,6))==5);
+        CHECK(replace.width-last-12-inkWidth(0xe262,9)==5);
+    }
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(markVisible[0]&&markVisible[1]&&markVisible[4]);
     CHECK(bases[1][4].x-bases[0][1].x==outgoingX[0]-incomingX[0]);

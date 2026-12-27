@@ -90,11 +90,16 @@ static int keyStep(int clef,int key,int i){
     int shift=clef==C_BA?-2:clef==C_AL?-1:clef==C_TE?1:0;
     return (key>0?sharp[i]:flat[i])+shift;
 }
+/* Local tenths of a staff space. The same plan drives fitting and ink. */
+enum { COURTESY_GAP=5, KEY_STEP=12, CANCEL_STEP=13 };
+typedef struct {int width,natural,key,meter;} CourtesyPlan;
+static CourtesyPlan courtesyPlan(int a,Signature q);
 static int changeWidth(int a,int b,Signature q){
+    if(b==cfg.bars)return courtesyPlan(a,q).width;
     KeyPlan k=keyPlan(a,b,q);
     int count=k.naturals+k.signs;
-    int width=count?12*count+8+(k.naturals&&k.signs?6:0):0;
-    int at=b==cfg.bars?SC_NEXT:b;
+    int width=count?KEY_STEP*count+8+(k.naturals&&k.signs?CANCEL_STEP-KEY_STEP:0):0;
+    int at=b;
     if(staffNeglected(a,SC_KEY,at))width=0;
     if(staffNeglected(a,SC_TIME,at))q.num=0;
     int extra=width&&reserves(q,2)?staffExtra(a,SC_KEY,at,1):0;
@@ -466,7 +471,7 @@ static void fitMusic(int left,int right,int openingFlex){
     int strip=0;
     for(int k=0;k<cfg.count;k++)if(!merged(k)){
         int width=changeWidth(k,cfg.bars,cfg.next[k].sig);
-        if(width)strip=max(strip,scaled(k,width+10));
+        if(width)strip=max(strip,scaled(k,width));
     }
     static int reach[2][LIMIT+1],preRule[LIMIT+1],barPad[LIMIT+1];
     static int headLeft[LIMIT+1],stacked[LIMIT+1],lead[LIMIT+1],trail[LIMIT+1];
