@@ -1,35 +1,25 @@
-/* Temporary monochrome proof from the Windows print path for review. */
-static void studyProof(HWND win){
-    static char row[600000];
-    const char *alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    int saveZoom=zoom;zoom=10;
-    HDC screen=GetDC(win),dest=CreateCompatibleDC(screen);
-    BITMAPINFO info={0};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth=1200;info.bmiHeader.biHeight=-1700;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
-    DWORD *pixels=NULL;
-    HBITMAP bmp=CreateDIBSection(screen,&info,DIB_RGB_COLORS,(void **)&pixels,NULL,0);
-    if(bmp){
-        HGDIOBJ old=SelectObject(dest,bmp);
-        PatBlt(dest,0,0,1200,1700,WHITENESS);
-        outputMusic(dest,0,1,physical(paper.left),physical(paper.top));
-        GdiFlush();
-        int n=0;
-        for(int y=0;y<1700;y++){
-            int start=n;row[n++]=':';
-            row[n++]=alphabet[y>>6];row[n++]=alphabet[y&63];
-            int dark=0;
-            for(int x=0;x<=1200;x++){
-                int ink=x<1200&&(pixels[1200*y+x]&255)<160;
-                if(ink!=dark){row[n++]=alphabet[x>>6];row[n++]=alphabet[x&63];dark=ink;}
-            }
-            if(n==start+3)n=start;
-            if(n>590000)break;
-        }
-        row[n++]='\r';row[n++]='\n';
-        DWORD bytes;WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),row,n,&bytes,NULL);
-        SelectObject(dest,old);DeleteObject(bmp);
+/* Exercise the full staff and bar limits without relying on a display
+   large enough to put 52 staves on screen at once. */
+static int testCapacity(void){
+    clearSlices();cfg=initial;cfg.count=STAVES;cfg.bars=6;reset();
+    int duration=WHOLE/16;
+    for(int a=0;a<STAVES;a++)for(int t=0;t<endOf(a);t+=duration){
+        Event *e=s.notes[a]+t;
+        e->dur=duration;e->n=MAXNOTES;
+        for(int j=0;j<MAXNOTES;j++)e->p[j]=18+(a+t/duration)%12+2*j;
+        if(t%WHOLE==0)e->accidental[0]=0xe262;
     }
-    DeleteDC(dest);ReleaseDC(win,screen);zoom=saveZoom;
+    Event *last=&s.notes[STAVES-1][6*WHOLE-duration];
+    last->countGrace=MAX_GRACE;
+    for(int g=0;g<MAX_GRACE;g++)last->grace[g]=(Grace){24+g,4,0,0,0};
+    last->small[MAX_GRACE-1].dots=1;last->dotX[MAX_GRACE]=-20;
+    routeMembers(last,1-STAVES,1u<<(MAXNOTES-1));
+    DWORD size;Project *p=packSlice(&size);
+    CHECK(p&&p->version==24&&p->count==STAVES*6*16&&validProject(p,size));
+    unpackSlice(p);GlobalFree(p);
+    CHECK(last->dotX[MAX_GRACE]==-20&&last->display[MAXNOTES-1]==1-STAVES);
+    CHECK(last->n==MAXNOTES&&tail(STAVES-1)==6*WHOLE);
+    clearSlices();return 0;
 }
 /* Original two-staff study. Use the editor's duration, command and
    selection paths, then exercise the packed score, not just the canvas. */
@@ -114,6 +104,7 @@ static int testStudy(HWND win){
     moveMember(1);CHECK(a[512].p[0]==pitch+1);
     switchWorkspace(win,VK_F2);CHECK(setup);
     line(win,"GAP A 11");switchWorkspace(win,VK_F4);
+    CHECK(cfg.gaps[0]==110);
     CHECK(s.preview&&!setup&&a[512].p[0]==pitch+1&&a[512].dotX[0]==dx);
     s.staff=0;s.t=WHOLE;line(win,"SEL 1");CHECK(chordStaff==0);
     switchWorkspace(win,VK_F5);CHECK(assembly&&chordStaff<0&&pageCount==1);
@@ -131,6 +122,7 @@ static int testStudy(HWND win){
     line(win,"SLC 1");CHECK(sliceIndex==0&&a[512].p[0]==pitch+1);
     switchWorkspace(win,VK_F3);s.staff=0;s.t=512;s.pitch=pitch+1;moveMember(-1);
     switchWorkspace(win,VK_F2);line(win,"GAP A 10");switchWorkspace(win,VK_F4);
+    CHECK(cfg.gaps[0]==100);
     CHECK(a[512].p[0]==pitch&&a[512].dotX[0]==dx);
     assemblyMode(win,1);CHECK(assembly&&pageCount==1);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
@@ -142,6 +134,5 @@ static int testStudy(HWND win){
         CHECK(f!=INVALID_HANDLE_VALUE&&GetFileSize(f,NULL)>4096);
         CloseHandle(f);CHECK(DeleteFileW(file));
     }
-    studyProof(win);
-    assemblyMode(win,0);clearSlices();return 0;
+    assemblyMode(win,0);return testCapacity();
 }
