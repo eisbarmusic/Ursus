@@ -126,7 +126,7 @@ static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int op
             if(edit->slash!=p.slash&&owner>=0){
                 for(int i=owner;i<=host->small[owner].end;i++)host->grace[i].slash=edit->slash;
             }else host->grace[j].slash=edit->slash;
-            host->small[j].dots=edit->dots;host->small[j].hidden=!!edit->hidden;
+            host->small[j].dots=edit->dots;if(!edit->dots)host->dotX[j+1]=0;host->small[j].hidden=!!edit->hidden;
             host->graceNeglect=(host->graceNeglect&~(1<<j))|((edit->hidden==NEGLECT)<<j);
             host->small[j].x=x;host->small[j].tip=y;host->grace[j].cue=cue;
             host->grace[j].pitch=s.pitch=edit->pitch;host->grace[j].level=8-edit->value;
@@ -169,7 +169,7 @@ static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int op
             }
             if(!s.preview&&p.member>=0&&p.pitch!=edit->pitch)s.pitch=at->p[p.member]=edit->pitch;
             if(!s.preview&&(edit->value!=p.value||edit->dots!=p.dots)){
-                at->dots=edit->dots;
+                at->dots=edit->dots;if(!edit->dots)at->dotX[0]=0;
                 at->dur=at->written=(16<<(edit->value-1))*(2*(1<<at->dots)-1)/(1<<at->dots);
                 s.aligned=0;
             }

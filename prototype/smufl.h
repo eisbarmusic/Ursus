@@ -131,8 +131,21 @@ static void glyph(int x,int baseline,WCHAR c,COLORREF color){
 static void centered(int x,int y,WCHAR c,COLORREF color){
     glyph(x-advance(c)/2,y,c,color);
 }
-static void drawDots(int x,int y,int n){
-    for(int i=0;i<n;i++)centered(x+6*i,y,0xe1e7,INK);
+static void drawDots(int a,int t,int g,int x,int y,int n){
+    if(!n)return;
+    int screen=s.preview&&!setup&&!assembly&&!printingScore&&!vectorMode;
+    int active=screen&&dotActive(a,t,g);
+    int dx=active&&dotDragging?dotPreview:s.notes[a][t].dotX[g];
+    int state=0;
+    if(dx){state=SaveDC(dc);OffsetViewportOrgEx(dc,deviceScale(dx,4),0,NULL);}
+    for(int i=0;i<n;i++){
+        centered(x+6*i,y,0xe1e7,active?TEAL:INK);
+        if(screen&&dotCount<8192){
+            POINT p={x+6*i,y};LPtoDP(dc,&p,1);
+            dotHits[dotCount++]=(DotHit){a,t,g,p,max(3,deviceScale(3,1))};
+        }
+    }
+    if(state)RestoreDC(dc,state);
 }
 static int beamStart,beamUp,beamLast;
 static int staffX(int a,int t){return local(a,xpos[a][t]);}
@@ -372,7 +385,7 @@ static void graceRun(int a,int t,Event *e){
                 glyph(sx,z,sign,INK);recordSign(a,t,MAXNOTES+i,sx,z,sw);
             }
         ghost=q.hidden;
-        if(visible&&q.dots)WITH_INK(objectKey(MASK_NOTE,a,t,i+1),e->graceExempt&(1<<i))drawDots(left+w+2,z%10?z:z-5,q.dots);
+        if(visible&&q.dots)WITH_INK(objectKey(MASK_NOTE,a,t,i+1),e->graceExempt&(1<<i))drawDots(a,t,i+1,left+w+2,z%10?z:z-5,q.dots);
         int owner=graceOwner(e,i);
         POINT pt={stem,z+(top-z)*2/3};
         LPtoDP(dc,&pt,1);pt.y+=deviceScale(q.tip,4);
@@ -460,7 +473,7 @@ static void event(int a,int t,int x,int y,Event *e){
         y+=restY(a,e);
         if(!e->hidden||shadows())WITH_INK(objectKey(MASK_REST,a,t,0),e->exempt){
             ghost=e->hidden;centered(x,y-(level==0?10:0),REST_GLYPH+level,INK);
-            drawDots(x+advance(REST_GLYPH+level)/2+5,y-5,e->dots);ghost=0;
+            drawDots(a,t,0,x+advance(REST_GLYPH+level)/2+5,y-5,e->dots);ghost=0;
         }
         return;
     }
@@ -537,7 +550,7 @@ static void event(int a,int t,int x,int y,Event *e){
             int row=z-((pitchCenter(b,t)-e->p[i])%2?0:MulDiv(5,staffSpace(b),staffSpace(a)));
             for(int j=0;j<i;j++)if(dotRows[j]==row){row+=10;j=-1;}
             dotRows[i]=row;
-            drawDots(rightmost+width+5,row,e->dots);
+            drawDots(a,t,0,rightmost+width+5,row,e->dots);
         }
     }
     if(first||second||e->trem>0)WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt){

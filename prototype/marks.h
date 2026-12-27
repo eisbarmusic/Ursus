@@ -231,7 +231,7 @@ static void removeGraceAt(int j){
         e->small[j+1].end=e->small[j].end;e->small[j+1].stem=e->small[j].stem;
     }
     for(int i=j;i+1<e->countGrace;i++){
-        e->grace[i]=e->grace[i+1];e->small[i]=e->small[i+1];
+        e->grace[i]=e->grace[i+1];e->small[i]=e->small[i+1];e->dotX[i+1]=e->dotX[i+2];
     }
     unsigned mask=(1u<<j)-1,signMask=(1u<<(16+2*j))-1;
     unsigned signBits=(1u<<(8+j))-1;
@@ -240,7 +240,7 @@ static void removeGraceAt(int j){
     e->graceNeglect=(e->graceNeglect&mask)|((e->graceNeglect>>1)&~mask);
     e->graceExempt=(e->graceExempt&mask)|((e->graceExempt>>1)&~mask);
     e->graceBeamHidden=(e->graceBeamHidden&mask)|((e->graceBeamHidden>>1)&~mask);
-    e->small[--e->countGrace]=(GraceEdit){0};
+    e->dotX[e->countGrace]=0;e->small[--e->countGrace]=(GraceEdit){0};
     for(int i=0;i<e->countGrace;i++){
         GraceEdit *q=e->small+i;
         if(q->end&&q->end>=j)q->end=q->end>i+1?q->end-1:0;
@@ -325,7 +325,7 @@ static void copySelection(void){
             graceClip.graceNeglect|=((e->graceNeglect>>i)&1)<<(i-first);
             graceClip.graceExempt|=((e->graceExempt>>i)&1)<<(i-first);
             graceClip.graceBeamHidden|=((e->graceBeamHidden>>i)&1)<<(i-first);
-            graceClip.small[i-first]=q;graceClip.grace[i-first]=e->grace[i];graceClip.countGrace++;
+            graceClip.dotX[i-first+1]=e->dotX[i+1];graceClip.small[i-first]=q;graceClip.grace[i-first]=e->grace[i];graceClip.countGrace++;
         }
         for(int i=0;i<nmarks;i++){
             Mark m=marks[i];
@@ -469,7 +469,7 @@ static int pasteSelection(void){
             e->graceNeglect|=((graceClip.graceNeglect>>i)&1)<<(offset+i);
             e->graceExempt|=((graceClip.graceExempt>>i)&1)<<(offset+i);
             e->graceBeamHidden|=((graceClip.graceBeamHidden>>i)&1)<<(offset+i);
-            e->small[offset+i]=q;e->grace[offset+i]=graceClip.grace[i];
+            e->dotX[offset+i+1]=graceClip.dotX[i+1];e->small[offset+i]=q;e->grace[offset+i]=graceClip.grace[i];
         }
         e->countGrace+=graceClip.countGrace;
         for(int i=0;i<clipMarkCount;i++){

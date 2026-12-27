@@ -95,3 +95,50 @@ static int signKey(int k,int shift){
     else return 0;
     return 1;
 }
+
+/* One horizontal adjustment per attack keeps every row and every
+   successive augmentation dot in the same column pattern. */
+typedef struct {int a,t,g;POINT center;int radius;} DotHit;
+static DotHit dotHits[8192];
+static int dotCount,dotA=-1,dotT,dotG,dotDragging,dotStart,dotOrigin,dotPreview;
+static int dotActive(int a,int t,int g){
+    return dotA==a&&dotT==t&&dotG==g&&s.staff==a&&s.t==t&&graceAt()==g&&s.preview&&!setup;
+}
+static int setDotOffset(int a,int t,int g,int value){
+    if(!s.preview||setup||a<0||a>=cfg.count||t<0||t>=endOf(a)||value<-3200||value>3200)return 0;
+    Event *e=s.notes[a]+t;
+    if(g<0||g>e->countGrace||!(g?e->small[g-1].dots:e->dots))return 0;
+    if(e->dotX[g]==value)return 1;
+    if(!saveBatch(a))return 0;
+    e->dotX[g]=draft.notes[a][t].dotX[g]=value;
+    return 1;
+}
+static int hitDots(int x,int y){
+    if(!s.preview||setup)return 0;
+    int best=-1,cost=0;
+    for(int i=0;i<dotCount;i++){
+        DotHit *q=dotHits+i;
+        int dx=magnitude(x-q->center.x),dy=magnitude(y-q->center.y);
+        if(dx<=q->radius&&dy<=q->radius&&(best<0||dx+dy<cost)){best=i;cost=dx+dy;}
+    }
+    if(best<0)return 0;
+    DotHit q=dotHits[best];
+    selectMark(-1);tupleStaff=-1;noteFocus=1;
+    s.staff=dotA=q.a;s.t=dotT=q.t;focusAt(dotG=q.g);
+    dotStart=x;dotPreview=dotOrigin=s.notes[q.a][q.t].dotX[q.g];dotDragging=1;
+    notice="Augmentation dots    Drag or Left/Right    Home resets    Esc exits";
+    return 1;
+}
+static int dotKey(int k){
+    if(dotA<0)return 0;
+    if(dotActive(dotA,dotT,dotG)){
+        if(k==VK_LEFT||k==VK_RIGHT||k==VK_HOME){
+            int step=grid?grid:4,x=s.notes[dotA][dotT].dotX[dotG];
+            setDotOffset(dotA,dotT,dotG,k==VK_HOME?0:limitSign(x+(k==VK_LEFT?-step:step)));
+            return 1;
+        }
+        if(k==VK_ESCAPE||k==VK_RETURN){dotA=-1;notice="";return 1;}
+        if(k==VK_CONTROL||k==VK_SHIFT||k==VK_SPACE)return 0;
+    }
+    dotA=-1;return 0;
+}

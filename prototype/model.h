@@ -154,6 +154,9 @@ typedef struct {
     unsigned short partVisibility,signExempt;
     /* Slice 23. Uniform events use cross, split chords use relative offsets. */
     signed char display[MAXNOTES];
+    /* Slice 24. Dot group X in local 1/40 sp. Zero indexes the
+       measured event, remaining entries follow grace attack order. */
+    short dotX[1+MAX_GRACE];
 } Event;
 typedef struct {
     Event notes[STAVES][LIMIT+1];
@@ -195,6 +198,7 @@ static void syncGrace(void){
         d->countGrace=e->countGrace;d->graceNeglect=e->graceNeglect;
         CopyMemory(d->grace,e->grace,sizeof e->grace);
         CopyMemory(d->small,e->small,sizeof e->small);
+        CopyMemory(d->dotX+1,e->dotX+1,MAX_GRACE*sizeof(short));
     }else s.aligned=0;
 }
 static void deleteGrace(int j);
@@ -404,7 +408,7 @@ static void put(int d,int repeat){
         int level=0;for(int v=d;v<WHOLE;v*=2)level++;
         if(graceMode==2&&!level){notice="A slashed grace needs a stem.";return;}
         save();
-        e->small[e->countGrace]=(GraceEdit){0};
+        e->small[e->countGrace]=(GraceEdit){0};e->dotX[e->countGrace+1]=0;
         e->grace[e->countGrace++]=(Grace){s.pitch,level,s.pendingSign?s.pendingSign-0xe260+1:0,graceMode==2,cueMode};
         s.pendingSign=s.aligned=0;notice="Grace added    Esc returns to measured entry";return;
     }
@@ -460,6 +464,7 @@ static void put(int d,int repeat){
     if(repeat){
         Event target=*e;int clef=e->clef;*e=*prior;
         ZeroMemory(&e->slot,sizeof e->slot);
+        e->dotX[0]=0;CopyMemory(e->dotX+1,target.dotX+1,MAX_GRACE*sizeof(short));
         e->countGrace=target.countGrace;CopyMemory(e->grace,target.grace,sizeof e->grace);CopyMemory(e->small,target.small,sizeof e->small);e->signVisibility=(e->signVisibility&65535u)|(target.signVisibility&0xffff0000u);e->graceNeglect=target.graceNeglect;e->graceExempt=target.graceExempt;e->graceBeamHidden=target.graceBeamHidden;e->clef=clef;e->beamEdge=e->beamHidden=e->beamEnd=0;e->adjustL=e->adjustR=0;ZeroMemory(e->signX,sizeof e->signX);
     }else if(!s.rest){
         if(j==e->n)e->n++;
@@ -549,7 +554,7 @@ static void key(int k,int shift){
         return;
     }
     if(graceMode&&(k==VK_OEM_PERIOD||k==VK_DECIMAL)&&e->countGrace){
-        save();GraceEdit *q=e->small+e->countGrace-1;q->dots=(q->dots+1)%5;s.aligned=0;return;
+        save();GraceEdit *q=e->small+e->countGrace-1;q->dots=(q->dots+1)%5;if(!q->dots)e->dotX[e->countGrace]=0;s.aligned=0;return;
     }
     if(graceMode&&(k==VK_TAB||k=='R'||k==VK_OEM_PERIOD||k==VK_DECIMAL)){notice="Esc ends grace entry.";return;}
     if(k==VK_OEM_PERIOD||k==VK_DECIMAL){dot(GetTickCount());return;}

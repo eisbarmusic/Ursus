@@ -3,7 +3,7 @@
 enum { P_STAFF=1,P_CLEF,P_RAS,P_GAP,P_X,P_Y,P_CUE,P_HIDE,P_STEM,P_SIGN,P_LENGTH,
     P_WEIGHT,P_CLEAR,P_SLASH,P_EXEMPT,P_WIDTH,P_HEIGHT,P_PATTERN,P_DASH,P_SPACE,
     P_START,P_END,P_FIT,P_DASHHOOK,P_OPEN,P_DIRECTION,P_REACH,P_GROUP_HIDE,P_GROUP_CUE,
-    P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_SHIFT_X,P_SHIFT_Y,P_PICKED=48,P_PICKED_SIGN,P_DEST=50,P_PART=60,P_TARGET=100 };
+    P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_SHIFT_X,P_SHIFT_Y,P_DOT_X,P_PICKED=48,P_PICKED_SIGN,P_DEST=50,P_PART=60,P_TARGET=100 };
 typedef struct {int id,value;const char *name,*choices;void (*dialog)(HWND);} Cell;
 static int setupStaff,gridFocus,gridRow;
 static Cell cells[48];
@@ -95,6 +95,7 @@ static const char *collectRows(void){
         return staffPartName(staffChoice);
     }
     row(P_X,beam?"Left end":"X offset",p.x,NULL);
+    if(note&&s.preview&&p.dots)row(P_DOT_X,"Dot X offset",e->dotX[p.g],NULL);
     if((!note&&p.type!=PT_SIGN)||rest||freeTip)row(P_Y,beam?"Right end":freeTip?"Stem tip":"Y offset",p.y,NULL);
     if(p.type==PT_SIGN){
         row(P_SIGN_FREE,"Tape exempt",(e->signExempt>>signMember)&1,boolList);
@@ -167,6 +168,7 @@ static int setCell(int id,int v){
         if(id==P_GAP)cfg.gaps[a]=v/4;
         pending=cfg;return 1;
     }
+    if(id==P_DOT_X)return current.type==PT_NOTE&&setDotOffset(current.a,current.t,current.g,v);
     if(id==P_PICKED)return chordStaff==s.staff&&v>=0&&v<cfg.count&&routeSelection(v,0);
     if(id==P_PICKED_SIGN){
         int a=s.staff;
