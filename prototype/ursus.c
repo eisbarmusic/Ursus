@@ -640,7 +640,9 @@ static void scoreView(int w,int h){
     }
     int left=ox+physical(paper.left),start=oy+top;
     int state=SaveDC(dc);
-    IntersectClipRect(dc,PLATE_LEFT,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-barH-logHeight);
+    /* During the tape measurement redraw, let GDI see ink beneath the
+       side panels. The panels and ID gutter are repainted over it below. */
+    IntersectClipRect(dc,measuringInk?0:PLATE_LEFT,TOPBAR,measuringInk?w:w-RIGHT_PANEL-barW,h-STRIP-barH-logHeight);
     box(0,TOPBAR,w,h,DESK_GREY);
     SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
     box(ox+4,oy+4,pw,ph,RGB(110,110,110));box(ox,oy,pw,ph,PAPER);
