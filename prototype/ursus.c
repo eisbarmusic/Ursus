@@ -1582,6 +1582,12 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             return 0;
         }
         if(wp==VK_F9||(wp>=VK_F2&&wp<=VK_F5)||wp==VK_F11)dropStaffChoice();
+        if(!setup&&!assembly&&s.preview&&!selecting&&!ranged()&&
+           ((wp==VK_TAB&&GetKeyState(VK_CONTROL)<0)||(wp==VK_F9&&GetKeyState(VK_SHIFT)<0))){
+            if(wp==VK_TAB)cycleNoteParts(GetKeyState(VK_SHIFT)<0);
+            else selectDots(s.staff,s.t,graceAt());
+            InvalidateRect(win,NULL,FALSE);return 0;
+        }
         if(dotKey(wp)||signKey(wp,GetKeyState(VK_SHIFT)<0)){InvalidateRect(win,NULL,FALSE);return 0;}
         if(wp!=VK_SHIFT&&wp!=VK_CONTROL&&wp!=VK_SPACE&&wp!=VK_F8&&wp!=VK_MENU&&wp!=VK_OEM_2&&wp!=VK_DIVIDE&&wp!='Z')signStaff=-1;
         if(wp==VK_F8){
@@ -1853,6 +1859,12 @@ static int testDotEditing(HWND win){
     SendMessageA(win,WM_KEYDOWN,VK_LEFT,0);CHECK(a->dotX[0]==30);
     SendMessageA(win,WM_KEYDOWN,VK_HOME,0);CHECK(!a->dotX[0]);
     SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);CHECK(dotA<0);
+    cycleNoteParts(0);CHECK(selectedMembers(0,0)==1);
+    cycleNoteParts(0);CHECK(selectedMembers(0,0)==2);
+    cycleNoteParts(0);CHECK(dotActive(0,0,0));
+    cycleNoteParts(0);CHECK(dotA<0&&chordStaff<0);
+    cycleNoteParts(1);CHECK(dotActive(0,0,0));dotKey(VK_ESCAPE);
+    focusAt(1);cycleNoteParts(0);CHECK(dotActive(0,0,1));dotKey(VK_ESCAPE);focusAt(0);
     collectRows();CHECK(setCell(P_DOT_X,-10)&&a->dotX[0]==-10);
     SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!a->dotX[0]);
     SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(a->dotX[0]==-10);

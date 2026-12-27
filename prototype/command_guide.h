@@ -167,6 +167,8 @@ static const GuideItem gestures[]={
     {6,"Shift+Left/Right","Extend selection","Or drag across notes"},
     {6,"F7","Cycle marks","Ctrl+F7 for local marks"},
     {4,"F6","Switch notes and beams","Engrave"},
+    {4,"Ctrl+Tab","Cycle note parts","Heads, accidentals, dots, whole event. Shift reverses."},
+    {4,"Shift+F9","Select augmentation dots","Left and Right nudge. Home resets."},
     {4,"Click a dot","Select augmentation dots","Drag or use Left/Right. Home resets. Esc exits."},
     {4,"F9","Select accidental","Tab cycles. Left and Right nudge. Home resets."},
     {4,"Ctrl+Left/Right","Move onset","Home resets"},

@@ -279,7 +279,7 @@ static int editGraceKey(int k,int shift){
         return 1;
     }
     if(k==VK_OEM_PERIOD||k==VK_DECIMAL){
-        if(saveBatch(s.staff)){e->small[j].dots=(e->small[j].dots+1)%5;syncGrace();}
+        if(saveBatch(s.staff)){e->small[j].dots=(e->small[j].dots+1)%5;if(!e->small[j].dots)e->dotX[j+1]=0;syncGrace();}
         return 1;
     }
     if(k==VK_TAB||k=='R'||k==VK_OEM_PERIOD||k==VK_DECIMAL||k==VK_RETURN)return 1;
