@@ -264,6 +264,7 @@ static void freeBatch(int slot){
 static int past,future,head;
 static DWORD dotTime,signTime;
 static int dotStaff=-1,dotOnset;
+static int dotA=-1; /* Engrave dot selection, separate from entry timing. */
 enum {UNDO_EDIT=800,REDO_EDIT};
 static void selectSign(int keyCode,DWORD now){
     WCHAR sign=keyCode=='0'?0xe261:keyCode==VK_OEM_MINUS?0xe260:0xe262;
@@ -284,7 +285,7 @@ static void reset(void){
     for(int i=0;i<64;i++)freeBatch(i);
     staffEdits.count=staffFrozen.count=0;dropStaffChoice();
     focusGrace=anchorGrace=graceMode=cueMode=0;resetMarks();ZeroMemory(&s,sizeof s);
-    clearEdits();anchor=dotStaff=-1;selecting=spanEdge=stemMode=0;s.pitch=center(0);
+    clearEdits();anchor=dotStaff=dotA=-1;selecting=spanEdge=stemMode=0;s.pitch=center(0);
     past=future=0;scrollY=0;follow=1;
     notice="Ready   /   Enter a pitch, then a duration";
 }

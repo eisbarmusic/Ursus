@@ -18,6 +18,9 @@ typedef struct {Slot slot[MAX_SLICES];Placement place[MAX_SLICES];int count,inde
 static PageState pageHistory[32];
 static Slot heldSlices[MAX_SLICES];
 static int heldCount;
+/* Layout paints by unpacking each system into the editor. Preserve the
+   source cursor separately and follow the same slot through reordering. */
+static int editorSlot,editorStaff,editorTick,editorPitch;
 static void holdSlices(void){
     heldCount=sliceCount;CopyMemory(heldSlices,slices,sizeof slices);
 }
@@ -299,12 +302,17 @@ static void assemblyMode(HWND win,int enter){
     rangeSlice=-1;pageTextIndex=pageOverride=dragText=-1;pageMessage=NULL;pageHead=pagePast=pageFuture=0;
     if(enter){
         if(!storeSlice()){notice="Unable to prepare Layout.";return;}
+        editorSlot=sliceIndex;editorStaff=s.staff;editorTick=s.t;editorPitch=s.pitch;
         holdSlices();editorZoom=zoom;assemblyZoom=0;assembly=1;listDirty=1;
         clearEdits();cancelSpan();selected=signStaff=-1;noteFocus=0;
         preparePages();recoverOffPage();
     }else{
+        int returning=editorSlot<heldCount&&heldSlices[editorSlot].data==slices[sliceIndex].data;
         releaseSlices();assembly=0;zoom=editorZoom;dragSlice=-1;
         unpackSlice(slices[sliceIndex].data);resetView();
+        if(returning&&editorStaff>=0&&editorStaff<cfg.count&&editorTick>=0&&editorTick<=endOf(editorStaff)){
+            s.staff=editorStaff;s.t=editorTick;s.pitch=editorPitch;
+        }
     }
     panX=scrollY=0;cmdWidth=0;
     if(win){SetWindowTextA(entry,"");SetFocus(win);InvalidateRect(win,NULL,FALSE);}

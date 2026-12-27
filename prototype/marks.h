@@ -159,7 +159,7 @@ static void resetMarks(void){
 }
 static int wholeGrip(int kind){return kind<=TIE?5:0;}
 static void selectMark(int i){
-    dropStaffChoice();
+    dotA=-1;dropStaffChoice();
     if(i>=0)focusGrace=0;
     clearMarked();if(i>=0)marked[i]=1;selected=i;handle=i>=0?wholeGrip(marks[i].kind):0;editA=-1;noteFocus=0;cancelSpan();
     if(i>=0){notice=s.preview?"Mark selected    Del removes    Tab handles    Arrows move    X flips    Esc deselects":"Mark selected    Del removes    F4 to adjust in Engrave";}
@@ -1172,6 +1172,21 @@ static int markCommand(const char *v,const char *original){
         if(!hi)addMark(kind,s.staff,first,first,code,txt);
     }else for(int t=first;t<=last;t++)if(s.notes[s.staff][t].dur)
         addMark(kind,s.staff,t,t,code,txt);
+    /* Initial placement only. A low slur launch can cross the top of
+       a new dynamic. Leave a little room for the rising shoulder and
+       the ascender. Existing scores and manual adjustments stay intact. */
+    if(kind==DYNAMIC&&s.preview)for(int i=old;i<nmarks;i++){
+        Mark *d=marks+i;int t=d->t,a=d->a;Event *e=s.notes[a]+t;
+        if(d->startGrace||!e->n||movedEvent(e)||voice(a))continue;
+        for(int j=0;j<old;j++){
+            Mark *q=marks+j;
+            if((q->kind!=SLUR&&q->kind!=FLAT)||q->a!=a||q->t!=t||q->side!=1||
+               q->startGrace||q->hidden||q->edge<0)continue;
+            int launch=4*(5*(pitchCenter(a,t)-nearPitch(e,0))+9)+q->delta[0].y+q->delta[1].y;
+            int extra=launch+4*22-4*50;
+            if(extra>0&&extra<=80)d->delta[0].y=max(d->delta[0].y,extra);
+        }
+    }
     if(nmarks>old)selectMark(nmarks-1);else notice="Select an event first.";
     return 1;
 }

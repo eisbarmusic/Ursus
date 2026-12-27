@@ -35,7 +35,7 @@ static void signHandles(int w,int h){
     }
 }
 static void selectAccidental(int a,int t,int j){
-    selected=editA=-1;noteFocus=0;cancelSpan();
+    dotA=selected=editA=-1;noteFocus=0;cancelSpan();
     s.staff=signStaff=a;s.t=signTimeIndex=t;signMember=j;
     focusAt(j>=MAXNOTES?1+j-MAXNOTES:0);
     if(j<MAXNOTES)s.pitch=s.notes[a][t].p[j];
@@ -100,7 +100,7 @@ static int signKey(int k,int shift){
    successive augmentation dot in the same column pattern. */
 typedef struct {int a,t,g;POINT center;int radius;} DotHit;
 static DotHit dotHits[8192];
-static int dotCount,dotA=-1,dotT,dotG,dotDragging,dotStart,dotOrigin,dotPreview;
+static int dotCount,dotT,dotG,dotDragging,dotStart,dotOrigin,dotPreview;
 static int dotActive(int a,int t,int g){
     return dotA==a&&dotT==t&&dotG==g&&s.staff==a&&s.t==t&&graceAt()==g&&s.preview&&!setup;
 }

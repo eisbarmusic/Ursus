@@ -406,7 +406,7 @@ static void switchWorkspace(HWND win,int k){
         if(k==VK_F11)return;
         assemblyMode(win,0);
     }
-    signStaff=-1;
+    dotA=signStaff=-1;
     int mode=workspace();
     if(setup&&stage!=COMMAND){lstrcpyA(feedback,"Finish the current prompt or press Esc first.");SetFocus(entry);InvalidateRect(win,NULL,FALSE);return;}
     if(k==VK_F2&&mode==1){SetFocus(entry);return;}

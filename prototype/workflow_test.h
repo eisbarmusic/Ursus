@@ -80,8 +80,11 @@ static int testStudy(HWND win){
         selectMark(-1);s.t=512;selectDots(0,s.t,0);dotKey(VK_RIGHT);dotKey(VK_ESCAPE);
         CHECK(a[512].dotX[0]>0);
         s.staff=1;studyRange(win,0,768,"BEM");studyRange(win,1024,1792,"BEM");
-        s.staff=0;studyRange(win,0,896,"SLR");studyRange(win,1024,1920,i%2?"DIM":"CRE");
+        /* Keep the two beams on the same side of this phrase. */
+        s.staff=0;s.t=512;line(win,"SU");
+        studyRange(win,0,896,"SLR");studyRange(win,1024,1920,i%2?"DIM":"CRE");
         selectMark(-1);s.t=0;line(win,i%2?"DYN mf":"DYN p");CHECK(nmarks==3);
+        if(i==1)CHECK(marks[2].delta[0].y>0);
         selectMark(-1);s.t=0;key(VK_SPACE,0);
         InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
         CHECK(!glyphErrors&&xpos[0][512]==xpos[1][512]&&lines[0][1]==lines[1][1]);
@@ -102,6 +105,33 @@ static int testStudy(HWND win){
             }
         }
     }
+    /* Interrupt a dot edit via the workspace buttons. Change the pitch
+       in Input, then visit Setup without finishing the engraving pass. */
+    Event *a=s.notes[0];
+    s.staff=0;s.t=512;s.pitch=a[512].p[0];int pitch=s.pitch,dx=a[512].dotX[0];
+    selectDots(0,512,0);switchWorkspace(win,VK_F3);
+    CHECK(!s.preview&&dotA<0&&s.t==512);
+    moveMember(1);CHECK(a[512].p[0]==pitch+1);
+    switchWorkspace(win,VK_F2);CHECK(setup);
+    line(win,"GAP A 11");switchWorkspace(win,VK_F4);
+    CHECK(s.preview&&!setup&&a[512].p[0]==pitch+1&&a[512].dotX[0]==dx);
+    s.staff=0;s.t=WHOLE;line(win,"SEL 1");CHECK(chordStaff==0);
+    switchWorkspace(win,VK_F5);CHECK(assembly&&chordStaff<0&&pageCount==1);
+    /* Reorder the current system, repaint, return to the same chord. */
+    CHECK(arrangeSlice(1,0));InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    switchWorkspace(win,VK_F4);
+    CHECK(!assembly&&s.preview&&sliceIndex==1&&s.t==WHOLE&&s.staff==0&&a[512].p[0]==pitch+1);
+    switchWorkspace(win,VK_F5);CHECK(arrangeSlice(0,0));
+    selectSlice(win,2);switchWorkspace(win,VK_F3);
+    CHECK(!assembly&&!s.preview&&sliceIndex==2&&a->p[0]==29+roots[2]);
+    s.staff=1;s.t=512;s.pitch=s.notes[1][512].p[0];
+    switchWorkspace(win,VK_F5);CHECK(assembly);
+    CHECK(arrangeSlice(2,1)&&sliceCount==3);restorePage(win,0);CHECK(sliceCount==4);
+    switchWorkspace(win,VK_F4);CHECK(s.staff==1&&s.t==512&&s.preview);
+    line(win,"SLC 1");CHECK(sliceIndex==0&&a[512].p[0]==pitch+1);
+    switchWorkspace(win,VK_F3);s.staff=0;s.t=512;s.pitch=pitch+1;moveMember(-1);
+    switchWorkspace(win,VK_F2);line(win,"GAP A 10");switchWorkspace(win,VK_F4);
+    CHECK(a[512].p[0]==pitch&&a[512].dotX[0]==dx);
     assemblyMode(win,1);CHECK(assembly&&pageCount==1);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     for(int i=1;i<4;i++)CHECK(selectedY(i)>selectedY(i-1)+systemHeight[i-1]);
