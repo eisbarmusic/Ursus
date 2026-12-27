@@ -1836,6 +1836,7 @@ static int testSmallStrokes(void){
     DeleteDC(dc);dc=prior;
     return ok;
 }
+#include "workflow_test.h"
 static int testDotEditing(HWND win){
     clearSlices();cfg=initial;cfg.count=1;cfg.bars=1;cfg.num=cfg.den=4;reset();
     Event *a=s.notes[0];
@@ -1875,7 +1876,7 @@ static int testDotEditing(HWND win){
     CHECK(openProject(file)&&DeleteFileW(file));
     CHECK(a->dotX[0]==-10&&a->dotX[1]==20&&a[448].dotX[0]==15);
     CHECK(GetTempFileNameW(folder,L"urs",0,file)&&exportScore(file,OUT_SVG,1)&&DeleteFileW(file));
-    clearSlices();return 0;
+    return testStudy(win);
 }
 static int testChordSelection(HWND win){
     clearSlices();cfg=initial;cfg.count=4;cfg.bars=1;cfg.num=cfg.den=4;

@@ -1,0 +1,83 @@
+/* Original two-staff study. Use the editor's duration, command and
+   selection paths, then exercise the packed score, not just the canvas. */
+static void studyKey(int pitch,int duration){
+    s.pitch=pitch;key(duration,0);
+}
+static void studyRange(HWND win,int l,int r,const char *cmd){
+    selectMark(-1);focusAt(0);anchor=l;s.t=r;line(win,cmd);
+}
+static int testStudy(HWND win){
+    static WCHAR folder[MAX_PATH],file[MAX_PATH];
+    static const int figure[]={0,2,4,3,1,5,4,2};
+    static const int roots[]={0,-2,1,-1};
+    clearSlices();paper=defaultPaper;style.reference=1750;cfg=piano;cfg.gap=100;reset();
+    zoom=8;panX=scrollY=follow=0;
+    for(int i=0;i<4;i++){
+        if(i){line(win,"NXT");CHECK(setup==NEW_SYSTEM);line(win,"INP");}
+        CHECK(!setup&&!s.preview&&sliceIndex==i&&cfg.count==2&&endOf(0)==2*WHOLE);
+        int p=29+roots[i],b=p-13;
+        Event *a=s.notes[0];
+        line(win,"GRS");studyKey(p-2,'4');studyKey(p-1,'4');key(VK_ESCAPE,0);
+        line(win,"TUP 5 3 2");
+        studyKey(p,'5');studyKey(p+2,'5');studyKey(p+4,'5');
+        CHECK(s.t==512&&a->countGrace==2);
+        studyKey(p+5,'5');dot(100);studyKey(p+3,'4');
+        for(int j=0;j<8;j++){
+            if(j==2)key(VK_OEM_PLUS,0);
+            if(j==5)key('R',0);
+            studyKey(p+figure[(i+j)%8],'4');
+        }
+        CHECK(s.t==WHOLE);
+        key(VK_TAB,0);studyKey(b+5,'6');studyKey(p,'6');studyKey(p+1,'6');key(VK_TAB,0);
+        CHECK(a[WHOLE].n==3&&s.t==2560);
+        for(int j=0;j<4;j++)studyKey(p+figure[(i+7-j)%8],'5');
+        studyKey(p+2,'6');CHECK(s.t==2*WHOLE);
+        s.staff=1;s.t=0;
+        for(int j=0;j<8;j++)studyKey(b+figure[(7-j+i)%8],'5');
+        studyKey(b,'6');key('R',0);key('5',0);studyKey(b+3,'5');studyKey(b-2,'7');
+        CHECK(s.t==2*WHOLE);
+        s.staff=0;s.t=0;focusAt(0);line(win,"ENG");CHECK(s.preview);
+        spanKey(VK_LEFT,0);spanKey(VK_LEFT,1);line(win,"BEM");CHECK(a->small[0].end==1);
+        studyRange(win,0,341,"BEM");studyRange(win,512,896,"BEM");
+        studyRange(win,1024,1408,"BEM");studyRange(win,1536,1920,"BEM");
+        studyRange(win,2560,3328,"BEM");
+        CHECK(a->beamEnd==341&&a[1536].beamEnd==1920&&a[2560].beamEnd==3328);
+        selectMark(-1);s.t=WHOLE;line(win,"SEL 1");line(win,"XST B");
+        CHECK(memberStaff(0,a+WHOLE,0)==1&&memberStaff(0,a+WHOLE,1)==0);
+        selectMark(-1);s.t=512;selectDots(0,s.t,0);dotKey(VK_RIGHT);dotKey(VK_ESCAPE);
+        CHECK(a[512].dotX[0]>0);
+        s.staff=1;studyRange(win,0,768,"BEM");studyRange(win,1024,1792,"BEM");
+        s.staff=0;studyRange(win,0,896,"SLR");studyRange(win,1024,1920,i%2?"DIM":"CRE");
+        selectMark(-1);s.t=0;line(win,i%2?"DYN mf":"DYN p");CHECK(nmarks==3);
+        selectMark(-1);s.t=0;key(VK_SPACE,0);
+        InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+        CHECK(!glyphErrors&&xpos[0][512]==xpos[1][512]&&lines[0][1]==lines[1][1]);
+    }
+    CHECK(GetTempPathW(MAX_PATH,folder)&&GetTempFileNameW(folder,L"urs",0,file));
+    CHECK(saveProject(file)&&openProject(file)&&DeleteFileW(file)&&sliceCount==4);
+    preview();
+    for(int pass=0;pass<2;pass++){
+        for(int j=0;j<4;j++){
+            int i=pass?3-j:j;CHECK(goSlice(i)&&s.preview);
+            Event *a=s.notes[0];
+            CHECK(nmarks==3&&a->p[0]==29+roots[i]&&a->small[0].end==1&&a[512].dotX[0]>0);
+            CHECK(a[WHOLE].n==3&&memberStaff(0,a+WHOLE,0)==1&&a[1536].beamEnd==1920);
+            for(int z=0;z<3;z++){
+                zoom=z==0?4:z==1?11:24;panX=z==2?300:0;scrollY=follow=0;
+                InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+                CHECK(!glyphErrors&&lines[0][1]==lines[1][1]);
+            }
+        }
+    }
+    assemblyMode(win,1);CHECK(assembly&&pageCount==1);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    for(int i=1;i<4;i++)CHECK(selectedY(i)>selectedY(i-1)+systemHeight[i-1]);
+    int formats[]={OUT_PDF,OUT_SVG,OUT_EPS};
+    for(int i=0;i<3;i++){
+        CHECK(GetTempFileNameW(folder,L"urs",0,file)&&exportScore(file,formats[i],0));
+        HANDLE f=CreateFileW(file,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
+        CHECK(f!=INVALID_HANDLE_VALUE&&GetFileSize(f,NULL)>4096);
+        CloseHandle(f);CHECK(DeleteFileW(file));
+    }
+    assemblyMode(win,0);clearSlices();return 0;
+}
