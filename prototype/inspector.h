@@ -3,7 +3,7 @@
 enum { P_STAFF=1,P_CLEF,P_RAS,P_GAP,P_X,P_Y,P_CUE,P_HIDE,P_STEM,P_SIGN,P_LENGTH,
     P_WEIGHT,P_CLEAR,P_SLASH,P_EXEMPT,P_WIDTH,P_HEIGHT,P_PATTERN,P_DASH,P_SPACE,
     P_START,P_END,P_FIT,P_DASHHOOK,P_OPEN,P_DIRECTION,P_REACH,P_GROUP_HIDE,P_GROUP_CUE,
-    P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_SHIFT_X,P_SHIFT_Y,P_DEST=50,P_PART=60,P_TARGET=100 };
+    P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_SHIFT_X,P_SHIFT_Y,P_PICKED=48,P_PICKED_SIGN,P_DEST=50,P_PART=60,P_TARGET=100 };
 typedef struct {int id,value;const char *name,*choices;void (*dialog)(HWND);} Cell;
 static int setupStaff,gridFocus,gridRow;
 static Cell cells[48];
@@ -28,6 +28,24 @@ static const char *collectRows(void){
         row(P_RAS,"Staff size",cfg.ras[a]&&!idx?10:idx,"House Style|Rastral 0|Rastral 1|Rastral 2|Rastral 3|Rastral 4|Rastral 5|Rastral 6|Rastral 7|Rastral 8|Custom");
         if(a+1<cfg.count)row(P_GAP,"Gap below",4*cfg.gaps[a],NULL);
         return "Staves";
+    }
+    if(chordStaff==a&&!selecting&&s.preview){
+        static char choices[STAVES*4+12];
+        int dest=-1,sign=-1;
+        for(int t=0;t<endOf(a);t++)if(selectedMembers(a,t)){
+            Event *e=&s.notes[a][t];
+            for(int j=0;j<e->n;j++)if(selectedMembers(a,t)&(1u<<j)){
+                int d=a+memberDelta(e,j),v=(e->signVisibility>>(2*j))&3;
+                dest=dest<0||dest==d?d:cfg.count;
+                if(e->accidental[j])sign=sign<0||sign==v?v:4;
+            }
+        }
+        choices[0]=0;
+        for(int i=0;i<cfg.count;i++){if(i)lstrcatA(choices,"|");lstrcatA(choices,staffName(i));}
+        if(dest==cfg.count)lstrcatA(choices,"|Mixed");
+        if(dest>=0)row(P_PICKED,"Display staff",dest,choices);
+        if(sign>=0)row(P_PICKED_SIGN,"Accidentals",sign,sign==4?"Inherit|Hidden|Visible|Neglected|Mixed":"Inherit|Hidden|Visible|Neglected");
+        return "Selected heads";
     }
     if(tupleStaff>=0){
         Event *t=&s.notes[tupleStaff][tupleTick];
@@ -148,6 +166,18 @@ static int setCell(int id,int v){
         if(id==P_RAS)cfg.ras[a]=v?rastral[v-1]:0;
         if(id==P_GAP)cfg.gaps[a]=v/4;
         pending=cfg;return 1;
+    }
+    if(id==P_PICKED)return chordStaff==s.staff&&v>=0&&v<cfg.count&&routeSelection(v,0);
+    if(id==P_PICKED_SIGN){
+        int a=s.staff;
+        if(chordStaff!=a||v<0||v>3||!saveBatch(a))return 0;
+        for(int t=0;t<endOf(a);t++)if(selectedMembers(a,t)){
+            Event *e=&s.notes[a][t];
+            for(int j=0;j<e->n;j++)if(e->accidental[j]&&(selectedMembers(a,t)&(1u<<j)))
+                e->signVisibility=(e->signVisibility&~(3u<<(2*j)))|((unsigned)v<<(2*j));
+            draft.notes[a][t]=*e;
+        }
+        return 1;
     }
     if(id>=P_DEST&&id<P_DEST+MAXNOTES){
         Event *e=&s.notes[current.a][current.t];

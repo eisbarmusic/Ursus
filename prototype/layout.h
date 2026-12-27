@@ -191,26 +191,37 @@ static void resolveColumns(void){
             for(int j=0;j<e->countGrace;j++)if(e->small[j].cross)routedStaff[a]=1;
         }
         if(n<2)continue;
-        /* Stable insertion preserves source order for equal unisons.
-           Project all pairwise minima so three voices cannot pile up. */
-        for(int i=1;i<n;i++){
-            int b=order[i],at=i;
+        /* Each edge orders two events that share a physical staff.
+           Solve all voices together, including chords spanning staves.
+           In a contradictory cycle preserve same-stem pitch order first,
+           then the most remaining preferences, then source order.
+           Even a reversed edge must retain its full clearance. */
+        int pending[STAVES]={0},shift[STAVES]={0},up[STAVES];
+        for(int i=0;i<n;i++){
+            int b=order[i];up[b]=stemPointsUp(b,t);
             for(int j=0;j<i;j++){
                 int a=order[j],d=columnDistance(a,b,t);
-                distances[a][b]=distances[b][a]=magnitude(d);
-                if(d<0&&at==i)at=j;
+                distances[a][b]=d;distances[b][a]=-d;
+                if(d)pending[d>0?b:a]+=up[a]==up[b]?STAVES:1;
             }
-            for(int j=i;j>at;j--)order[j]=order[j-1];
-            order[at]=b;
         }
-        int shift[STAVES]={0};
-        for(int i=1;i<n;i++){
-            int b=order[i];
-            for(int j=0;j<i;j++){
-                int a=order[j],d=distances[a][b];
-                if(d)shift[b]=max(shift[b],shift[a]+d);
+        for(int i=0;i<n;i++){
+            int best=i;
+            for(int j=i+1;j<n;j++)if(pending[order[j]]<pending[order[best]])best=j;
+            int a=order[best];
+            for(int j=best;j>i;j--)order[j]=order[j-1];
+            order[i]=a;
+            displayShift[a][t]=min(32000,local(a,shift[a]));
+            for(int j=i+1;j<n;j++){
+                int b=order[j],d=distances[a][b];
+                if(d>0)pending[b]-=up[a]==up[b]?STAVES:1;
+                if(d){
+                    int gap=magnitude(d);
+                    if(d<0&&gap>=min(scaled(a,14),scaled(b,14)))
+                        gap+=max(0,scaled(a,6*s.notes[a][t].dots)-scaled(b,6*s.notes[b][t].dots));
+                    shift[b]=max(shift[b],shift[a]+gap);
+                }
             }
-            displayShift[b][t]=min(32000,local(b,shift[b]));
         }
     }
 }

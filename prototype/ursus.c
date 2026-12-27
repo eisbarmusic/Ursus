@@ -1816,6 +1816,46 @@ static int testSmallStrokes(void){
     DeleteDC(dc);dc=prior;
     return ok;
 }
+static int testChordSelection(HWND win){
+    clearSlices();cfg=initial;cfg.count=4;cfg.bars=1;cfg.num=cfg.den=4;
+    cfg.pair[0]=0;cfg.pair[1]=1;cfg.pair[2]=cfg.pair[3]=0;reset();
+    Event *a=s.notes[0];
+    for(int i=0;i<2;i++){
+        Event *e=a+i*256;e->dur=256;e->n=3;e->p[0]=26;e->p[1]=30;e->p[2]=34;e->stem=1;
+        e->accidental[0]=0xe262;e->accidental[1]=0xe260;
+    }
+    a->beamEnd=256;preview();s.staff=s.t=0;s.pitch=26;zoom=8;panX=scrollY=follow=0;
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    LPARAM pt[2][3]={{0}};
+    for(int i=0;i<noteCount;i++){
+        NoteHit q=noteHits[i];if(!q.a&&q.t<=256&&q.j<3)pt[q.t/256][q.j]=MAKELPARAM(q.centre.x,q.centre.y);
+    }
+    CHECK(pt[0][0]&&pt[0][1]&&pt[1][2]);
+    SendMessageA(win,WM_LBUTTONDBLCLK,MK_LBUTTON,pt[0][0]);
+    CHECK(selectedMembers(0,0)==1);
+    SendMessageA(win,WM_LBUTTONDOWN,MK_SHIFT|MK_LBUTTON,pt[0][1]);
+    CHECK(selectedMembers(0,0)==3);
+    SendMessageA(win,WM_LBUTTONDOWN,MK_CONTROL|MK_LBUTTON,pt[1][2]);
+    CHECK(selectedMembers(0,0)==3&&selectedMembers(0,256)==4);
+    SendMessageA(win,WM_SYSKEYDOWN,VK_DOWN,1L<<29);
+    CHECK(memberStaff(0,a,0)==1&&memberStaff(0,a,1)==1&&!memberStaff(0,a,2));
+    CHECK(memberStaff(0,a+256,2)==1&&!memberStaff(0,a+256,1));
+    SendMessageA(win,WM_SYSKEYDOWN,VK_DOWN,1L<<29);
+    CHECK(memberStaff(0,a,0)==3&&memberStaff(0,a+256,2)==3&&a->beamEnd==256);
+    CHECK(!routeSelection(0,1));
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(noteCount>=6&&!glyphErrors);
+    SendMessageA(win,WM_SYSKEYDOWN,VK_HOME,1L<<29);
+    CHECK(!movedEvent(a)&&!movedEvent(a+256));
+    SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);CHECK(chordStaff<0);
+    anchor=0;s.t=256;line(win,"SEL 1 3");
+    CHECK(selectedMembers(0,0)==5&&selectedMembers(0,256)==5);
+    collectRows();CHECK(cells[0].id==P_PICKED&&setCell(P_PICKED_SIGN,1));
+    CHECK(a->signVisibility==1&&a[256].signVisibility==1);
+    line(win,"XST D");CHECK(memberStaff(0,a,0)==3&&!memberStaff(0,a,1)&&memberStaff(0,a+256,2)==3);
+    SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!movedEvent(a)&&!movedEvent(a+256));
+    clearSlices();return 0;
+}
 static int testDisplayStaff(HWND win){
     clearSlices();cfg=initial;cfg.count=5;cfg.bars=1;cfg.num=cfg.den=4;
     cfg.pair[0]=cfg.pair[2]=1;cfg.pair[1]=cfg.pair[3]=cfg.pair[4]=0;
@@ -1858,7 +1898,33 @@ static int testDisplayStaff(HWND win){
     }
     s.staff=s.t=0;line(win,"XST E");CHECK(a->cross==4);
     line(win,"XST Z");CHECK(a->cross==4);
-    clearSlices();return 0;
+    /* Two native voices plus three arrivals. Rotate the source order
+       and exhaust all stem combinations, including exact unisons. */
+    for(int k=0;k<5;k++){
+        Event *e=s.notes[k];ZeroMemory(e,sizeof *e);e->n=1;e->dur=512;e->cross=-k;
+    }
+    for(int rotation=0;rotation<5;rotation++)for(int stems=0;stems<32;stems++){
+        for(int k=0;k<5;k++){
+            Event *e=s.notes[k];e->p[0]=24+3*((k+rotation)%5);e->stem=stems&(1<<k)?1:-1;
+        }
+        resolveColumns();
+        int ok=1;
+        for(int i=0;i<5;i++)for(int j=0;j<i;j++){
+            int d=columnDistance(j,i,0),actual=voiceShift(i,0)-voiceShift(j,0);
+            if(magnitude(actual)<magnitude(d))ok=0;
+            if(stems==0||stems==31)if(actual!=5*(s.notes[j]->p[0]-s.notes[i]->p[0])/3)ok=0;
+        }
+        CHECK(ok);
+        for(int k=0;k<5;k++){s.notes[k]->p[0]=30+(k&1);s.notes[k]->dots=k%3;}
+        resolveColumns();
+        for(int i=0;i<5;i++)for(int j=0;j<i;j++){
+            int d=voiceShift(i,0)-voiceShift(j,0);
+            if(magnitude(d)<14+6*s.notes[d>0?j:i]->dots)ok=0;
+        }
+        CHECK(ok);
+        for(int k=0;k<5;k++)s.notes[k]->dots=0;
+    }
+    return testChordSelection(win);
 }
 static int test(HWND win){
     CHECK(testSmallStrokes());
