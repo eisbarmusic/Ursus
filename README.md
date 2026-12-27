@@ -9,7 +9,7 @@ The current alpha is [R0.2.1](https://github.com/eisbarmusic/Ursus/releases/tag/
 ## Latest preview build
 
 <!-- preview:start -->
-**[Download Windows preview 91 (portable ZIP)](https://github.com/eisbarmusic/Ursus/actions/runs/52096908225/artifacts/17970264224)** · [Build and test results](https://github.com/eisbarmusic/Ursus/actions/runs/52096908225)
+**[Download Windows preview 92 (portable ZIP)](https://github.com/eisbarmusic/Ursus/actions/runs/52097061481/artifacts/17971062281)** · [Build and test results](https://github.com/eisbarmusic/Ursus/actions/runs/52097061481)
 <!-- preview:end -->
 
 Sign in to GitHub to download. Preview downloads expire after seven days. [See changes being tested](https://github.com/eisbarmusic/Ursus/pull/13).
