@@ -829,6 +829,9 @@ static int projectCommand(HWND win,const char *v){
     if(!lstrcmpA(v,"TAPE")&&s.preview&&!setup&&!assembly){createTape(win);return 1;}
     if(!lstrcmpA(v,"SYM")){centerShoulders();return 1;}
     int mode=!lstrcmpA(v,"HNG")?NEGLECT:!lstrcmpA(v,"HID")?HIDDEN_KEEP:0;
+    if(mode&&s.preview&&chordStaff==s.staff){
+        notice="Hide acts on the whole chord. Press Esc to leave head selection first.";return 1;
+    }
     if(staffActive()&&mode){
         StaffOffset q=staffLive(staffChoice);storeStaff(q.x,q.y,toggleInk(q.hidden,mode));
     }else if(staffActive()&&!lstrcmpA(v,"DEL"))staffKey(VK_DELETE,0);
@@ -1854,6 +1857,9 @@ static int testChordSelection(HWND win){
     CHECK(a->signVisibility==1&&a[256].signVisibility==1);
     line(win,"XST D");CHECK(memberStaff(0,a,0)==3&&!memberStaff(0,a,1)&&memberStaff(0,a+256,2)==3);
     SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(!movedEvent(a)&&!movedEvent(a+256));
+    s.staff=0;anchor=0;s.t=256;line(win,"SEL 1 3");
+    int before=nmarks;beginRange(TIE);CHECK(nmarks==before+2);
+    CHECK(marks[before].pitch==26&&marks[before+1].pitch==34);
     clearSlices();return 0;
 }
 static int testDisplayStaff(HWND win){
@@ -1910,7 +1916,7 @@ static int testDisplayStaff(HWND win){
         resolveColumns();
         int ok=1;
         for(int i=0;i<5;i++)for(int j=0;j<i;j++){
-            int d=columnDistance(j,i,0),actual=voiceShift(i,0)-voiceShift(j,0);
+            int d=stemDistance(j,i,0,stemPointsUp(j,0),stemPointsUp(i,0)),actual=voiceShift(i,0)-voiceShift(j,0);
             if(magnitude(actual)<magnitude(d))ok=0;
             if(stems==0||stems==31)if(actual!=5*(s.notes[j]->p[0]-s.notes[i]->p[0])/3)ok=0;
         }
@@ -1923,6 +1929,10 @@ static int testDisplayStaff(HWND win){
         }
         CHECK(ok);
         for(int k=0;k<5;k++)s.notes[k]->dots=0;
+    }
+    for(int k=0;k<5;k++){
+        s.notes[k]->accidental[0]=0xe264;
+        if(k)CHECK(extraSignSpace(k,0,4)>=signReach(k-1,0,4));
     }
     return testChordSelection(win);
 }

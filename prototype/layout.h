@@ -144,10 +144,9 @@ static int commonStaff(int a,int b,int t){
     return 0;
 }
 /* Positive means b goes to the right. Width is in slice units. */
-static int columnDistance(int a,int b,int t){
+static int stemDistance(int a,int b,int t,int up,int other){
     if(!commonStaff(a,b,t))return 0;
     Event *u=s.notes[a]+t,*v=s.notes[b]+t;
-    int up=stemPointsUp(a,t),other=stemPointsUp(b,t);
     int width=0,crossed=0,lowA=1000,lowB=1000,transferred=0,space=0;
     for(int i=0;i<u->n;i++)for(int j=0;j<v->n;j++){
         int dest=memberStaff(a,u,i);
@@ -200,7 +199,7 @@ static void resolveColumns(void){
         for(int i=0;i<n;i++){
             int b=order[i];up[b]=stemPointsUp(b,t);
             for(int j=0;j<i;j++){
-                int a=order[j],d=columnDistance(a,b,t);
+                int a=order[j],d=stemDistance(a,b,t,up[a],up[b]);
                 distances[a][b]=d;distances[b][a]=-d;
                 if(d)pending[d>0?b:a]+=up[a]==up[b]?STAVES:1;
             }
@@ -226,13 +225,6 @@ static void resolveColumns(void){
     }
 }
 static int voiceShift(int a,int t){return s.preview?displayShift[a][t]:0;}
-static int extraSignSpace(int a,int t){
-    if(!s.preview)return 0;
-    int cols[MAXNOTES],w=0;
-    for(int b=0;b<a;b++)if(commonStaff(a,b,t))
-        w+=scaled(b,14*signColumns(&s.notes[b][t],cols));
-    return local(a,w);
-}
 /* Widths in tenths of a local staff space, measured once at the nominal
    em. Use the same column rule as the painter, independent of view zoom. */
 static int signAdvance[5]={8,6,9,10,14},clefAdvance[C_COUNT]={27,28,27,27,13};
@@ -251,11 +243,11 @@ static int displacedHeadLeft(int a,int t){
     }
     return 0;
 }
-static int signReach(int a,int t,int gap){
+static int signBlock(int a,int t,int gap){
     Event *e=&s.notes[a][t];if(e->hidden==NEGLECT)return 0;
     int cols[MAXNOTES],width[MAXNOTES+1]={0},n=signColumns(e,cols);
     if(!n)return 0;
-    int reach=extraSignSpace(a,t)+displacedHeadLeft(a,t);
+    int reach=0;
     for(int j=0;j<e->n;j++)if(cols[j]){
         int k=e->accidental[j]-0xe260;
         int w=(unsigned)k<5?signAdvance[k]:9;
@@ -264,6 +256,32 @@ static int signReach(int a,int t,int gap){
     }
     for(int j=1;j<=n;j++)reach+=j<n?max(9,width[j]):width[j];
     return reach;
+}
+/* Accidental stacks start outside all shared heads. Earlier stacks
+   propagate through a split chord even if its neighbours don't meet. */
+static int extraSignSpace(int a,int t,int gap){
+    if(!s.preview||cfg.count<2)return 0;
+    int depth[STAVES]={0};
+    for(int b=0;b<=a;b++){
+        Event *e=s.notes[b]+t;
+        if(!e->n||e->hidden==NEGLECT)continue;
+        int block=signBlock(b,t,gap);
+        if(!block)continue;
+        int own=displacedHeadLeft(b,t),edge=scaled(b,own);
+        for(int c=0;c<cfg.count;c++)if(c!=b&&commonStaff(b,c,t)){
+            int head=displacedHeadLeft(c,t)-voiceShift(c,t);
+            if(head>0)edge=max(edge,scaled(c,head));
+            if(c<b)edge=max(edge,depth[c]);
+        }
+        int extra=max(0,local(b,edge)-own);
+        if(b==a)return extra;
+        depth[b]=scaled(b,own+extra+block);
+    }
+    return 0;
+}
+static int signReach(int a,int t,int gap){
+    int block=signBlock(a,t,gap);
+    return block?block+displacedHeadLeft(a,t)+extraSignSpace(a,t,gap):0;
 }
 static int clefBar(int a,int t){
     int b=barAt(&cfg,a,t);
@@ -540,7 +558,7 @@ static void fitMusic(int left,int right,int openingFlex){
                 if(t<outer)continue;
                 outer=evenGroup(k,t);
                 int cols[MAXNOTES],count=signColumns(e,cols);
-                if(count)count+=extraSignSpace(k,t)/14;
+                if(count)count+=extraSignSpace(k,t,style.normalGap)/14;
                 if(count&&t&&!barline[t]){
                     int p=previous(k,t);
                     if(p>=0&&p+s.notes[k][p].dur==t)

@@ -489,7 +489,7 @@ static void event(int a,int t,int x,int y,Event *e){
     }
     for(int i=0;i<e->n;i++)if(columns[i]){
         int moving=signSelected(a,t,i)&&s.preview&&!setup&&signDragging;
-        int edge=leftmost-onsetGap[a][t]-depths[columns[i]-1]-voiceShift(a,t)-extraSignSpace(a,t);
+        int edge=leftmost-onsetGap[a][t]-depths[columns[i]-1]-voiceShift(a,t)-extraSignSpace(a,t,onsetGap[a][t]);
         heads[i].hasSign=!neglectedSign(e,i);
         heads[i].signRight40=4*edge+(moving?signPreview:e->signX[i]);
     }

@@ -534,9 +534,10 @@ static void tieChord(int a,int l,int r,int edge){
     for(int i=0;i<right->n;i++){
         int p=right->p[i];
         if(!hasPitch(left,p))continue;
-        if(chordStaff==a&&(chordTick==l||chordTick==r)&&selectedMembers(a,chordTick)){
-            Event *source=&s.notes[a][chordTick];int chosen=0;
-            for(int k=0;k<source->n;k++)if(source->p[k]==p&&(chordMask[chordTick]&(1u<<k)))chosen=1;
+        if(selectedMembers(a,r)&&!(selectedMembers(a,r)&(1u<<i)))continue;
+        if(selectedMembers(a,l)){
+            int chosen=0;
+            for(int k=0;k<left->n;k++)if(left->p[k]==p&&(selectedMembers(a,l)&(1u<<k)))chosen=1;
             if(!chosen)continue;
         }
         if(right->accidental[i]&&sourceAlteration(a,l,p)!=sourceAlteration(a,r,p))continue;
@@ -614,6 +615,14 @@ static void beginRange(int kind){
     if(applyCurveEdge(kind))return;
     startFromTail();
     int a=s.staff;
+    if(kind==TIE&&chordStaff==a&&!hasSpan()){
+        int first=-1,last=-1;
+        for(int t=0;t<endOf(a);t++)if(selectedMembers(a,t)){
+            if(last>=0){notice="Select at most two chords for a tie.";return;}
+            if(first<0)first=t;else last=t;
+        }
+        if(last>=0){anchor=first;s.t=last;}
+    }
     if(graceRange()){
         rangeKind=kind;rangePitch=s.pitch;selected=editA=-1;selecting=2;noteFocus=1;
         if(hasSpan())finishRange();else{anchorHere();notice="Choose the other endpoint and press Enter.";}
