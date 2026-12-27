@@ -313,9 +313,12 @@ static void drawStaff(int a,int x,int y,int right){
     if(!setup&&last<endOf(a))graceRun(a,last,&s.notes[a][last]);
     if(!setup)renderMarks(a,x);
     if(!assembly&&!setup&&s.preview&&noteFocus&&a==s.staff){
-        box(graceX(a,s.t,graceAt())-9,-20,2,41,TEAL);
+        int focusBase=0;
         Event *focus=&s.notes[a][s.t];
-        int at=focus->dur&&!focus->n?restY(a,focus):(center(a)-s.pitch)*5;
+        int at=focus->dur&&!focus->n?restY(a,focus):graceAt()?(center(a)-s.pitch)*5:pitchY(a,s.t,s.pitch);
+        if(graceAt())focusBase=staffBase(a,displayStaff(a,focus->small[graceAt()-1].cross));
+        else for(int j=0;j<focus->n;j++)if(focus->p[j]==s.pitch)focusBase=staffBase(a,memberStaff(a,focus,j));
+        box(graceX(a,s.t,graceAt())-9,focusBase-20,2,41,TEAL);
         at+=graceBaseline(a,s.t,graceAt());
         box(graceX(a,s.t,graceAt())-12,at-1,5,2,TEAL);
         if(focus->hidden)label(staffX(a,s.t)-5,at-7,ui,TEAL,"H");
@@ -446,7 +449,7 @@ static void staffFrame(int x,int right,int *posY,int systemic){
 }
 static int systemHeadWidth(void){return measureHeadColumns();}
 static void paintSystem(int origin,int topLine,int h){
-    tupleCount=staffCount=signCount=hitCount=0;ZeroMemory(markVisible,sizeof markVisible);
+    noteCount=tupleCount=staffCount=signCount=hitCount=0;ZeroMemory(markVisible,sizeof markVisible);
     int state=SaveDC(dc);
     SetMapMode(dc,MM_ANISOTROPIC);
     SetWindowExtEx(dc,10*deviceRef(),10*deviceRef(),NULL);
@@ -674,6 +677,23 @@ static int pickNote(int x,int y,int extend,int confirm){
     for(int a=0;a<cfg.count;a++)if(magnitude(hitY[a]-y)<distance){
         staff=a;distance=magnitude(hitY[a]-y);
     }
+    if(s.preview){
+        int best=-1,cost=1000000;
+        for(int i=0;i<noteCount;i++){
+            NoteHit *q=noteHits+i;
+            if((extend||selecting)&&q->a!=s.staff)continue;
+            int dx=magnitude(x-q->centre.x),dy=magnitude(y-q->centre.y);
+            if(dx<=q->size&&dy<=q->size&&dx+dy<cost){best=i;cost=dx+dy;}
+        }
+        if(best>=0){
+            NoteHit q=noteHits[best];
+            if(!extend&&!selecting)cancelSpan();else if(extend&&anchor<0)anchorHere();
+            s.staff=q.a;s.t=q.t;s.pitch=s.notes[q.a][q.t].p[q.j];
+            focusGrace=spanEdge=s.chord=s.rest=s.pendingSign=s.dots=0;
+            if(confirm&&selecting)finishRange();
+            return 1;
+        }
+    }
     if(staff<0||distance>zoom*8)return 0;
     /* Small heads precede the first measured onset and must win over
        the continuation gesture when the pointer is on the head. */
@@ -725,7 +745,7 @@ static int pickNote(int x,int y,int extend,int confirm){
                 int dx=magnitude(x-MulDiv(xpos[a][t],zoom,10));
                 if(dx>=zoom*3)continue;
                 for(int j=0;j<max(1,ev->n);j++){
-                    int z=ev->n?(pitchCenter(a,t)-ev->p[j])*5:restY(a,ev);
+                    int z=ev->n?memberY(a,t,ev,j):restY(a,ev);
                     int dy=magnitude(y-hitY[a]-MulDiv(scaled(a,z),zoom,10));
                     int cost=dx*2+dy;
                     if(cost<bestCost){staff=a;best=t;bestCost=cost;}
@@ -747,7 +767,7 @@ static int pickNote(int x,int y,int extend,int confirm){
     if(e->n){
         int bestDistance=100000;
         for(int j=0;j<e->n;j++){
-            int d=magnitude(y-hitY[staff]-MulDiv(scaled(staff,(center(staff)-e->p[j])*5),zoom,10));
+            int d=magnitude(y-hitY[staff]-MulDiv(scaled(staff,memberY(staff,best,e,j)),zoom,10));
             if(d<bestDistance){bestDistance=d;s.pitch=e->p[j];}
         }
     }
@@ -1748,6 +1768,49 @@ static int testSmallStrokes(void){
     ledgerExtension=pad;ledgerPercent=thick;
     DeleteDC(dc);dc=prior;
     return ok;
+}
+static int testDisplayStaff(HWND win){
+    clearSlices();cfg=initial;cfg.count=5;cfg.bars=1;cfg.num=cfg.den=4;
+    cfg.pair[0]=cfg.pair[2]=1;cfg.pair[1]=cfg.pair[3]=cfg.pair[4]=0;
+    cfg.bass[0]=0;cfg.bass[2]=1;cfg.bass[4]=0;reset();
+    Event *a=s.notes[0],*b=s.notes[1],*c=s.notes[2];
+    a->dur=512;a->n=3;a->stem=1;a->p[0]=36;a->p[1]=22;a->p[2]=31;
+    a->dots=1;a->accidental[1]=0xe262;a->accidental[2]=0xe260;
+    b->dur=512;b->n=1;b->p[0]=28;b->stem=1;
+    c->dur=512;c->n=1;c->p[0]=26;c->stem=1;c->accidental[0]=0xe261;
+    preview();s.staff=s.t=0;s.pitch=22;zoom=10;panX=scrollY=0;
+    layout(100,900);CHECK(voiceShift(1,0)==5);
+    line(win,"XST D 1 3");CHECK(memberStaff(0,a,0)==2&&memberStaff(0,a,1)==2&&memberStaff(0,a,2)==0);
+    CHECK(draft.notes[0][0].n==3&&a->dur==512&&c->n==1&&!a->beamEnd);
+    line(win,"XST E NOTE");CHECK(memberStaff(0,a,1)==4&&memberStaff(0,a,0)==2);
+    SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(memberStaff(0,a,1)==2);
+    SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(memberStaff(0,a,1)==4);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(noteCount>=5&&signCount>=3&&!glyphErrors);
+    int found=0;
+    for(int i=0;i<noteCount;i++)if(!noteHits[i].a&&noteHits[i].j==1){
+        POINT p=noteHits[i].centre;
+        CHECK(p.y==hitY[4]+5*(pitchCenter(4,0)-22));
+        CHECK(pickNote(p.x,p.y,0,0)&&s.staff==0&&s.pitch==22);found=1;
+    }
+    CHECK(found);
+    static WCHAR folder[MAX_PATH],file[MAX_PATH];
+    CHECK(GetTempPathW(MAX_PATH,folder)&&GetTempFileNameW(folder,L"urs",0,file));
+    CHECK(saveProject(file)&&slices[0].data->version==23&&openProject(file)&&DeleteFileW(file));
+    preview();CHECK(memberStaff(0,a,1)==4&&memberStaff(0,a,0)==2);
+    s.staff=s.t=0;line(win,"XST HOME");CHECK(!movedEvent(a));
+    for(int direction=-1;direction<=1;direction+=2){
+        a->stem=b->stem=direction;a->n=1;a->dots=0;a->p[0]=32;
+        for(int delta=-7;delta<=7;delta++){
+            b->p[0]=32+delta;layout(100,900);
+            int d=voiceShift(0,0)-voiceShift(1,0);
+            if(magnitude(delta)<=1)CHECK(magnitude(d)>=14);
+            else CHECK(d==(delta>0?5:-5));
+        }
+    }
+    s.staff=s.t=0;line(win,"XST E");CHECK(a->cross==4);
+    line(win,"XST Z");CHECK(a->cross==4);
+    clearSlices();return 0;
 }
 static int test(HWND win){
     CHECK(testSmallStrokes());
@@ -3503,8 +3566,7 @@ static int test(HWND win){
             GetWindowTextA(buttons[i].control,actual,64);CHECK(!lstrcmpA(expected,actual));
         }
     }
-    clearSlices();
-    return 0;
+    return testDisplayStaff(win);
 }
 int WINAPI WinMain(HINSTANCE inst,HINSTANCE prev,LPSTR cmd,int show){
     /* The CRT-free entry receives the full command line. Accept a

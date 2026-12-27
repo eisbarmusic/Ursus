@@ -91,7 +91,7 @@ static void writeSpec(Project *p,const SystemSpec *c){
 typedef struct {int a,t;Event e;} Onset;
 /* Versions 1 and 2 have the same fixed onset prefix. */
 #define OLD_ONSET ((unsigned)FIELD_OFFSET(Onset,e.signX))
-static unsigned onsetSize(unsigned version){return version<3?OLD_ONSET:version==3?FIELD_OFFSET(Onset,e.countGrace):version<6?FIELD_OFFSET(Onset,e.restSteps):version==6?FIELD_OFFSET(Onset,e.barRest):version<13?FIELD_OFFSET(Onset,e.cross):version<15?FIELD_OFFSET(Onset,e.slot):version<16?FIELD_OFFSET(Onset,e.innerOffset):version<17?FIELD_OFFSET(Onset,e.tremDelta):version<19?FIELD_OFFSET(Onset,e.small):version<21?FIELD_OFFSET(Onset,e.signVisibility):sizeof(Onset);}
+static unsigned onsetSize(unsigned version){return version<3?OLD_ONSET:version==3?FIELD_OFFSET(Onset,e.countGrace):version<6?FIELD_OFFSET(Onset,e.restSteps):version==6?FIELD_OFFSET(Onset,e.barRest):version<13?FIELD_OFFSET(Onset,e.cross):version<15?FIELD_OFFSET(Onset,e.slot):version<16?FIELD_OFFSET(Onset,e.innerOffset):version<17?FIELD_OFFSET(Onset,e.tremDelta):version<19?FIELD_OFFSET(Onset,e.small):version<21?FIELD_OFFSET(Onset,e.signVisibility):version<23?FIELD_OFFSET(Onset,e.display):sizeof(Onset);}
 static unsigned markSize(unsigned version){return version==1?OLD_MARK_SIZE:version<4?FIELD_OFFSET(Mark,cue):version==4?FIELD_OFFSET(Mark,hidden):version<7?FIELD_OFFSET(Mark,line):version<8?FIELD_OFFSET(Mark,edge):version<19?FIELD_OFFSET(Mark,startGrace):version<20?FIELD_OFFSET(Mark,lineFlags):version<21?FIELD_OFFSET(Mark,exempt):sizeof(Mark);}
 static DWORD checksum(Project *p,DWORD size){
     DWORD h=2166136261u;
@@ -102,7 +102,7 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     static SystemSpec spec;SystemSpec *c=&spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>22)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>23)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
        checksum(p,size)!=p->checksum)return 0;
@@ -145,7 +145,11 @@ static int validProject(Project *p,DWORD size){
         if(e->beamEdge < -1||e->beamEdge>1||e->beamHidden>1||e->weightOverride>70||e->stemOverride>70||
             (e->beamEdge&&(!e->dur||e->beamEnd<t))||e->restClearance>51)return 0;
         if(e->cut>8||e->trem < -4||e->trem>4||e->innerHide>1||(e->innerMode&mask)>2)return 0;
-        if(e->cross < -1||e->cross>1||(e->bracketMode&mask)>2||e->hideNumber>1)return 0;
+        if(p->version>=23){
+            for(int j=0;j<MAXNOTES;j++)if(e->display[j]<=-STAVES||e->display[j]>=STAVES)return 0;
+        }
+        int reach=p->version>=23?STAVES-1:1;
+        if(e->cross < -reach||e->cross>reach||(e->bracketMode&mask)>2||e->hideNumber>1)return 0;
         if(a<0||a>=c->count||a<prev||t<0||t>=barStart(c,a,c->bars)||(a==prev&&t<next)||
            t+e->dur>barStart(c,a,barAt(c,a,t)+1)||e->n>MAXNOTES||e->dots>4||
            e->clef>(p->version<8?2:C_COUNT)||e->actual>9||e->normal>9||e->written>4096||
@@ -161,7 +165,7 @@ static int validProject(Project *p,DWORD size){
         int through=-1;
         for(int j=0;j<e->countGrace;j++){
             GraceEdit q=e->small[j];
-            if(q.cross< -1||q.cross>1||q.stem==3||q.dots>4||q.trem< -4||q.trem>4)return 0;
+            if(q.cross< -reach||q.cross>reach||q.stem==3||q.dots>4||q.trem< -4||q.trem>4)return 0;
             if(q.end){
                 if(j<=through||q.end<=j||q.end>=e->countGrace)return 0;
                 through=q.end;
@@ -214,7 +218,7 @@ static Project *packSlice(DWORD *bytes){
     int count=0,version=7,stemOffsets=0,tips=0,details=0,extended=0,flexible=0,wide=cfg.count>LEGACY_STAVES||cfg.group>LEGACY_GROUPS||cfg.left>5000||cfg.right>5000;
     for(int a=0;a<STAVES;a++)
         if(cfg.bass[a]>1||cfg.next[a].clef||cfg.next[a].sig.num||cfg.next[a].sig.key)version=8;
-    int neglect=0,modern=0,flipped=0,graceEdits=0;
+    int routing=0,neglect=0,modern=0,flipped=0,graceEdits=0;
     for(int i=0;i<nmarks;i++)if(marks[i].startGrace||marks[i].endGrace)graceEdits=1;
     for(int i=0;i<nmarks;i++)if(marks[i].edge)version=8;
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
@@ -227,6 +231,8 @@ static Project *packSlice(DWORD *bytes){
             GraceEdit q=e->small[j];
             if(q.end||q.stem||q.cut||q.x||q.tip||q.signX||q.dots||q.hidden||q.trem||q.cross)graceEdits=1;
         }
+        if(movedEvent(e))routing=1;
+        for(int j=0;j<e->countGrace;j++)if(e->small[j].cross)routing=1;
         if(e->cross||e->numberX||e->numberY||e->bracketX||e->bracketY||e->hideNumber||e->bracketMode)extended=1;
         if(e->stemY)stemOffsets=1;
         if((e->innerMode|e->bracketMode)&TUP_FLIP)flipped=1;
@@ -260,6 +266,7 @@ static Project *packSlice(DWORD *bytes){
     for(int i=0;i<nmarks;i++)if(marks[i].hidden==NEGLECT)neglect=1;
     for(int i=0;i<staffEdits.count;i++)if(staffEdits.item[i].hidden==NEGLECT)neglect=1;
     if(neglect)version=22;
+    if(routing)version=23;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;writeSpec(p,&cfg);

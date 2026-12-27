@@ -152,6 +152,8 @@ typedef struct {
     unsigned char exempt,graceExempt,beamExempt,tupletHidden;
     unsigned char stemOverride,weightOverride,restClearance,tupleExempt;
     unsigned short partVisibility,signExempt;
+    /* Slice 23. Uniform events use cross, split chords use relative offsets. */
+    signed char display[MAXNOTES];
 } Event;
 typedef struct {
     Event notes[STAVES][LIMIT+1];
@@ -182,7 +184,7 @@ static int graceCross(int a,const Event *e,int i){
     if(owner<0)return 0;
     for(int j=owner;j<=e->small[owner].end;j++){
         int d=e->small[j].cross,b=a+d;
-        if(d&&b>=0&&b<cfg.count&&!voice(a)&&!voice(b)&&staffSpace(a)==staffSpace(b))return d;
+        if(d&&b>=0&&b<cfg.count)return d;
     }
     return 0;
 }
@@ -212,11 +214,23 @@ static int projectCommand(HWND win,const char *v);
 static int tupletN,tupletD;
 static int written(Event *e){return e->written?e->written:e->dur;}
 static int tupletTime(int i,int d,int n,int m){return MulDiv(i*d,m,n);}
+static int memberDelta(const Event *e,int i){return e->cross?e->cross:e->display[i];}
+static int movedEvent(const Event *e){
+    if(e->cross)return 1;
+    for(int i=0;i<e->n;i++)if(e->display[i])return 1;
+    return 0;
+}
+static int displayStaff(int a,int d){
+    int b=a+d;
+    if(!s.preview||b<0||b>=cfg.count)b=a;
+    return b-merged(b);
+}
+static int memberStaff(int a,const Event *e,int j){return displayStaff(a,memberDelta(e,j));}
 static int chordShift(Event *e,int i,int up){
     int step=up?-1:1,p=e->p[i],count=0;
     for(;;){
         int found=0;p+=step;
-        for(int j=0;j<e->n;j++)if(e->p[j]==p){found=1;break;}
+        for(int j=0;j<e->n;j++)if(e->p[j]==p&&(!s.preview||memberDelta(e,i)==memberDelta(e,j))){found=1;break;}
         if(!found)break;
         count++;
     }
@@ -570,7 +584,7 @@ static void key(int k,int shift){
     }else if(k==VK_DELETE&&e->dur){
         if(shift){
             for(int i=0;i<e->n;i++)if(e->p[i]==s.pitch&&e->n>1){
-                if(!deleting(a,t,s.pitch))return;e->p[i]=e->p[--e->n];e->accidental[i]=e->accidental[e->n];e->signX[i]=e->signX[e->n];e->signX[e->n]=0;
+                if(!deleting(a,t,s.pitch))return;e->p[i]=e->p[--e->n];e->display[i]=e->display[e->n];e->display[e->n]=0;e->accidental[i]=e->accidental[e->n];e->signX[i]=e->signX[e->n];e->signX[e->n]=0;
                 unsigned vis=(e->signVisibility>>(2*e->n))&3;
                 e->signExempt=(e->signExempt&~((1<<i)|(1<<e->n)))|(((e->signExempt>>e->n)&1)<<i);
                 e->signVisibility=(e->signVisibility&~((3u<<(2*i))|(3u<<(2*e->n))))|(vis<<(2*i));s.aligned=0;return;

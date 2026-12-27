@@ -211,7 +211,7 @@ static void renderMarks(int a,int staffLeft){
         if(m->edge<0)x=MulDiv(incomingX[a],1,4);
         if(m->edge>0)end=MulDiv(outgoingX[a],1,4);
         int pitch=l->n?nearPitch(l,side<0):pitchCenter(a,m->t);
-        int y=graceBaseline(a,m->t,m->startGrace)+(pitchCenter(a,m->t)-pitch)*5;
+        int y=m->startGrace?graceBaseline(a,m->t,m->startGrace)+(pitchCenter(a,m->t)-pitch)*5:l->n?outerY(a,m->t,side<0):0;
         SetRectEmpty(&bounds[i]);
         if(linear(m->kind)){drawLinear(i,x,end,origin);continue;}
         if(wedge(m->kind)){
@@ -235,11 +235,11 @@ static void renderMarks(int a,int staffLeft){
         }else if(m->kind<=TIE){
             if(!l->n||!r->n)continue;
             int tie=m->kind==TIE,flat=m->kind==FLAT;
-            int y2=graceBaseline(a,m->end,m->endGrace)+(pitchCenter(a,m->end)-nearPitch(r,side<0))*5;
+            int y2=m->endGrace?graceBaseline(a,m->end,m->endGrace)+(pitchCenter(a,m->end)-nearPitch(r,side<0))*5:outerY(a,m->end,side<0);
             if(tie){
                 if(!hasPitch(l,m->pitch)||!hasPitch(r,m->pitch))continue;
-                y=graceBaseline(a,m->t,m->startGrace)+(pitchCenter(a,m->t)-m->pitch)*5;
-                y2=graceBaseline(a,m->end,m->endGrace)+(pitchCenter(a,m->end)-m->pitch)*5;
+                y=m->startGrace?graceBaseline(a,m->t,m->startGrace)+(pitchCenter(a,m->t)-m->pitch)*5:pitchY(a,m->t,m->pitch);
+                y2=m->endGrace?graceBaseline(a,m->end,m->endGrace)+(pitchCenter(a,m->end)-m->pitch)*5:pitchY(a,m->end,m->pitch);
                 int left=m->edge<0?0:tieAnchor(a,m->t,m->startGrace,l,m->pitch,side,1,&x);
                 int right=m->edge>0?0:tieAnchor(a,m->end,m->endGrace,r,m->pitch,side,-1,&end);
                 /* The normal quarter-space snap must not round a tie tip

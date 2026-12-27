@@ -169,16 +169,16 @@ static int groupStemsUp(int a,int t){
     Event *e=&s.notes[a][t];
     int last=e->beamEnd?e->beamEnd:t,hi=-100,lo=100;
     for(int i=t;i<=last;i++)for(int j=0;j<s.notes[a][i].n;j++){
-        int p=s.notes[a][i].p[j]-pitchCenter(a,i);hi=max(hi,p);lo=min(lo,p);
+        int p=s.notes[a][i].p[j]-pitchCenter(memberStaff(a,&s.notes[a][i],j),i);hi=max(hi,p);lo=min(lo,p);
     }
     return stemUp(a,e,hi+lo<0);
 }
 static int stemPointsUp(int a,int t){
     int owner=beamOwner(a,t);
-    if(s.preview&&owner>=0)for(int i=owner;i<=s.notes[a][owner].beamEnd;i++){
-        int d=s.notes[a][i].cross,b=a+d;
-        if(d&&b>=0&&b<cfg.count&&!voice(a)&&!voice(b)&&staffSpace(a)==staffSpace(b))
-            return s.notes[a][t].cross==d?d>0:d<0;
+    if(s.preview&&owner>=0){
+        int top,bottom;
+        if(betweenStaves(a,owner,&top,&bottom))
+            return memberStaff(a,&s.notes[a][t],0)==bottom;
     }
     if(owner<0&&t&&!s.notes[a][t].stem){
         int p=previous(a,t);
@@ -855,6 +855,63 @@ static int strokeCommand(const char *v){
     if(s.preview)draft.notes[a][t]=*e;
     return 1;
 }
+/* Member numbers are musical order, independent of input order. */
+static int chordRank(const Event *e,int i){
+    int n=1;
+    for(int j=0;j<e->n;j++)if(e->p[j]<e->p[i])n++;
+    return n;
+}
+static void routeMembers(Event *e,int delta,unsigned mask){
+    for(int i=0;i<e->n;i++)e->display[i]=(mask&(1u<<i))?delta:memberDelta(e,i);
+    e->cross=0;
+    for(int i=1;i<e->n;i++)if(e->display[i]!=e->display[0])return;
+    e->cross=e->display[0];ZeroMemory(e->display,sizeof e->display);
+}
+static void displayCommand(const char *arg){
+    int a=s.staff,t=s.t,b=-1;
+    if(!s.preview||t>=endOf(a)){notice="Select a note in Engrave.";return;}
+    char dest[8];int n=0;
+    while(*arg&&*arg!=' '&&n<7)dest[n++]=*arg++;
+    dest[n]=0;while(*arg==' ')arg++;
+    if(!lstrcmpA(dest,"UP"))b=a-merged(a)-1;
+    else if(!lstrcmpA(dest,"DOWN"))b=a-merged(a)+1+(voice(a-merged(a))>0);
+    else if(!lstrcmpA(dest,"HOME"))b=a;
+    else b=staffNumber(dest);
+    if(b<0||b>=cfg.count){notice="XST requires a staff letter, UP, DOWN or HOME.";return;}
+    Event *e=&s.notes[a][t];int g=graceAt();
+    if(g){
+        int h=anchor>=0?anchorGrace:g;
+        if(*arg||!h||(anchor>=0&&anchor!=t)||h>e->countGrace){notice="Select grace notes at one onset.";return;}
+        if(!saveBatch(a))return;
+        for(int j=min(g,h)-1;j<max(g,h);j++)e->small[j].cross=b-a;
+        syncGrace();
+    }else{
+        int l=ranged()?min(anchor,t):rangeStart(a,t),r=ranged()?max(anchor,t):l;
+        if(l<0||r>=endOf(a)||!s.notes[a][l].n||!s.notes[a][r].n||anchorGrace){
+            notice="Select pitched notes on the source staff.";return;
+        }
+        unsigned mask=~0u;
+        if(*arg){
+            if(l!=r){notice="Choose one chord for a member selection.";return;}
+            e=&s.notes[a][l];mask=0;
+            if(!lstrcmpA(arg,"NOTE")){
+                for(int j=0;j<e->n;j++)if(e->p[j]==s.pitch||e->n==1)mask|=1u<<j;
+            }else while(*arg){
+                int rank=*arg++-'0';
+                if(rank<1||rank>e->n||(*arg&&*arg!=','&&*arg!=' ')){mask=0;break;}
+                for(int j=0;j<e->n;j++)if(chordRank(e,j)==rank)mask|=1u<<j;
+                while(*arg==' '||*arg==',')arg++;
+            }
+            if(!mask){notice="Choose NOTE or chord numbers from the bottom, starting at 1.";return;}
+        }
+        if(!saveBatch(a))return;
+        for(int i=l;i<=r;i++)if(s.notes[a][i].n){
+            routeMembers(&s.notes[a][i],b-a,mask);
+            draft.notes[a][i]=s.notes[a][i];
+        }
+    }
+    cancelSpan();notice="Display staff updated. Voice and rhythm remain on the source staff.";
+}
 static void createTape(HWND win);
 static int markCommand(const char *v,const char *original){
     if(!lstrcmpA(v,"TAPE")){
@@ -889,45 +946,8 @@ static int markCommand(const char *v,const char *original){
         return 1;
     }
     if(graceAt()&&selected<0&&!lstrcmpA(v,"DEL")){deleteGrace(graceAt()-1);return 1;}
-    if(graceAt()&&(!lstrcmpA(v,"XST UP")||!lstrcmpA(v,"XST DOWN")||!lstrcmpA(v,"XST HOME"))){
-        int a=s.staff,d=v[4]=='U'?-1:v[4]=='D'?1:0,b=a+d;
-        Event *e=&s.notes[a][s.t];int g=graceAt(),h=anchor>=0?anchorGrace:g;
-        if(!s.preview||!h||(anchor>=0&&anchor!=s.t)||h>e->countGrace){
-            notice="In Engrave select notes in one beam.";return 1;
-        }
-        int l=min(g,h)-1,r=max(g,h)-1,owner=graceOwner(e,l);
-        if(d&&(b<0||b>=cfg.count||voice(a)||voice(b)||staffSpace(a)!=staffSpace(b))){
-            notice="Choose adjacent unpaired staves of equal size.";return 1;
-        }
-        if(d&&(owner<0||r>e->small[owner].end)){notice="Select within one beam.";return 1;}
-        if(d)for(int i=owner;i<=e->small[owner].end;i++)if((i<l||i>r)&&e->small[i].cross==-d){
-            notice="Return the other notes home first.";return 1;
-        }
-        if(!saveBatch(a))return 1;
-        for(int i=l;i<=r;i++)e->small[i].cross=d;
-        syncGrace();cancelSpan();notice="Cross-staff placement updated.";return 1;
-    }
+    if(v[0]=='X'&&v[1]=='S'&&v[2]=='T'&&v[3]==' '){displayCommand(v+4);return 1;}
     if(strokeCommand(v))return 1;
-    if(!lstrcmpA(v,"XST UP")||!lstrcmpA(v,"XST DOWN")||!lstrcmpA(v,"XST HOME")){
-        int a=s.staff,d=v[4]=='U'?-1:v[4]=='D'?1:0,b=a+d;
-        int l=ranged()?min(anchor,s.t):rangeStart(a,s.t),r=ranged()?max(anchor,s.t):l;
-        if(!s.preview||l>=endOf(a)||r>=endOf(a)||!s.notes[a][l].n||!s.notes[a][r].n){
-            notice="Engrave: select beamed notes on their home staff.";return 1;
-        }
-        if(d&&(b<0||b>=cfg.count||voice(a)||voice(b)||staffSpace(a)!=staffSpace(b))){
-            notice="Choose adjacent unpaired staves of equal size.";return 1;
-        }
-        int owner=beamOwner(a,l);
-        if(d&&(owner<0||s.notes[a][owner].beamEnd<r||!beamable(a,owner,s.notes[a][owner].beamEnd))){
-            notice="Select within one beam.";return 1;
-        }
-        if(d)for(int i=owner;i<=s.notes[a][owner].beamEnd;i+=s.notes[a][i].dur){
-            if((i<l||i>r)&&s.notes[a][i].cross==-d){notice="Return the other notes home first.";return 1;}
-        }
-        if(!saveBatch(a))return 1;
-        for(int i=l;i<=r;i++)if(s.notes[a][i].n)s.notes[a][i].cross=draft.notes[a][i].cross=(signed char)d;
-        cancelSpan();notice="Cross-staff placement updated.";return 1;
-    }
     if(v[0]=='T'&&v[1]=='U'&&(v[2]=='N'||v[2]=='B')&&v[3]==' '){
         int a=s.staff,t=rangeStart(a,s.t),num=v[2]=='N';
         Event *e=&s.notes[a][t];

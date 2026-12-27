@@ -103,7 +103,7 @@ static int graceCommand(const char *v){
         GraceEdit *q=e->small+(owner<0?i:owner);
         if(owner>=0)i=q->end;
         if(unbeam){
-            if(owner>=0){e->graceBeamHidden&=~(1<<owner);for(int k=owner;k<=i;k++)e->small[k].cross=e->small[k].cut=0;q->end=0;}
+            if(owner>=0){e->graceBeamHidden&=~(1<<owner);for(int k=owner;k<=i;k++)e->small[k].cut=0;q->end=0;}
         }else q->stem=flip?(q->stem==2?1:2):v[1]=='U'?1:v[1]=='D'?2:0;
     }
     syncGrace();cancelSpan();notice="Selection updated";return 1;

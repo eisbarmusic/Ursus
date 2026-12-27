@@ -75,6 +75,10 @@ static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick
     bx=(positions?positions[t]:staffX(a,t))+shift;run=max(1,(positions?positions[beamLast]:staffX(a,beamLast))+shift-bx);midY=y;
     int first=nearPitch(notes+t,beamUp)-pitchCenter(a,positions?tick:t);
     int last=nearPitch(notes+beamLast,beamUp)-pitchCenter(a,positions?tick:beamLast);
+    if(!positions){
+        first=MulDiv(-outerY(a,t,beamUp),1,5);
+        last=MulDiv(-outerY(a,beamLast,beamUp),1,5);
+    }
     if(!notes[t].n||!notes[beamLast].n)first=last=0;
     if(!positions){
         int right=bx+run;
@@ -98,6 +102,7 @@ static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick
     int prev=t,prevLevel=0;
     for(int i=t;i<=beamLast;i+=notes[i].dur){
         int p=nearPitch(notes+i,beamUp)-pitchCenter(a,positions?tick:i);
+        if(!positions&&notes[i].n)p=MulDiv(-outerY(a,i,beamUp),1,5);
         height[i]=-10*p;
         int level=0;
         for(int d=written(notes+i);d<WHOLE/4;d*=2)level++;
@@ -112,7 +117,7 @@ static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick
     if(!dir)target=0;
     int best=2147483647;
     for(int r=0;r<=(dir?min(20,run/2):0);r+=5){
-        int required=-1000,priorSlope=0;
+        int required=-1000000,priorSlope=0;
         for(int i=t;i<=beamLast;i+=notes[i].dur){
             int level=0;
             for(int d=written(notes+i);d<WHOLE/4;d*=2)level++;
@@ -120,7 +125,7 @@ static void fitBeam(int a,int t,int y,Event *notes,const int *positions,int tick
             int minimum=MulDiv(max((2*style.stem-10)*percent*100-inkWidth,
                 30*percent*100+inkWidth+(level-1)*2*interval),1,10000);
             int need=sign*h+minimum;
-            if(sign*h<=-60)need=max(need,-style.beam);
+            if(sign*h<=-60&&(positions||!movedEvent(notes+i)))need=max(need,-style.beam);
             if(!notes[i].n){
                 int scale=notes[i].cue?cuePercent:100;
                 int gap=notes[t].restClearance?notes[t].restClearance-1:beamRestGap;

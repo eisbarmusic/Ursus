@@ -3,7 +3,7 @@
 enum { P_STAFF=1,P_CLEF,P_RAS,P_GAP,P_X,P_Y,P_CUE,P_HIDE,P_STEM,P_SIGN,P_LENGTH,
     P_WEIGHT,P_CLEAR,P_SLASH,P_EXEMPT,P_WIDTH,P_HEIGHT,P_PATTERN,P_DASH,P_SPACE,
     P_START,P_END,P_FIT,P_DASHHOOK,P_OPEN,P_DIRECTION,P_REACH,P_GROUP_HIDE,P_GROUP_CUE,
-    P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_SHIFT_X,P_SHIFT_Y,P_PART=60,P_TARGET=100 };
+    P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_SHIFT_X,P_SHIFT_Y,P_DEST=50,P_PART=60,P_TARGET=100 };
 typedef struct {int id,value;const char *name,*choices;void (*dialog)(HWND);} Cell;
 static int setupStaff,gridFocus,gridRow;
 static Cell cells[48];
@@ -82,6 +82,17 @@ static const char *collectRows(void){
         row(P_SIGN_FREE,"Tape exempt",(e->signExempt>>signMember)&1,boolList);
         row(P_SIGN,"Visibility",(e->signVisibility>>(2*signMember))&3,"Inherit|Hidden|Visible|Neglected");return "Accidental";
     }
+    if(note&&!rest&&cfg.count>1){
+        static char choices[STAVES*4+1],labels[MAXNOTES][24];
+        choices[0]=0;
+        for(int i=0;i<cfg.count;i++){if(i)lstrcatA(choices,"|");lstrcatA(choices,staffName(i));}
+        if(p.g)row(P_DEST,"Display staff",p.a+e->small[p.g-1].cross,choices);
+        else for(int j=0;j<e->n;j++){
+            int rank=chordRank(e,j);
+            wsprintfA(labels[j],"Note %d staff",rank);
+            row(P_DEST+j,e->n==1?"Display staff":labels[j],p.a+memberDelta(e,j),choices);
+        }
+    }
     if(beam)p.hidden=p.g?(e->graceBeamHidden>>(p.g-1))&1:e->beamHidden;
     row(P_HIDE,"Visibility",p.hidden,beam?"Visible|Hidden":"Visible|Hidden|Neglected");
     if(p.type==PT_STAFF){row(P_EXEMPT,"Tape exempt",staffLive(staffChoice).exempt,boolList);return staffPartName(staffChoice);}
@@ -137,6 +148,13 @@ static int setCell(int id,int v){
         if(id==P_RAS)cfg.ras[a]=v?rastral[v-1]:0;
         if(id==P_GAP)cfg.gaps[a]=v/4;
         pending=cfg;return 1;
+    }
+    if(id>=P_DEST&&id<P_DEST+MAXNOTES){
+        Event *e=&s.notes[current.a][current.t];
+        if(v<0||v>=cfg.count||current.type!=PT_NOTE||!saveBatch(current.a))return 0;
+        if(current.g)e->small[current.g-1].cross=v-current.a;
+        else routeMembers(e,v-current.a,1u<<(id-P_DEST));
+        draft.notes[current.a][current.t]=*e;return 1;
     }
     if(id>=P_PART&&id<P_PART+6){
         int a=tupleStaff>=0?tupleStaff:current.a,t=tupleStaff>=0?tupleTick:current.t;

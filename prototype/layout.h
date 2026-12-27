@@ -7,6 +7,7 @@ static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][7],signGap[STAVES];
 enum { REST_GLYPH=0xe4e3,REST_INDEX=REST_GLYPH-0xe000,GLYPH_METRICS_COUNT=REST_INDEX+12 };
 static int inkAbove[GLYPH_METRICS_COUNT],inkBelow[GLYPH_METRICS_COUNT];
 static int shareSignColumn(Event *e,int i,int j){
+    if(s.preview&&memberDelta(e,i)!=memberDelta(e,j))return 1;
     if(e->p[i]<e->p[j]){int swap=i;i=j;j=swap;}
     int delta=e->p[i]-e->p[j];
     if(delta>=7)return 1;
@@ -103,50 +104,111 @@ static int changeWidth(int a,int b,Signature q){
 /* Anchor X in fortieths of a local space. The incoming anchor is
    refined from the visible staff-head ink during drawing. */
 static int incomingX[STAVES],outgoingX[STAVES];
+/* A split chord has a single continuous stem. Only a group of whole
+   attacks on two display staves can use the traditional central beam. */
+static int betweenStaves(int a,int t,int *top,int *bottom){
+    int home=a-merged(a),lo=home,hi=home;
+    if(!s.preview)return 0;
+    for(int u=t;u<=s.notes[a][t].beamEnd;){
+        Event *e=s.notes[a]+u;
+        if(!e->dur)return 0;
+        for(int j=0;j<e->n;j++){
+            int b=memberStaff(a,e,j);
+            if(j&&b!=memberStaff(a,e,0))return 0;
+            lo=min(lo,b);hi=max(hi,b);
+        }
+        u+=e->dur;
+    }
+    if(hi==lo)return 0;
+    for(int u=t;u<=s.notes[a][t].beamEnd;u+=s.notes[a][u].dur){
+        Event *e=s.notes[a]+u;
+        if(e->n&&memberStaff(a,e,0)!=lo&&memberStaff(a,e,0)!=hi)return 0;
+    }
+    *top=lo;*bottom=hi;return 1;
+}
 static int stemPointsUp(int a,int t);
 /* Full head clearance wins over a crossing anywhere in a chord.
    A wider inversion only needs separation between the opposing stems. */
-static int pairShift(int a,int up,int down,int t,int transferred){
-    Event *u=&s.notes[up][t],*v=&s.notes[down][t];
+/* Work in a shared display column. A split chord has one stem, so the
+   strongest constraint on any of its staves moves the whole event. */
+static short displayShift[STAVES][LIMIT+1];
+static int commonStaff(int a,int b,int t){
+    Event *u=s.notes[a]+t,*v=s.notes[b]+t;
     if(!u->n||!v->n||u->hidden==NEGLECT||v->hidden==NEGLECT)return 0;
-    int width=0,crossed=0;
-    for(int i=0;i<u->n;i++)for(int j=0;j<v->n;j++){
-        int d=u->p[i]-v->p[j];
-        if(d<0)crossed=1;
-        if(d>=-1&&d<=1){
-            int w=(written(u)>=WHOLE||written(v)>=WHOLE)?19:14;
-            if(chordShift(u,i,1)||chordShift(v,j,0))w+=13;
-            width=max(width,w);
-        }
-    }
-    if(width){
-        int right=crossed||transferred?up:down;
-        return a==right?width+6*(right==up?v:u)->dots:0;
-    }
-    if(!crossed||a!=up||written(u)>=WHOLE||written(v)>=WHOLE)return 0;
-    return stemPointsUp(up,t)&&!stemPointsUp(down,t)?crossGap:0;
-}
-static int voiceShift(int a,int t){
-    if(!s.preview||setup==NEW_SYSTEM||!s.notes[a][t].n)return 0;
-    if(voice(a)){
-        int u=a-merged(a),v=u+1;
-        if(!s.notes[u][t].n||!s.notes[v][t].n)return 0;
-        if(!stemPointsUp(u,t)&&stemPointsUp(v,t))return pairShift(a,v,u,t,0);
-        return pairShift(a,u,v,t,0);
-    }
-    for(int d=-1;d<=1;d+=2){
-        int b=a+d;
-        if(b<0||b>=cfg.count||!s.notes[b][t].n||voice(b))continue;
-        int src=s.notes[a][t].cross==d?a:s.notes[b][t].cross==-d?b:-1;
-        if(src<0||s.notes[a+b-src][t].cross||staffSpace(a)!=staffSpace(b)||beamOwner(src,t)<0)continue;
-        return pairShift(a,min(a,b),max(a,b),t,1);
-    }
+    for(int i=0;i<u->n;i++)for(int j=0;j<v->n;j++)
+        if(memberStaff(a,u,i)==memberStaff(b,v,j))return 1;
     return 0;
 }
+/* Positive means b goes to the right. Width is in slice units. */
+static int columnDistance(int a,int b,int t){
+    if(!commonStaff(a,b,t))return 0;
+    Event *u=s.notes[a]+t,*v=s.notes[b]+t;
+    int up=stemPointsUp(a,t),other=stemPointsUp(b,t);
+    int width=0,crossed=0,lowA=1000,lowB=1000,transferred=0,space=0;
+    for(int i=0;i<u->n;i++)for(int j=0;j<v->n;j++){
+        int dest=memberStaff(a,u,i);
+        if(dest!=memberStaff(b,v,j))continue;
+        space=max(space,scaled(dest,5));
+        if(dest!=a-merged(a)||dest!=b-merged(b))transferred=1;
+        int d=u->p[i]-v->p[j];
+        lowA=min(lowA,u->p[i]);lowB=min(lowB,v->p[j]);
+        if(up?d<0:d>0)crossed=1;
+        if(magnitude(d)<=1){
+            int w=(written(u)>=WHOLE||written(v)>=WHOLE)?19:14;
+            if(chordShift(u,i,up)||chordShift(v,j,other))w+=13;
+            width=max(width,max(scaled(a,w),scaled(b,w)));
+        }
+    }
+    int rightA=up==other?lowA<lowB:(crossed||transferred?up:!up);
+    if(width)width+=rightA?scaled(b,6*v->dots):scaled(a,6*u->dots);
+    else if(written(u)<WHOLE&&written(v)<WHOLE){
+        if(up==other)width=max(1,space);
+        else if(crossed)width=scaled(up?a:b,crossGap);
+    }
+    return rightA?-width:width;
+}
+static void resolveColumns(void){
+    int limit=0;
+    for(int a=0;a<cfg.count;a++){
+        limit=max(limit,endOf(a));
+        ZeroMemory(displayShift[a],(endOf(a)+1)*sizeof(short));
+    }
+    if(!s.preview||setup==NEW_SYSTEM||cfg.count<2)return;
+    static int distances[STAVES][STAVES];
+    for(int t=0;t<limit;t++){
+        int order[STAVES],n=0;
+        for(int a=0;a<cfg.count;a++)if(s.notes[a][t].n&&t<endOf(a))order[n++]=a;
+        if(n<2)continue;
+        /* Stable insertion preserves source order for equal unisons.
+           Project all pairwise minima so three voices cannot pile up. */
+        for(int i=1;i<n;i++){
+            int b=order[i],at=i;
+            for(int j=0;j<i;j++){
+                int a=order[j],d=columnDistance(a,b,t);
+                distances[a][b]=distances[b][a]=magnitude(d);
+                if(d<0&&at==i)at=j;
+            }
+            for(int j=i;j>at;j--)order[j]=order[j-1];
+            order[at]=b;
+        }
+        int shift[STAVES]={0};
+        for(int i=1;i<n;i++){
+            int b=order[i];
+            for(int j=0;j<i;j++){
+                int a=order[j],d=distances[a][b];
+                if(d)shift[b]=max(shift[b],shift[a]+d);
+            }
+            displayShift[b][t]=min(32000,local(b,shift[b]));
+        }
+    }
+}
+static int voiceShift(int a,int t){return s.preview?displayShift[a][t]:0;}
 static int extraSignSpace(int a,int t){
-    if(!merged(a)||s.notes[a-1][t].hidden==NEGLECT)return 0;
-    int cols[MAXNOTES];
-    return 14*signColumns(&s.notes[a-1][t],cols);
+    if(!s.preview)return 0;
+    int cols[MAXNOTES],w=0;
+    for(int b=0;b<a;b++)if(commonStaff(a,b,t))
+        w+=scaled(b,14*signColumns(&s.notes[b][t],cols));
+    return local(a,w);
 }
 /* Widths in tenths of a local staff space, measured once at the nominal
    em. Use the same column rule as the painter, independent of view zoom. */
@@ -251,7 +313,7 @@ static void balanceInner(int k,int t,int first,int last){
         Event *q=&s.notes[k][u];
         if(q->hidden==NEGLECT||!q->dur||q->written!=unit||q->slot.n!=n||q->slot.m!=e->slot.m||
            q->slot.sub!=unit||q->slot.inside!=j*unit||slotStart(u,q)!=slotStart(t,e)||
-           q->cross||q->trem<0||q->clef||q->countGrace||spacerAt(k,u)||
+           movedEvent(q)||q->trem<0||q->clef||q->countGrace||spacerAt(k,u)||
            manual[k][u].left||manual[k][u].right||manual[k][u].tuck)return;
         if(j&&j<n-1)for(int a=first;a<=last;a++)
             if(a!=k&&s.notes[a][u].dur&&s.notes[a][u].hidden!=NEGLECT)return;
@@ -278,7 +340,7 @@ static void balanceAgainstNested(int k,int t,int end,int first,int last){
     int x=xpos[k][t],width=xpos[k][end]-x,n=(end-t)/d,prev=x;
     for(int u=t;u<end;u+=d){
         Event *e=row+u;
-        if(e->hidden==NEGLECT||e->dur!=d||e->actual||e->cross||e->clef||e->countGrace||e->trem<0||
+        if(e->hidden==NEGLECT||e->dur!=d||e->actual||movedEvent(e)||e->clef||e->countGrace||e->trem<0||
            manual[k][u].left||manual[k][u].right||manual[k][u].tuck||
            spacerAt(k,u)||(u!=t&&clefBar(k,u)))return;
         if(u!=t)for(int j=first;j<=last;j++)if(j!=k&&s.notes[j][u].dur&&s.notes[j][u].hidden!=NEGLECT)return;
@@ -330,7 +392,7 @@ static SharedBeat sharedBeat(int a,int last,int t,int limit){
                 if(u!=t)return none;
                 break;
             }
-            if(e->slot.n||e->cross||e->trem<0||e->countGrace||e->clef||
+            if(e->slot.n||movedEvent(e)||e->trem<0||e->countGrace||e->clef||
                spacerAt(k,u)||manual[k][u].left||manual[k][u].right||
                (u>t&&clefBar(k,u)))return none;
             if(e->actual&&(e->index!=n||e->actual!=s.notes[k][t].actual))return none;
@@ -357,7 +419,7 @@ static SharedBeat sharedBeat(int a,int last,int t,int limit){
     span.end=end;return span;
 }
 static void fitMusic(int left,int right,int openingFlex){
-    overflow=crowding=0;
+    overflow=crowding=0;resolveColumns();
     /* All staves continue through the same post-rule strip, even when
        only one staff has a courtesy signature. The clef stays before it. */
     int strip=0;
@@ -455,9 +517,7 @@ static void fitMusic(int left,int right,int openingFlex){
                 if(t<outer)continue;
                 outer=evenGroup(k,t);
                 int cols[MAXNOTES],count=signColumns(e,cols);
-                if(merged(k)){
-                    if(count)count+=extraSignSpace(k,t)/14;
-                }
+                if(count)count+=extraSignSpace(k,t)/14;
                 if(count&&t&&!barline[t]){
                     int p=previous(k,t);
                     if(p>=0&&p+s.notes[k][p].dur==t)
