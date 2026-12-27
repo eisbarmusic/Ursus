@@ -469,7 +469,7 @@ static void fitMusic(int left,int right,int openingFlex){
         if(width)strip=max(strip,scaled(k,width+10));
     }
     static int reach[2][LIMIT+1],preRule[LIMIT+1],barPad[LIMIT+1];
-    static int stacked[LIMIT+1],lead[LIMIT+1],trail[LIMIT+1];
+    static int headLeft[LIMIT+1],stacked[LIMIT+1],lead[LIMIT+1],trail[LIMIT+1];
     static unsigned char gaps[LIMIT+1];
     static int ornamentSpace[LIMIT+1],inlineFlex[LIMIT+1];
     static int closingInset[LIMIT+1],reserve[LIMIT+1],flagPad[LIMIT+1];
@@ -489,6 +489,7 @@ static void fitMusic(int left,int right,int openingFlex){
         ZeroMemory(preRule,(limit+1)*sizeof(int));
         ZeroMemory(reach[0],(limit+1)*sizeof(int));ZeroMemory(reach[1],(limit+1)*sizeof(int));
         ZeroMemory(lead,(limit+1)*sizeof(int));ZeroMemory(trail,(limit+1)*sizeof(int));
+        ZeroMemory(headLeft,(limit+1)*sizeof(int));
         ZeroMemory(stacked,(limit+1)*sizeof(int));
         ZeroMemory(inlineFlex,(limit+1)*sizeof(int));
         ZeroMemory(ornamentSpace,(limit+1)*sizeof(int));
@@ -558,6 +559,13 @@ static void fitMusic(int left,int right,int openingFlex){
                 if(t<outer)continue;
                 outer=evenGroup(k,t);
                 int cols[MAXNOTES],count=signColumns(e,cols);
+                /* Signed chords already include displaced heads in signReach.
+                   For bare seconds the normal bar gap starts at the left
+                   head. A rightward voice offset can supply part of it. */
+                if(!count&&e->n>1){
+                    int extra=displacedHeadLeft(k,t)-displacement;
+                    if(extra>0)headLeft[t]=max(headLeft[t],scaled(k,extra));
+                }
                 if(count)count+=extraSignSpace(k,t,style.normalGap)/14;
                 if(count&&t&&!barline[t]){
                     int p=previous(k,t);
@@ -610,7 +618,7 @@ static void fitMusic(int left,int right,int openingFlex){
         for(int i=count-1;i>=0;i--){
             int t=ticks[i],next=ticks[i+1];
             if(activity[t]!=1||barline[next]||next==limit)continue;
-            lead[t]=lead[next];signs[t]=signs[next];flagPad[t]=flagPad[next];
+            headLeft[t]=headLeft[next];lead[t]=lead[next];signs[t]=signs[next];flagPad[t]=flagPad[next];
             for(int p=0;p<2;p++){
                 int reachHere=reach[p][next];
                 if(signs[next]&&(!t||barline[t]))reachHere-=SP(1.3)-(barline[t]?SP(0.6):0)+(!t?(p?style.tightGap:style.normalGap):0);
@@ -621,10 +629,12 @@ static void fitMusic(int left,int right,int openingFlex){
         for(int pass=0;pass<2;pass++){
             int fixed=0;prev=0;
             for(int i=0;i<=limit;i++)gaps[i]=gap;
-            initial=opening+lead[0]+reach[pass][0];
+            initial=opening+lead[0]+max(headLeft[0],reach[pass][0]);
             fixed=initial;
             for(int t=0;t<=limit;t++)if(boundary[t]){
-                barPad[t]=barline[t]?barline[t]+lead[t]+(signs[t]?reach[pass][t]:SP(1.9)):0;
+                int inset=signs[t]?reach[pass][t]:SP(1.9);
+                if(headLeft[t])inset=max(inset,SP(1.9)+headLeft[t]);
+                barPad[t]=barline[t]?barline[t]+lead[t]+inset:0;
                 /* Solve in note-center distances. A barline replaces the
                    next notehead, so give back half a local sp at every
                    closing edge. Fit a change clef inside the interval. */

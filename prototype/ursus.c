@@ -2926,6 +2926,22 @@ static int test(HWND win){
         CHECK(found==2);
         ch->cue=1;CHECK(displacedHeadLeft(0,WHOLE)==MulDiv(chordHeadAdvance[2],cuePercent,100)-1);
         ch->cue=0;ch->p[1]=35;ch->p[2]=37;CHECK(!displacedHeadLeft(0,WHOLE));
+        /* A bare second below the staff must keep the same rule-to-head
+           clearance as an ordinary chord, even in a crowded measure. */
+        ch->accidental[1]=ch->accidental[2]=0;
+        ch->p[0]=19;ch->p[1]=20;ch->p[2]=24;
+        for(int small=0;small<2;small++)for(int tight=0;tight<2;tight++){
+            int right=tight?185:950;ch->cue=small;
+            ch->stem=1;layout(100,right);
+            int normal=xpos[0][WHOLE]-lines[0][1];
+            CHECK(normal==rules[BL_SINGLE].width+19);
+            ch->stem=-1;layout(100,right);
+            int extra=scaled(0,displacedHeadLeft(0,WHOLE));
+            CHECK(extra>0&&xpos[0][WHOLE]-lines[0][1]==normal+extra);
+            ch->p[1]=21;layout(100,right);
+            CHECK(xpos[0][WHOLE]-lines[0][1]==normal);
+            ch->p[1]=20;
+        }
     }
     /* Equal quarters must have the same closing interval at simple,
        repeat and system-final rules, measured to the leftmost ink. */
