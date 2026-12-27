@@ -120,18 +120,22 @@ static int betweenStaves(int a,int t,int *top,int *bottom){
         u+=e->dur;
     }
     if(hi==lo)return 0;
+    /* Never put a beam through an intervening staff. */
+    for(int k=lo+1;k<hi;k++)if(!merged(k))return 0;
     for(int u=t;u<=s.notes[a][t].beamEnd;u+=s.notes[a][u].dur){
         Event *e=s.notes[a]+u;
         if(e->n&&memberStaff(a,e,0)!=lo&&memberStaff(a,e,0)!=hi)return 0;
     }
     *top=lo;*bottom=hi;return 1;
 }
+static int magnitude(int value);
 static int stemPointsUp(int a,int t);
 /* Full head clearance wins over a crossing anywhere in a chord.
    A wider inversion only needs separation between the opposing stems. */
 /* Work in a shared display column. A split chord has one stem, so the
    strongest constraint on any of its staves moves the whole event. */
 static short displayShift[STAVES][LIMIT+1];
+static int routedStaff[STAVES];
 static int commonStaff(int a,int b,int t){
     Event *u=s.notes[a]+t,*v=s.notes[b]+t;
     if(!u->n||!v->n||u->hidden==NEGLECT||v->hidden==NEGLECT)return 0;
@@ -170,6 +174,7 @@ static int columnDistance(int a,int b,int t){
 static void resolveColumns(void){
     int limit=0;
     for(int a=0;a<cfg.count;a++){
+        routedStaff[a]=0;
         limit=max(limit,endOf(a));
         ZeroMemory(displayShift[a],(endOf(a)+1)*sizeof(short));
     }
@@ -177,7 +182,14 @@ static void resolveColumns(void){
     static int distances[STAVES][STAVES];
     for(int t=0;t<limit;t++){
         int order[STAVES],n=0;
-        for(int a=0;a<cfg.count;a++)if(s.notes[a][t].n&&t<endOf(a))order[n++]=a;
+        for(int a=0;a<cfg.count;a++){
+            Event *e=s.notes[a]+t;
+            if(!e->n&&!e->countGrace)continue;
+            if(t>=endOf(a))continue;
+            if(e->n)order[n++]=a;
+            if(movedEvent(e))routedStaff[a]=1;
+            for(int j=0;j<e->countGrace;j++)if(e->small[j].cross)routedStaff[a]=1;
+        }
         if(n<2)continue;
         /* Stable insertion preserves source order for equal unisons.
            Project all pairwise minima so three voices cannot pile up. */

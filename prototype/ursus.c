@@ -280,7 +280,7 @@ static void drawStaff(int a,int x,int y,int right){
                         Event *v=&s.notes[a][u];if(!v->dur)break;
                         if(v->slot.n)nested=1;
                         for(int h=0;h<v->n;h++){
-                            int z=(pitchCenter(a,u)-v->p[h])*5;
+                            int z=memberY(a,u,v,h);
                             top=min(top,z-52);bottom=max(bottom,z+52);
                         }
                         u+=v->dur;
@@ -553,7 +553,7 @@ static void paintSystem(int origin,int topLine,int h){
         markVisible[i]=1;
     }
     for(int a=0;a<cfg.count;a++)hitY[a]=scoreY(posY[a]);
-    for(int a=0;a<cfg.count;a++)if(assembly||(posY[a]>-400&&posY[a]<h+400))
+    for(int a=0;a<cfg.count;a++)if(assembly||routedStaff[a]||(posY[a]>-400&&posY[a]<h+400))
         drawStaff(a,x+cfg.leftInset[a],posY[a],right-cfg.rightInset[a]);
     for(int a=0;a<cfg.count;a++)for(int b=0;b<=cfg.bars;b++){
         if(merged(a))continue;
