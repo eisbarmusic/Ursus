@@ -131,22 +131,6 @@ static void glyph(int x,int baseline,WCHAR c,COLORREF color){
 static void centered(int x,int y,WCHAR c,COLORREF color){
     glyph(x-advance(c)/2,y,c,color);
 }
-static void drawDots(int a,int t,int g,int x,int y,int n){
-    if(!n)return;
-    int screen=s.preview&&!setup&&!assembly&&!printingScore&&!vectorMode;
-    int active=screen&&dotActive(a,t,g);
-    int dx=active&&dotDragging?dotPreview:s.notes[a][t].dotX[g];
-    int state=0;
-    if(dx){state=SaveDC(dc);OffsetViewportOrgEx(dc,deviceScale(dx,4),0,NULL);}
-    for(int i=0;i<n;i++){
-        centered(x+6*i,y,0xe1e7,active?TEAL:INK);
-        if(screen&&dotCount<8192){
-            POINT p={x+6*i,y};LPtoDP(dc,&p,1);
-            dotHits[dotCount++]=(DotHit){a,t,g,p,max(3,deviceScale(3,1))};
-        }
-    }
-    if(state)RestoreDC(dc,state);
-}
 static int beamStart,beamUp,beamLast;
 static int staffX(int a,int t){return local(a,xpos[a][t]);}
 static int staffCenters[STAVES];
@@ -172,6 +156,22 @@ static int outerY(int a,int t,int upper){
 }
 #include "beam.h"
 #include "beam_edit.h"
+static void drawDots(int a,int t,int g,int x,int y,int n){
+    if(!n)return;
+    int screen=s.preview&&!setup&&!assembly&&!printingScore&&!vectorMode;
+    int active=screen&&dotActive(a,t,g);
+    int dx=active&&dotDragging?dotPreview:s.notes[a][t].dotX[g];
+    int state=0;
+    if(dx){state=SaveDC(dc);OffsetViewportOrgEx(dc,deviceScale(dx,4),0,NULL);}
+    for(int i=0;i<n;i++){
+        centered(x+6*i,y,0xe1e7,active?TEAL:INK);
+        if(screen&&dotCount<8192){
+            POINT p={x+6*i,y};LPtoDP(dc,&p,1);
+            dotHits[dotCount++]=(DotHit){a,t,g,p,max(3,deviceScale(3,1))};
+        }
+    }
+    if(state)RestoreDC(dc,state);
+}
 
 static void startBeam(int a,int t,int y){
     Event *e=&s.notes[a][t];
