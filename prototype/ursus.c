@@ -37,6 +37,7 @@ static int scoreY(int y){return pageOriginY+scorePixels(y);}
 static int paintOK,systemX,panX,panMax;
 static int probeStaffId;
 static POINT staffPixel;
+static COLORREF staffBackdrop;
 static HFONT ui;
 static int showHidden=1,ghost;
 #define INK (ghost?RGB(175,185,198):RGB(0,0,0))
@@ -347,6 +348,7 @@ static void drawStaff(int a,int x,int y,int right){
 #include "point_marks.h"
 /* Staff IDs are screen furniture. Only the staff centres follow the score. */
 static int staffGutter;
+/* The ID width is initial scroll space, never a clip or scrollbar inset. */
 #define PLATE_LEFT (LEFT_PANEL+(assembly?0:staffGutter))
 #define DESK_GREY RGB(182,184,186)
 static void staffId(int a,char *name){
@@ -368,7 +370,6 @@ static int staffIdWidth(void){
 static void drawStaffIds(int bottom){
     int st=SaveDC(dc);
     IntersectClipRect(dc,LEFT_PANEL,TOPBAR,PLATE_LEFT,bottom);
-    box(LEFT_PANEL,TOPBAR,staffGutter,bottom-TOPBAR,DESK_GREY);
     SelectObject(dc,ui);SetBkMode(dc,TRANSPARENT);
     for(int a=0;a<cfg.count;a++)if(!merged(a)){
         char name[12];SIZE sz;staffId(a,name);
@@ -644,8 +645,8 @@ static void scoreView(int w,int h){
     int left=ox+physical(paper.left),start=oy+top;
     int state=SaveDC(dc);
     /* During the tape measurement redraw, let GDI see ink beneath the
-       side panels. The panels and ID gutter are repainted over it below. */
-    IntersectClipRect(dc,measuringInk?0:PLATE_LEFT,TOPBAR,measuringInk?w:w-RIGHT_PANEL-barW,h-STRIP-barH-logHeight);
+       side panels. Staff IDs are a transparent overlay. */
+    IntersectClipRect(dc,measuringInk?0:LEFT_PANEL,TOPBAR,measuringInk?w:w-RIGHT_PANEL-barW,h-STRIP-barH-logHeight);
     box(0,TOPBAR,w,h,DESK_GREY);
     SetMapMode(dc,MM_ANISOTROPIC);SetWindowExtEx(dc,10,10,NULL);SetViewportExtEx(dc,zoom,zoom,NULL);
     box(ox+4,oy+4,pw,ph,RGB(110,110,110));box(ox,oy,pw,ph,PAPER);
@@ -657,16 +658,13 @@ static void scoreView(int w,int h){
     else {if(measuringInk)SetRectEmpty(&measuredInk);paintSystem(left,start+inset,MulDiv(h,10,zoom));}
     RestoreDC(dc,state);
     if(!assembly){
-        int st=SaveDC(dc);IntersectClipRect(dc,PLATE_LEFT,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH);
+        int st=SaveDC(dc);IntersectClipRect(dc,LEFT_PANEL,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH);
         drawGuides(w,h-STRIP-logHeight-barH);RestoreDC(dc,st);handles();markHandles();signHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);staffHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);}
-    if(!assembly){
-        drawStaffIds(h-STRIP-logHeight-barH);
-        box(LEFT_PANEL,h-STRIP-logHeight-barH,staffGutter,barH,DESK_GREY);
-    }
+    if(!assembly)drawStaffIds(h-STRIP-logHeight-barH);
     RECT corner={w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH,w-RIGHT_PANEL,h-STRIP-logHeight};
     FillRect(dc,&corner,GetSysColorBrush(COLOR_BTNFACE));
-    int cw=max(1,corner.left-PLATE_LEFT),ch=max(1,corner.top-TOPBAR);
-    placeScroll(hbar,PLATE_LEFT,corner.top,cw,barH,max(1,MulDiv(cw,10,zoom)),panMax,panX);
+    int cw=max(1,corner.left-LEFT_PANEL),ch=max(1,corner.top-TOPBAR);
+    placeScroll(hbar,LEFT_PANEL,corner.top,cw,barH,max(1,MulDiv(cw,10,zoom)),panMax,panX);
     placeScroll(vbar,corner.left,TOPBAR,barW,ch,max(1,MulDiv(ch,10,zoom)),scrollMax,scrollY);
     drawConsole(w,h);
 }
@@ -1111,7 +1109,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(msg==WM_COMMAND||!(lp&(1L<<30)))commandGuide(win);
         return 0;
     }
-    if(!assembly&&!boxDragging&&(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK)&&
+    if(!assembly&&!panX&&!boxDragging&&(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK)&&
         (short)LOWORD(lp)>=LEFT_PANEL&&(short)LOWORD(lp)<PLATE_LEFT&&
         (short)HIWORD(lp)>=TOPBAR){
         RECT r;GetClientRect(win,&r);
@@ -1181,7 +1179,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     case WM_RBUTTONUP:{
         if(setup||dragging||markDrag||signDragging||dotDragging)return 0;
         POINT pt={(short)LOWORD(lp),(short)HIWORD(lp)};
-        if(pt.y<TOPBAR||pt.y>=client.bottom-STRIP-logHeight-barH||pt.x<PLATE_LEFT||pt.x>=client.right-RIGHT_PANEL-barW)return 0;
+        if(pt.y<TOPBAR||pt.y>=client.bottom-STRIP-logHeight-barH||pt.x<(panX?LEFT_PANEL:PLATE_LEFT)||pt.x>=client.right-RIGHT_PANEL-barW)return 0;
         if(!ranged()){
             dotA=signStaff=-1;
             dropStaffChoice();
@@ -1208,7 +1206,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     case WM_LBUTTONDOWN:{
         int mx=(short)LOWORD(lp),my=(short)HIWORD(lp);
         if(my>=client.bottom-STRIP&&my<client.bottom-19){SetFocus(entry);return 0;}
-        if(mx<PLATE_LEFT||mx>=client.right-RIGHT_PANEL-barW||my<TOPBAR||my>=client.bottom-STRIP-logHeight-barH)return 0;
+        if(mx<(panX?LEFT_PANEL:PLATE_LEFT)||mx>=client.right-RIGHT_PANEL-barW||my<TOPBAR||my>=client.bottom-STRIP-logHeight-barH)return 0;
         if(!setup){
             SetFocus(win);
             cycleHit=GetKeyState(VK_CONTROL)<0;
@@ -1741,11 +1739,12 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         paintOK=!glyphErrors && GetPixel(dc,systemX+scaled(0,zoom*2),hitY[0])==INK;
         chrome(r.right,r.bottom);paintInspector(win,r.right,r.bottom);
         if(unattended&&probeStaffId){
+            staffBackdrop=GetPixel(dc,LEFT_PANEL+2,hitY[0]);
             staffPixel=(POINT){-1,-1};
             for(int y=max(TOPBAR,hitY[0]-12);y<=hitY[0]+12&&staffPixel.x<0;y++)
                 for(int x=LEFT_PANEL;x<PLATE_LEFT;x++){
                     COLORREF pixel=GetPixel(dc,x,y);
-                    if(pixel!=DESK_GREY&&pixel!=CLR_INVALID){staffPixel=(POINT){x,y};break;}
+                    if(pixel!=(panX?PAPER:DESK_GREY)&&pixel!=CLR_INVALID){staffPixel=(POINT){x,y};break;}
                 }
         }
         BitBlt(out,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
@@ -2301,7 +2300,9 @@ static int test(HWND win){
     CHECK(zoom==32&&panX>0&&scrollMax>0&&markVisible[0]);
     CHECK(barW>0&&barH>0);
     int px=panX,py=scrollY;
-    /* Probe the finished frame, including palette, at both pan limits. */
+    /* Slide the blank paper margin under the fixed letters. */
+    {RECT track;GetWindowRect(hbar,&track);MapWindowPoints(NULL,win,(POINT *)&track,2);
+     CHECK(track.left==LEFT_PANEL);}
     probeStaffId=1;panX=scrollY=follow=0;
     SendMessageA(win,WM_PAINT,0,0);
     /* At 320% the top paper margin alone can fill the test window. */
@@ -2309,10 +2310,11 @@ static int test(HWND win){
     SendMessageA(win,WM_PAINT,0,0);
     CHECK(hitY[0]>TOPBAR+25&&hitY[0]<TOPBAR+125);
     CHECK(staffPixel.x>LEFT_PANEL&&staffPixel.x<PLATE_LEFT);
-    CHECK(PLATE_LEFT<systemX);
+    CHECK(PLATE_LEFT<systemX&&staffBackdrop==DESK_GREY);
     static POINT idStart;idStart=staffPixel;
     int firstY=hitY[0],firstX=systemX;
-    panX=panMax;SendMessageA(win,WM_PAINT,0,0);
+    panX=20+MulDiv(staffGutter,10,zoom);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(staffBackdrop==PAPER);
     CHECK(systemX<firstX&&staffPixel.x==idStart.x&&staffPixel.y==idStart.y);
     scrollY+=5;SendMessageA(win,WM_PAINT,0,0);
     CHECK(hitY[0]<firstY&&staffPixel.x==idStart.x&&staffPixel.y-idStart.y==hitY[0]-firstY);
