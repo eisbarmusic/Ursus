@@ -2056,12 +2056,17 @@ static int test(HWND win){
     /* Probe the finished frame, including palette, at both pan limits. */
     probeStaffId=1;panX=scrollY=follow=0;
     SendMessageA(win,WM_PAINT,0,0);
-    CHECK(staffPixel.x>LEFT_PANEL&&staffPixel.x<PLATE_LEFT&&PLATE_LEFT<systemX);
+    /* At 320% the top paper margin alone can fill the test window. */
+    scrollY=max(0,MulDiv(hitY[0]-TOPBAR-100,10,zoom));
+    SendMessageA(win,WM_PAINT,0,0);
+    CHECK(hitY[0]>TOPBAR+25&&hitY[0]<TOPBAR+125);
+    CHECK(staffPixel.x>LEFT_PANEL&&staffPixel.x<PLATE_LEFT);
+    CHECK(PLATE_LEFT<systemX);
     static POINT idStart;idStart=staffPixel;
     int firstY=hitY[0],firstX=systemX;
     panX=panMax;SendMessageA(win,WM_PAINT,0,0);
     CHECK(systemX<firstX&&staffPixel.x==idStart.x&&staffPixel.y==idStart.y);
-    scrollY=5;SendMessageA(win,WM_PAINT,0,0);
+    scrollY+=5;SendMessageA(win,WM_PAINT,0,0);
     CHECK(hitY[0]<firstY&&staffPixel.x==idStart.x&&staffPixel.y-idStart.y==hitY[0]-firstY);
     probeStaffId=0;panX=px;scrollY=py;
     SendMessageA(win,WM_HSCROLL,SB_BOTTOM,(LPARAM)hbar);
