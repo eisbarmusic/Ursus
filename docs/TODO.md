@@ -27,10 +27,20 @@ Save test scores separately from originals. See [commands](../prototype/README.m
 
 - [x] Let users remove a selected slice and change the order of slices in the project. Make both operations undoable. Distinguish changing the sequence from nudging a system vertically in Assembly. Verify the new order after saving and reopening, including across page breaks.
 
+## 0.3 preview review
+
+See the [engraving review](ENGRAVING_REVIEW.md) for findings, compatibility and test scope.
+
+- [x] Separate the spring solver, multi-voice column ordering, accidental allocation and selected command decoders from Windows. Exercise them as plain C99.
+- [ ] Extract the remaining layout inputs, mutations and drawing operations behind host-independent interfaces.
+- [ ] Verify issue #11 with the reporter's fonts and display scaling on Windows 10.
+- [ ] Test the 0.3 candidate on the target legacy Windows VM and a physical printer before beta.
+
 ## 5 — Horizontal spacing
 
 - [x] Preserve independent regular subdivisions between common attacks and balance inner tuplets against concurrent regular runs.
 - [x] Add House Style controls for short runs, crossed voices and accidental interlocking.
+- [x] Add an Engrave ruler for shared rhythmic X and individual event X. Preserve earlier formats when possible.
 - [ ] Repeat the [spacing checks](SPACING_TESTS.md) at different staff sizes and widths. Record any lost manual offsets or changes in common onset alignment.
 
 - [x] Exclude hairpins and slurs from horizontal spacing calculations. Audit other spanning marks for the same issue. Verify that adding or moving these marks and running RSP leaves note and barline positions unchanged.

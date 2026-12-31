@@ -112,7 +112,16 @@ static void drawColumns(int right,int bottom){
        disambiguate coincident and routed voices. */
     for(int a=0;a<cfg.count;a++)if(columnEvent(a,s.t)&&draft.notes[a][s.t].dur){
         int x=scoreX(xpos[a][s.t]);
-        int y=hitY[a]+(merged(a)?1:-1)*(scorePixels(scaled(a,45))+9);
+        /* Prefer a clear lane beyond ordinary stem tips. Share a tight
+           gap with the neighbouring staff without crossing its tab. */
+        int below=merged(a),other=below?a+1:a-1;
+        int lane=scorePixels(scaled(a,60))+9;
+        if(other>=0&&other<cfg.count){
+            int distance=magnitude(hitY[other]-hitY[a]);
+            if(below||merged(other))lane=min(lane,max(0,distance/2-9));
+            else lane=min(lane,max(0,distance-scorePixels(scaled(other,20))-10));
+        }
+        int y=hitY[a]+(below?lane:-lane);
         int active=columnPart&&s.staff==a;
         if(x<LEFT_PANEL-10||x>right+10||y<top+25||y>=bottom)continue;
         columnHits[columnCount++]=(ColumnGrip){x,y,a,s.t,1};

@@ -80,6 +80,12 @@ static int testRuler(HWND win){
     CHECK(xpos[1][0]==base&&xpos[0][0]==base+5);
     CHECK(adjacentColumn(0,1)&&s.t==512&&adjacentColumn(s.t,-1)&&!s.t);
     CHECK(!setSpacingX(0,0,0,3201)&&!setSpacingX(0,45,0,80));
+    line(win,"RSP");layout(100,920);
+    CHECK(columnOffset(0)==20&&xpos[0][0]==rhythmX[0][0]&&xpos[1][0]==rhythmX[0][0]-5);
+    Positions *frozen=freezePositions();CHECK(frozen);
+    int first=xpos[0][0];
+    CHECK(restorePositions(frozen,50)&&xpos[0][0]==first+50&&xpos[1][0]==first+45);
+    GlobalFree(frozen);
     switchWorkspace(win,VK_F3);CHECK(!columnMode&&columnOffset(0)==20);
     switchWorkspace(win,VK_F4);
     static WCHAR folder[MAX_PATH],file[MAX_PATH];
@@ -164,6 +170,5 @@ static int testPrelude(HWND win){
     CHECK(columnPart&&s.staff==0&&columnCount>0);
     SendMessageA(win,WM_KEYDOWN,VK_TAB,0);CHECK(columnPart&&s.staff==1);
     SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);CHECK(!columnMode);
-    line(win,"COL");SendMessageA(win,WM_KEYDOWN,VK_TAB,0);studyProof(win);
     return 0;
 }

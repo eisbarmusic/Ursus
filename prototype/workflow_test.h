@@ -21,56 +21,6 @@ static int testCapacity(void){
     CHECK(last->n==MAXNOTES&&tail(STAVES-1)==6*WHOLE);
     clearSlices();return 0;
 }
-/* Temporary monochrome proof from the Windows print path for review. */
-static int testArrivals(HWND win,int split);
-static void studyProof(HWND win){
-    static char row[600000];
-    const char *alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    int saveZoom=zoom;zoom=10;
-    HDC screen=GetDC(win),dest=CreateCompatibleDC(screen);
-    BITMAPINFO info={0};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
-    info.bmiHeader.biWidth=1200;info.bmiHeader.biHeight=-1700;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
-    DWORD *pixels=NULL;
-    HBITMAP bmp=CreateDIBSection(screen,&info,DIB_RGB_COLORS,(void **)&pixels,NULL,0);
-    if(bmp){
-        HGDIOBJ old=SelectObject(dest,bmp);
-        PatBlt(dest,0,0,1200,1700,WHITENESS);
-        HDC oldDC=dc;dc=dest;
-        RECT r;GetClientRect(win,&r);
-        int w=min(1200,r.right),h=min(800,r.bottom);
-        syncControls(win,w);arrangeConsole(win,w,h);
-        barW=barH=0;SetBkMode(dc,TRANSPARENT);scoreView(w,h);
-        chrome(w,h);paintInspector(win,w,h);
-        for(int i=4;i<COUNT_OF(buttons);i++)if(buttons[i].visible){
-            DRAWITEMSTRUCT q={0};q.CtlType=ODT_BUTTON;q.CtlID=TOOL_BASE+buttons[i].id;
-            q.hwndItem=buttons[i].control;q.hDC=dc;
-            GetWindowRect(q.hwndItem,&q.rcItem);
-            MapWindowPoints(NULL,win,(POINT *)&q.rcItem,2);drawCommandRow(&q);
-        }
-        dc=oldDC;
-        for(int split=0;split<=1;split++){
-            if(testArrivals(win,split))break;
-            outputMusic(dest,1,1,110,900+split*420);
-        }
-        GdiFlush();
-        int n=0;
-        for(int y=0;y<1700;y++){
-            int start=n;row[n++]=':';
-            row[n++]=alphabet[y>>6];row[n++]=alphabet[y&63];
-            int dark=0;
-            for(int x=0;x<=1200;x++){
-                int ink=x<1200&&((pixels[1200*y+x]>>8)&255)<178;
-                if(ink!=dark){row[n++]=alphabet[x>>6];row[n++]=alphabet[x&63];dark=ink;}
-            }
-            if(n==start+3)n=start;
-            if(n>590000)break;
-        }
-        row[n++]='\r';row[n++]='\n';
-        DWORD bytes;WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),row,n,&bytes,NULL);
-        SelectObject(dest,old);DeleteObject(bmp);
-    }
-    DeleteDC(dest);ReleaseDC(win,screen);zoom=saveZoom;
-}
 /* Original two-staff study. Use the editor's duration, command and
    selection paths, then exercise the packed score, not just the canvas. */
 static void studyKey(int pitch,int duration){

@@ -10,6 +10,27 @@ Press **F1** in Setup, Input, Engrave or Layout. You can also use Help > Command
 - Esc closes the index without replacing the draft. **Keyboard notes** opens the previous F1 reference for the current workspace.
 - During a multi-step prompt you can look things up. Finish the prompt or press Esc before inserting a new command.
 
+## Spacing ruler
+
+In Engrave press **Ctrl+J**, choose **Spacing → Columns** on the left or type `COL`. The ruler and its guides appear only in the editor. Each tick marks a timed onset, including rests. Bar starts have longer ticks. Full-bar rests keep their automatic centering.
+
+| To adjust | On the score | In Properties | In the command field |
+| --- | --- | --- | --- |
+| All staves at one rhythmic position | Drag the ruler tick | Column X | `COL <spaces>` |
+| One voice's note, chord or written rest | Drag its lettered tab at that position | X offset | `XOF <spaces>` |
+
+The letter names the source voice, even after moving a note to another staff. The column moves the shared time position. The voice offset moves its event relative to the automatically stacked position. A chord still moves as one event. Existing head selection, grace, accidental and dot edits stay separate.
+
+- Use **Shift+Left/Right** to visit adjacent positions. **Tab** cycles the written voices and the whole position. **Shift+Tab** reverses the cycle.
+- **Left/Right** nudge the active target using the current grid. **Home** clears only that offset. **Esc** cancels an unfinished drag, or closes the ruler. Click the score to return to ordinary selection.
+- Numeric commands set signed offsets in spaces. Use zero to reset. Column offsets use the reference space and event offsets use the source staff's space. The renderer rounds into the existing layout grid. Manual movement can create overlaps.
+- **RSP** refits the music. The column adjustment stays attached to the same time in the slice. Use `SPR` to reserve additional width instead.
+- Save a copy before using column offsets. A slice with one or more nonzero column offsets uses format 25. Earlier builds cannot open it. Resetting the last column offset allows the writer to choose the earlier format required by the remaining features.
+
+## Brackets and braces
+
+Use `BRK <top staff> <bottom staff> <type>`. The default is `BRK` for a bracket. Use `BRC` for an automatically sized brace or `BRC1` through `BRC4` for a specific glyph. `SBK` is a sub-bracket inside an existing regular bracket. To change a brace on that span use `BRC <top staff> <bottom staff> <size>`. It accepts `BRC1` through `BRC4`, the numbers 1 through 4 and `AUTO`. Existing long spellings continue to work.
+
 ## Engraving tools preview
 
 - **Keyboard selection in Engrave.** Ctrl+Tab cycles through individual chord heads from lowest to highest, their accidentals, the dot group and the whole event. Ctrl+Shift+Tab goes backwards. F9 goes directly to accidentals and Tab cycles them. Shift+F9 selects the dots. With the whole note selected, Ctrl+Left/Right adjusts the onset and Ctrl+Up/Down adjusts a free stem tip. F6 switches to beam editing, where Tab cycles handles.
@@ -31,7 +52,7 @@ Press **F1** in Setup, Input, Engrave or Layout. You can also use Help > Command
 
 | Workspace | Start here | Try next |
 | --- | --- | --- |
-| F2 Setup | Type `SYS` and follow the prompts for staff count and margins. | For a piano system try `SYS 2 10 0`, then `CLF TR BA` and `BRK A B BRACE`. |
+| F2 Setup | Type `SYS` and follow the prompts for staff count and margins. | For a piano system try `SYS 2 10 0`, then `CLF TR BA` and `BRK A B BRC`. |
 | F3 Input | Choose pitch with A to G and duration with 1 to 8. A quarter note uses 6. | Choose slashed grace entry with `GRS`, enter short notes, press Esc, then enter the main note. |
 | F4 Engrave | Select notes with Shift+Left or Shift+Right. Use Shift+B to beam or Shift+S to slur. | F9 selects an accidental. Nudge with Left or Right, reset with Home. Alt+Enter opens properties. |
 | F5 Layout | Select a slice and nudge it with Up or Down. Home resets the offset. | Try `UNT mm` then `YOF -2mm`. Enter returns to Engrave when a slice is selected. |
