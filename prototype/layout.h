@@ -472,13 +472,11 @@ static void fitMusic(int left,int right,int openingFlex){
                     int b=clefBar(k,t),slot=scaled(k,clefSlot(e,b)+staffExtra(k,SC_CLEF,t,-1));
                     if(b)preRule[t]=max(preRule[t],slot);
                     else{
-                        /* Borrow up to half a space from a roomy preceding
-                           interval. The full clef still fits at minimum width.
-                           Keep the clef-to-note distance and rule slots intact. */
-                        int flex=t&&!barline[t]?scaled(k,SP(0.5)):0;
-                        if(slot>before[t]+inlineFlex[t]){
-                            inlineFlex[t]=flex;before[t]=slot-flex;
-                        }
+                        /* Inline changes are clearance constraints, not
+                           additional rhythmic time. The first column
+                           has no preceding spring to borrow from. */
+                        if(t&&!barline[t])inlineFlex[t]=max(inlineFlex[t],slot);
+                        else before[t]=max(before[t],slot);
                     }
                 }
                 if(e->countGrace&&graceWidth(e)){
@@ -523,7 +521,7 @@ static void fitMusic(int left,int right,int openingFlex){
                     int space=signReach(k,t,localGap)-(s.preview?manual[k][t].tuck:0);
                     /* At a barline measure from the outer sign to the rule.
                        A plain onset already includes the head radius. */
-                    if(barline[t])space+=SP(0.6)+localGap;
+                    if(barline[t])space+=SP(0.6)+max(SP(0.8),localGap);
                     else if(t)space+=SP(1.3)+localGap;
                     reach[pass][t]=max(reach[pass][t],scaled(k,space));
                 }
@@ -543,7 +541,7 @@ static void fitMusic(int left,int right,int openingFlex){
                 SharedBeat beat=sharedBeat(a,last,t,limit);
                 if(!beat.end)continue;
                 int u=beat.end;
-                for(int i=t+1;i<u;i++)if(barline[i]||before[i]||reserve[i]||ornamentSpace[i]){u=0;break;}
+                for(int i=t+1;i<u;i++)if(barline[i]||before[i]||inlineFlex[i]||reserve[i]||ornamentSpace[i]){u=0;break;}
                 if(!u)continue;
                 beats[t]=beat;
                 for(int i=t+1;i<u;i++)boundary[i]=0;
@@ -567,15 +565,26 @@ static void fitMusic(int left,int right,int openingFlex){
             headLeft[t]=headLeft[next];lead[t]=lead[next];signs[t]=signs[next];flagPad[t]=flagPad[next];
             for(int p=0;p<2;p++){
                 int reachHere=reach[p][next];
-                if(signs[next]&&(!t||barline[t]))reachHere-=SP(1.3)-(barline[t]?SP(0.6):0)+(!t?(p?style.tightGap:style.normalGap):0);
+                if(signs[next]&&(!t||barline[t])){
+                    int g=p?style.tightGap:style.normalGap;
+                    reachHere-=SP(1.3)+g-(barline[t]?SP(0.6)+max(SP(0.8),g):0);
+                }
                 reach[p][t]=max(0,reachHere);
             }
+        }
+        /* Give the incoming accidental stack priority over the tail
+           of the preceding bar. Preserve pre-rule clef clearance. */
+        for(int i=1;i<count;i++){
+            int t=ticks[i];
+            if(barline[t]&&signs[t])closingInset[t]+=SP(0.3);
         }
         int gap=style.normalGap,initial=0;
         for(int pass=0;pass<2;pass++){
             int fixed=0;prev=0;
             for(int i=0;i<=limit;i++)gaps[i]=gap;
             initial=opening+lead[0]+max(headLeft[0],reach[pass][0]);
+            int protectedStart=signs[0]?openingFlex:0;
+            initial+=protectedStart;
             fixed=initial;
             for(int t=0;t<=limit;t++)if(boundary[t]){
                 int inset=signs[t]?reach[pass][t]:SP(1.9);
@@ -587,7 +596,10 @@ static void fitMusic(int left,int right,int openingFlex){
                 fixed+=reserve[t]+ornamentSpace[t]+before[t]+barPad[t]-closingInset[t];
                 if(t){
                     int need=trail[prev]+stacked[prev]+SP(1.3)+gap+dots[prev]*SP(0.6);
-                    if(barline[t]||t==limit)need-=SP(0.6);
+                    if(barline[t]||t==limit){
+                        need-=SP(0.6);
+                        if(barline[t]&&signs[t]&&!preRule[t])need-=SP(0.3);
+                    }
                     else{
                         need+=lead[t];
                         if(signs[t]){
@@ -626,11 +638,11 @@ static void fitMusic(int left,int right,int openingFlex){
             if(!pass&&minimum>available){gap=style.tightGap;continue;}
             /* Give up the preferred opening before tightening the music.
                Leave at least two thirds of spare room for the notes. */
-            int padding=min(openingFlex,max(0,available-minimum)/3);
+            int padding=min(openingFlex-protectedStart,max(0,available-minimum)/3);
             initial+=padding;available-=padding;
             /* A leading accidental shares the extra room. Each column
                expands by one tenth only if the opening can pay for it. */
-            if(!pass&&signs[0]&&padding>signs[0])gaps[0]++;
+            if(!pass&&signs[0]&&padding+protectedStart>signs[0]&&available-minimum>3*signs[0])gaps[0]++;
             if(available>minimum)
                 balanceShortRuns(springs,count,ticks,signs,barline,22+2*style.tightGap,available-minimum,runBalance);
             int shortage=justifySprings(springs,count,available);

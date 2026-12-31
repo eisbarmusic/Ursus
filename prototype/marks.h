@@ -1,11 +1,11 @@
 #define MAXMARK 512
 enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN,ARP,GLI,POR,LIN,SPACER,STAFFLABEL,TAPE};
-enum {SOLID,DASHED,DOTTED,WAVY};
+enum {SOLID,DASHED,DOTTED,WAVY,TRILL_LINE};
 typedef struct {int pattern,dash,gap,startHook,endHook;} LineStyle;
 static int linear(int kind){return kind>=ARP&&kind<=LIN;}
 static LineStyle lineDefaults(int kind){return (LineStyle){kind==GLI||kind==ARP?WAVY:SOLID,30,16,0,0};}
 static int validLine(LineStyle q){
-    return (unsigned)q.pattern<=WAVY&&q.dash>=2&&q.dash<=800&&q.gap>=2&&q.gap<=800&&
+    return (unsigned)q.pattern<=TRILL_LINE&&q.dash>=2&&q.dash<=800&&q.gap>=2&&q.gap<=800&&
            q.startHook>=-800&&q.startHook<=800&&q.endHook>=-800&&q.endHook<=800;
 }
 #define RUNS 24

@@ -13,6 +13,32 @@ static int axisLength(int dx,int dy){
     for(int i=0;i<4;i++)r=(r+(1000000+ratio*ratio)/r)/2;
     return max(1,MulDiv(big,r,1000));
 }
+/* Keep the mouth centered on its handle, including a vertical axis. */
+static void wedgePath(POINT tip,POINT mouth,int half,POINT *path){
+    Axis axis={mouth,mouth.x-tip.x,mouth.y-tip.y};
+    if(!axis.dx&&!axis.dy)axis.dx=1;
+    axis.length=axisLength(axis.dx,axis.dy);
+    path[0]=along(&axis,0,-half);path[1]=tip;path[2]=along(&axis,0,half);
+}
+/* A continuous ribbon with a heavy downstroke and a light return.
+   Fit whole periods to the visible line on either side of a label. */
+static void trillRun(Axis *a,int lo,int hi,int scale){
+    static const int wave[]={0,-4,-8,-10,-10,-8,-5,0,5,8,10,10,8,4,0};
+    static const int weight[]={2,2,3,4,5,6,7,8,7,6,5,4,3,2,2};
+    if(hi<=lo)return;
+    int cycles=min(2048,max(1,MulDiv(hi-lo,100,42*scale)));
+    HGDIOBJ pen=SelectObject(dc,GetStockObject(NULL_PEN));
+    for(int i=0;i<cycles;i++){
+        POINT ribbon[30];
+        for(int j=0;j<=14;j++){
+            int d=lo+MulDiv(hi-lo,14*i+j,14*cycles);
+            ribbon[j]=along(a,d,MulDiv(wave[j]-weight[j],scale,100));
+            ribbon[29-j]=along(a,d,MulDiv(wave[j]+weight[j],scale,100));
+        }
+        Polygon(dc,ribbon,30);
+    }
+    SelectObject(dc,pen);
+}
 /* With n gaps the pitch is (length - dash) / n. It decreases
    monotonically, so compare the two neighbours of the ideal count.
    Keep the pitch rational until positioning each dash to avoid drift. */
@@ -142,7 +168,8 @@ static void drawLinear(int i,int x,int end,int origin){
             int width=max(2,MulDiv(4,scale,100));
             if(!vectorMode&&!printingScore)width=max(width,MulDiv(40,sliceSpace(),zoom*staffSpace(a)));
             dashedRun(&axis,lo,hi,j?0:q.startHook,hi==len?q.endHook:0,q,m->lineFlags,width);
-        }else if(q.pattern==WAVY){
+        }else if(q.pattern==TRILL_LINE)trillRun(&axis,lo,hi,scale);
+        else if(q.pattern==WAVY){
             static const int wave[]={0,4,7,8,7,4,0,-4,-7,-8,-7,-4};
             int cycles=max(1,MulDiv(hi-lo,100,40*scale));
             int steps=min(24000,cycles*12);

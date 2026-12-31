@@ -374,6 +374,7 @@ static void graceRun(int a,int t,Event *e){
         music=sizedFont(scale);
         WCHAR ch=g->level==0?0xe0a2:g->level==1?0xe0a3:0xe0a4;
         int w=advance(ch),left=x-w/2,stem=up?left+w-1:left,top=z-dir*MulDiv(style.stem,scale,10000);
+        if(!q.stem&&!cross)top=up?min(top,staffY):max(top,staffY);
         if(signDragging&&signSelected(a,t,MAXNOTES+i))q.signX=max(-120,min(120,signPreview));
         LedgerHead h={left,z-staffY,g->sign,4*(left-2)+q.signX};
         int visible=!q.hidden||shadows();
@@ -419,6 +420,17 @@ static void graceRun(int a,int t,Event *e){
 static int stemLength(const Event *e){
     int length=e->stemOverride?e->stemOverride:style.stem;
     return e->cue?MulDiv(length,cuePercent,100):length;
+}
+/* Compute the automatic tip before applying any user nudge. For a
+   routed chord, measure to the staff of the head nearest the tip. */
+static int naturalLength(int a,int t,Event *e,int up,int edge){
+    int length=stemLength(e);
+    if(e->stem||e->stemOverride||voice(a))return length;
+    for(int j=0;j<e->n;j++)if(memberY(a,t,e,j)==edge){
+        int distance=edge-staffBase(a,memberStaff(a,e,j));
+        return max(length,up?distance:-distance);
+    }
+    return length;
 }
 static int freeStem(int a,int t){
     Event *e=&s.notes[a][t];
@@ -557,15 +569,16 @@ static void event(int a,int t,int x,int y,Event *e){
             drawDots(a,t,0,rightmost+width+5,row,e->dots);
         }
     }
+    int length=naturalLength(a,t,e,up,(up?lo:hi)-y);
     if(first||second||e->trem>0)WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt){
         int scale=e->cue?cuePercent:100,dir=up?-1:1;
         int edge=up?lo:hi;
-        POINT pt={level?left+(up?width-1:0):x,edge+dir*(level?stemLength(e)*2/3:23)};
+        POINT pt={level?left+(up?width-1:0):x,edge+dir*(level?length-stemLength(e)/3:23)};
         LPtoDP(dc,&pt,1);
         /* A pair follows two independent stem tips, including manual edits.
            Keep its centre one third of a normal stem back from each tip. */
         if(level&&(first||second))
-            pt.y+=deviceScale(stemOffset(stemLength(e),up,e->stemY),4);
+            pt.y+=deviceScale(stemOffset(length,up,e->stemY),4);
         int half=max(1,deviceScale(7*scale,100));
         if(first){tt=t;tx=pt.x;ty=pt.y;tu=up;}
         else if(second){
@@ -590,7 +603,6 @@ static void event(int a,int t,int x,int y,Event *e){
     }
     if(level){
         int stem=left+(up?width-1:0);
-        int length=stemLength(e);
         int outer=up?lo-length:hi+length;
         StemJoin q=headJoin(left,up?hi:lo,width,up,e->cue?cuePercent*100:10000,head);
         if(joined){
@@ -608,10 +620,11 @@ static void event(int a,int t,int x,int y,Event *e){
     ghost=0;
 }
 
-/* The brace origin is at its foot. Its design height is one em. */
-/* Staff space = 10 pixels. EB-Vivace private glyph order inferred from ink area. */
-static int braceSize(int height){
-    return height<80?0:height<160?1:height<240?2:3;
+/* Automatic braces share one outline and the house-style width.
+   Changing the span then stretches only the vertical coordinates.
+   BRC 1-4 remain explicit optical variants. */
+static WCHAR braceCode(int kind){
+    return alternateBraces?0xf400+(kind>=3?kind-3:2):0xe000;
 }
 static void drawBrace(int right,int bottom,int height,int kind){
     /* Normalize the actual outline rather than the em or advance box. */
@@ -619,7 +632,7 @@ static void drawBrace(int right,int bottom,int height,int kind){
         OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,face);
     if(!brace){glyphErrors++;return;}
     HFONT normal=music;music=brace;
-    WCHAR code=alternateBraces?0xf400+(kind>=3?kind-3:braceSize(height)):0xe000;
+    WCHAR code=braceCode(kind);
     static POINT pts[4096];static BYTE types[4096];
     /* Capture the raw outline locally. Only export the fitted brace. */
     int output=vectorMode;vectorMode=0;

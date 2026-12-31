@@ -36,7 +36,9 @@ static int crossedInk(int a,int left,int right){
     int b=barAt(&cfg,owner,right);
     if(b&&barStart(&cfg,owner,b)>left){
         Signature q=cfg.change[owner][b];
-        reach=max(reach,42); /* barline, including repeats */
+        /* A thin rule may pass through a continuous beam. Keep
+           the heavier end and repeat signs clear of the stack. */
+        if(cfg.rule[owner][b]>=BL_FINAL)reach=max(reach,42);
         if(q.num&&!(q.hidden&1))reach=max(reach,44);
         if(q.key&&!(q.hidden&2)){
             KeyPlan k=keyPlan(owner,b,q);

@@ -26,10 +26,10 @@ typedef struct {
     SystemSpec spec;
 } Project;
 #define LEGACY_HEADER ((unsigned)FIELD_OFFSET(LegacyProject,spec.rule))
-static unsigned headerSize(unsigned v){return v<5?LEGACY_HEADER:v==5?FIELD_OFFSET(LegacyProject,spec.pageHeight):v<8?FIELD_OFFSET(LegacyProject,spec.next):v<12?sizeof(LegacyProject):sizeof(Project);}
+static unsigned headerSize(unsigned v){return v<5?LEGACY_HEADER:v==5?FIELD_OFFSET(LegacyProject,spec.pageHeight):v<8?FIELD_OFFSET(LegacyProject,spec.next):v<12?sizeof(LegacyProject):v<26?FIELD_OFFSET(Project,spec.omittedLines):sizeof(Project);}
 static void readSpec(Project *p,SystemSpec *c){
     ZeroMemory(c,sizeof *c);
-    if(p->version>=12){*c=p->spec;return;}
+    if(p->version>=12){CopyMemory(c,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));return;}
     static LegacySystemSpec old;ZeroMemory(&old,sizeof old);CopyMemory(&old,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));
     (*c).count=old.count;
     (*c).left=old.left;
@@ -58,7 +58,7 @@ static void readSpec(Project *p,SystemSpec *c){
     CopyMemory((*c).next,old.next,sizeof old.next);
 }
 static void writeSpec(Project *p,const SystemSpec *c){
-    if(p->version>=12){p->spec=*c;return;}
+    if(p->version>=12){CopyMemory(&p->spec,c,headerSize(p->version)-FIELD_OFFSET(Project,spec));return;}
     static LegacySystemSpec old;ZeroMemory(&old,sizeof old);
     old.count=(*c).count;
     old.left=(*c).left;
@@ -102,7 +102,7 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     static SystemSpec spec;SystemSpec *c=&spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>25)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>26)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
        checksum(p,size)!=p->checksum)return 0;
@@ -123,6 +123,7 @@ static int validProject(Project *p,DWORD size){
         if(g.kind==SUBBRACKET&&bracketParent(c,j,g.top,g.bottom)<0)return 0;
     }
     for(int a=0;a<STAVES;a++){
+        if(c->omittedLines[a]>5)return 0;
         if((unsigned)c->bass[a]>=(p->version<8?2:C_COUNT))return 0;
         if(p->version>=8){
             Signature q=c->next[a].sig;
@@ -275,6 +276,8 @@ static Project *packSlice(DWORD *bytes){
     if(routing)version=23;
     if(shiftedDots)version=24;
     if(hasColumnEdits(&staffEdits))version=25;
+    for(int a=0;a<cfg.count;a++)if(cfg.omittedLines[a])version=26;
+    for(int j=0;j<nmarks;j++)if(linear(marks[j].kind)&&marks[j].line.pattern==TRILL_LINE)version=26;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;writeSpec(p,&cfg);

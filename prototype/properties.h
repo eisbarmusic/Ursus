@@ -265,10 +265,10 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         int bottom=209;
         if(linear(p.kind)){
             bottom=342;
-            const char *choices[]={"Solid","Dashed","Dotted","Wavy"};
-            for(int j=0;j<4;j++){
-                field(w,40+j,"BUTTON",choices[j],12+j*99,158,96,BS_AUTORADIOBUTTON|(j?0:WS_GROUP));
-                if(p.line.pattern==j)CheckDlgButton(w,40+j,BST_CHECKED);
+            const char *choices[]={"Solid","Dashed","Dotted","Wavy","Trill"};
+            for(int j=0;j<=TRILL_LINE;j++){
+                field(w,j==TRILL_LINE?51:40+j,"BUTTON",choices[j],12+j*80,158,80,BS_AUTORADIOBUTTON|(j?0:WS_GROUP));
+                if(p.line.pattern==j)CheckDlgButton(w,j==TRILL_LINE?51:40+j,BST_CHECKED);
             }
             field(w,0,"STATIC","Label",12,193,62,0);
             HWND labelBox=field(w,44,"EDIT",p.dynamic,78,189,325,ES_AUTOHSCROLL|WS_GROUP);
@@ -298,7 +298,7 @@ static INT_PTR CALLBACK propertiesProc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
     if(LOWORD(wp)!=IDOK&&LOWORD(wp)!=32)return FALSE;
     Properties edit=p;
     if(linear(p.kind)){
-        for(int j=0;j<4;j++)if(IsDlgButtonChecked(w,40+j))edit.line.pattern=j;
+        for(int j=0;j<=TRILL_LINE;j++)if(IsDlgButtonChecked(w,j==TRILL_LINE?51:40+j))edit.line.pattern=j;
         GetDlgItemTextA(w,44,edit.dynamic,sizeof edit.dynamic);
         edit.lineFlags=(p.lineFlags&OTTAVA)|(IsDlgButtonChecked(w,49)?DASH_HOOKS:0)|
             (IsDlgButtonChecked(w,50)?0:FIXED_GAP);

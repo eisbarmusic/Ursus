@@ -223,7 +223,7 @@ static void renderMarks(int a,int staffLeft){
             POINT tip=p[m->kind==CRESC?1:2],mouth=p[m->kind==CRESC?2:1];
             int opening=m->code?m->code:24;
             if(m->cue)opening=MulDiv(opening,cuePercent,100);
-            POINT path[3]={{mouth.x,mouth.y-opening},tip,{mouth.x,mouth.y+opening}};
+            POINT path[3];wedgePath(tip,mouth,opening,path);
             HPEN pen=CreatePen(PS_SOLID,4,INK);
             HGDIOBJ old=SelectObject(dc,pen);Polyline(dc,path,3);SelectObject(dc,old);DeleteObject(pen);
             LPtoDP(dc,p,3);LPtoDP(dc,path,3);RestoreDC(dc,state);

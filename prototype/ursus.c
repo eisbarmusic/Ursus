@@ -248,7 +248,7 @@ static void drawStaff(int a,int x,int y,int right){
         StaffOffset linesEdit=staffLive((StaffRef){0,a,SC_LINES,0});
         if(!linesEdit.hidden||shadows())WITH_INK(componentKey(((StaffRef){0,a,SC_LINES,0})),linesEdit.exempt){
             ghost=linesEdit.hidden;
-            for(int i=-2;i<=2;i++)box(x,y+i*10,right-x,1,INK);
+            for(int i=-staffHalfSpan(a);i<=staffHalfSpan(a);i+=10)box(x,y+i,right-x,1,INK);
             ghost=0;
         }
     }
@@ -480,7 +480,7 @@ static void staffFrame(int x,int right,int *posY,int systemic){
     for(int a=0;a<cfg.count;a++)if(!merged(a)){
         StaffOffset q=staffLive((StaffRef){0,a,SC_LINES,0});if(q.hidden)continue;
         int l=scoreX(x+cfg.leftInset[a]),r=scoreX(right-cfg.rightInset[a]);
-        for(int k=-20;k<=20;k+=10)
+        for(int k=-staffHalfSpan(a);k<=staffHalfSpan(a);k+=10)
             addInkRect(p,types,&n,l,staffEdge(a,posY[a],k),r,staffEdge(a,posY[a],k+1));
         if(tapeCount){WITH_INK(componentKey(((StaffRef){0,a,SC_LINES,0})),q.exempt)geometry(p,types,n,-1);n=0;}
     }
@@ -1887,7 +1887,42 @@ static int testSmallStrokes(void){
     return ok;
 }
 #include "workflow_test.h"
+static int testBetaFeedback(HWND win){
+    POINT path[3];
+    wedgePath((POINT){0,0},(POINT){0,120},24,path);
+    CHECK(path[0].x==24&&path[2].x==-24&&path[0].y==120&&path[2].y==120);
+    wedgePath((POINT){0,0},(POINT){-60,80},25,path);
+    CHECK(path[0].x==-40&&path[0].y==95&&path[2].x==-80&&path[2].y==65);
+    clearSlices();cfg=initial;cfg.bars=2;reset();
+    Event *e=s.notes[0];e->n=1;e->dur=256;
+    for(int side=-1;side<=1;side+=2){
+        e->p[0]=pitchCenter(0,0)-side*12;
+        CHECK(naturalLength(0,0,e,side>0,60*side)==60);
+        e->stem=side;CHECK(naturalLength(0,0,e,side>0,60*side)==style.stem);
+        e->stem=0;e->stemOverride=29;CHECK(naturalLength(0,0,e,side>0,60*side)==29);
+        e->stemOverride=0;
+    }
+    CHECK(!crossedInk(0,WHOLE-256,WHOLE));
+    cfg.rule[0][1]=BL_BOTH;CHECK(crossedInk(0,WHOLE-256,WHOLE)>=42);
+    cfg.rule[0][1]=BL_SINGLE;
+    editSetup(win);setupStaff=0;
+    for(int n=0;n<=5;n++){
+        CHECK(setCell(P_LINES,n)&&staffHalfSpan(0)==5*(n-1));
+        InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    }
+    CHECK(!setCell(P_LINES,6)&&setCell(P_LINES,0));line(win,"INP");
+    CHECK(cfg.omittedLines[0]==5&&e->n==1);
+    preview();s.staff=s.t=0;line(win,"ARP");CHECK(nmarks==1);
+    marks[0].line.pattern=TRILL_LINE;
+    static WCHAR folder[MAX_PATH],file[MAX_PATH];
+    CHECK(GetTempPathW(MAX_PATH,folder)&&GetTempFileNameW(folder,L"urs",0,file));
+    CHECK(saveProject(file)&&slices[0].data->version==26);
+    CHECK(openProject(file)&&DeleteFileW(file)&&cfg.omittedLines[0]==5&&marks[0].line.pattern==TRILL_LINE);
+    CHECK(GetTempFileNameW(folder,L"urs",0,file)&&exportScore(file,OUT_SVG,1)&&DeleteFileW(file));
+    return 0;
+}
 static int testDotEditing(HWND win){
+    int feedback=testBetaFeedback(win);if(feedback)return feedback;
     clearSlices();cfg=initial;cfg.count=1;cfg.bars=1;cfg.num=cfg.den=4;reset();
     Event *a=s.notes[0];
     a->dur=448;a->dots=2;a->n=2;a->p[0]=30;a->p[1]=32;
@@ -2148,8 +2183,8 @@ static int test(HWND win){
     key(VK_F3,0);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     CHECK(paintOK);
-    CHECK(braceSize(79)==0&&braceSize(80)==1&&braceSize(159)==1&&braceSize(160)==2);
-    CHECK(braceSize(239)==2&&braceSize(240)==3&&braceSize(320)==3);
+    CHECK(braceCode(1)==braceCode(5));
+    CHECK(!alternateBraces||(braceCode(3)==0xf400&&braceCode(6)==0xf403));
     beginSetup(win);
     CHECK(!tail(0));
     finishSetup(win,0);
@@ -3018,7 +3053,7 @@ static int test(HWND win){
     CHECK(a[WHOLE].accidental[0]==0xe261);
     preview();layout(100,950);
     int afterRule=xpos[0][WHOLE]-lines[0][1],oldRule=lines[0][1];
-    CHECK(afterRule==rules[0].width+scaled(0,6+signAdvance[1]+2*style.normalGap));
+    CHECK(afterRule==rules[0].width+scaled(0,14+signAdvance[1]+style.normalGap));
     a[WHOLE].clef=2;layout(100,950);
     CHECK(clefBar(0,WHOLE)==1&&!clefBar(0,WHOLE+1)&&lines[0][1]==oldRule);
     CHECK(xpos[0][WHOLE]-lines[0][1]==afterRule);
@@ -3036,11 +3071,11 @@ static int test(HWND win){
         CHECK(!displacedHeadLeft(0,WHOLE));
         ch->stem=-1;
         CHECK(signReach(0,WHOLE,style.normalGap)==plain+chordHeadAdvance[2]-1);
-        for(int narrow=0;narrow<2;narrow++){
-            layout(100,narrow?185:950);
+        for(int density=950;density>=150;density-=40){
+            layout(100,density);
             int gap=onsetGap[0][WHOLE];
             CHECK(xpos[0][WHOLE]-lines[0][1]>=rules[BL_SINGLE].width+
-                scaled(0,6+signReach(0,WHOLE,gap)+gap));
+                scaled(0,14+signReach(0,WHOLE,gap)));
         }
         InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
         int found=0;
@@ -3185,12 +3220,13 @@ static int test(HWND win){
         CHECK(stemOffset(35,1,320)==100&&stemOffset(35,0,-320)==-100);
         grid=oldGrid;
     }
-    /* A roomy inline clef borrows half a space from its left only. */
+    /* A roomy inline clef leaves equal rhythmic steps intact. */
     clearSlices();cfg=initial;cfg.bars=1;reset();
     for(int j=0;j<4;j++)key('6',0);
     a[512].clef=2;layout(100,800);
-    CHECK(magnitude((xpos[0][512]-xpos[0][0])-(xpos[0][1024]-xpos[0][512])
-        -scaled(0,clefSlot(a+512,0))+scaled(0,SP(0.5)))<=1);
+    CHECK(magnitude((xpos[0][512]-xpos[0][0])-(xpos[0][1024]-xpos[0][512]))<=1);
+    layout(100,160);
+    CHECK(xpos[0][512]-xpos[0][0]>=clefSlot(a+512,0)+13+style.tightGap);
     a[512].clef=0;s.t=0;spanKey(VK_LEFT,1);CHECK(spanEdge==-1&&anchor==0);
     beginRange(TIE);
     CHECK(nmarks==1&&marks[0].edge==-1&&!selecting);

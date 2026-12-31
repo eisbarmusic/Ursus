@@ -1,6 +1,6 @@
 /* Two-column property grid. The model is rebuilt from selection on paint.
    Only the active cell owns an editor, so repaint cannot overwrite typing. */
-enum { P_STAFF=1,P_CLEF,P_RAS,P_GAP,P_X,P_Y,P_CUE,P_HIDE,P_STEM,P_SIGN,P_LENGTH,
+enum { P_STAFF=1,P_CLEF,P_RAS,P_LINES,P_GAP,P_X,P_Y,P_CUE,P_HIDE,P_STEM,P_SIGN,P_LENGTH,
     P_WEIGHT,P_CLEAR,P_SLASH,P_EXEMPT,P_WIDTH,P_HEIGHT,P_PATTERN,P_DASH,P_SPACE,
     P_START,P_END,P_FIT,P_DASHHOOK,P_OPEN,P_DIRECTION,P_REACH,P_GROUP_HIDE,P_GROUP_CUE,
     P_GROUP_EXEMPT,P_TUPLE,P_TUPLE_FREE,P_TUPLE_X,P_TUPLE_Y,P_SIGN_FREE,P_SHIFT_X,P_SHIFT_Y,P_DOT_X,P_COLUMN,P_PICKED=48,P_PICKED_SIGN,P_DEST=50,P_PART=60,P_TARGET=100 };
@@ -26,6 +26,7 @@ static const char *collectRows(void){
         row(P_CLEF,"Opening clef",cfg.bass[a],"Treble|Bass|Alto|Tenor|Percussion");
         int idx=0;for(int j=0;j<9;j++)if(cfg.ras[a]==rastral[j])idx=j+1;
         row(P_RAS,"Staff size",cfg.ras[a]&&!idx?10:idx,"House Style|Rastral 0|Rastral 1|Rastral 2|Rastral 3|Rastral 4|Rastral 5|Rastral 6|Rastral 7|Rastral 8|Custom");
+        row(P_LINES,"Staff lines",5-cfg.omittedLines[a],"0|1|2|3|4|5");
         if(a+1<cfg.count)row(P_GAP,"Gap below",4*cfg.gaps[a],NULL);
         return "Staves";
     }
@@ -148,7 +149,7 @@ static const char *collectRows(void){
         row(P_DIRECTION,"Placement",p.side>0,"Above|Below");
         if(wedge(p.kind))row(P_OPEN,"Opening",p.opening,NULL);
         if(linear(p.kind)){
-            row(P_PATTERN,"Pattern",p.line.pattern,"Solid|Dashed|Dotted|Wavy");
+            row(P_PATTERN,"Pattern",p.line.pattern,"Solid|Dashed|Dotted|Wavy|Trill");
             row(P_DASH,"Dash",p.line.dash,NULL);row(P_SPACE,"Gap",p.line.gap,NULL);
             row(P_START,"Start hook",p.line.startHook,NULL);row(P_END,"End hook",p.line.endHook,NULL);
             row(P_FIT,"Fit gaps",!(p.lineFlags&FIXED_GAP),boolList);
@@ -166,6 +167,10 @@ static int setCell(int id,int v){
         if(id==P_RAS&&(v<0||v>9))return 0;
         if(id==P_GAP&&(v%4||(v&&(v<40||v>1120))))return 0;
         if(id==P_CLEF)cfg.bass[a]=v;
+        if(id==P_LINES){
+            if((unsigned)v>5)return 0;
+            cfg.omittedLines[a]=5-v;
+        }
         if(id==P_RAS)cfg.ras[a]=v?rastral[v-1]:0;
         if(id==P_GAP)cfg.gaps[a]=v/4;
         pending=cfg;return 1;

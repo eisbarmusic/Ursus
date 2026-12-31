@@ -46,6 +46,7 @@ typedef struct {
     int pageHeight,pageTop;
     int pair[STAVES]; /* true on the upper row of a two-row pair */
     Courtesy next[STAVES]; /* virtual bar n+1, never counted by barStart */
+    unsigned char omittedLines[STAVES]; /* v26. Zero retains the five-line staff. */
 } SystemSpec;
 enum {SUBBRACKET=7};
 /* A subgroup hooks onto the last enclosing regular bracket. */
@@ -69,6 +70,7 @@ static int validPairs(const SystemSpec *c){
 static const SystemSpec piano={2,SP(10),0,2,4,4,0,0,{0,1},1,1,0,{{0,1,1}}};
 static const SystemSpec initial={1,0,0,1,4,4};
 static SystemSpec cfg;
+static int staffHalfSpan(int a){return (4-cfg.omittedLines[a])*5;}
 static int initialKey(int a){return cfg.change[a][0].key?cfg.change[a][0].key-8:cfg.keySig;}
 enum {BL_SINGLE,BL_DOUBLE,BL_FINAL,BL_START,BL_END,BL_BOTH,BL_TYPES};
 static const char *ruleNames[]={"SINGLE","DOUBLE","FINAL","START","END","BOTH"};
