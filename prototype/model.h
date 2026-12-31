@@ -230,11 +230,13 @@ static int displayStaff(int a,int d){
     return b-merged(b);
 }
 static int memberStaff(int a,const Event *e,int j){return displayStaff(a,memberDelta(e,j));}
-static int chordShift(Event *e,int i,int up){
+/* The two sources of a voice pair share one physical staff. Compare
+   the final destination so split chords, ties and sign extents agree. */
+static int chordShift(int a,Event *e,int i,int up){
     int step=up?-1:1,p=e->p[i],count=0;
     for(;;){
         int found=0;p+=step;
-        for(int j=0;j<e->n;j++)if(e->p[j]==p&&(!s.preview||memberDelta(e,i)==memberDelta(e,j))){found=1;break;}
+        for(int j=0;j<e->n;j++)if(e->p[j]==p&&memberStaff(a,e,i)==memberStaff(a,e,j)){found=1;break;}
         if(!found)break;
         count++;
     }

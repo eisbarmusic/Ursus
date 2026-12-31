@@ -62,6 +62,7 @@ static void studyKey(int pitch,int duration){
 static void studyRange(HWND win,int l,int r,const char *cmd){
     selectMark(-1);focusAt(0);anchor=l;s.t=r;line(win,cmd);
 }
+#include "column_test.h"
 static int testStudy(HWND win){
     static WCHAR folder[MAX_PATH],file[MAX_PATH];
     static const int figure[]={0,2,4,3,1,5,4,2};
@@ -167,6 +168,5 @@ static int testStudy(HWND win){
         CHECK(f!=INVALID_HANDLE_VALUE&&GetFileSize(f,NULL)>4096);
         CloseHandle(f);CHECK(DeleteFileW(file));
     }
-    studyProof(win);
     assemblyMode(win,0);return 0;
 }

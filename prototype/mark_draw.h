@@ -178,7 +178,7 @@ static int tieAnchor(int a,int t,int grace,Event *e,int pitch,int side,int direc
     }
     int width=MulDiv(advance(d>=WHOLE?0xe0a2:d>=WHOLE/2?0xe0a3:0xe0a4),scale,10000);
     for(int j=0;j<e->n;j++)if(e->p[j]==pitch){
-        int shift=chordShift(e,j,up)*(width-1);
+        int shift=chordShift(a,e,j,up)*(width-1);
         *x+=shift;
         return d>=WHOLE?0:tieStemInset(e,pitch,side,direction,up,width,shift);
     }

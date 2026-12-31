@@ -270,7 +270,7 @@ static void shadowNote(int a,int px,int y){
     int w=advance(0xe0a4),dy=5*(center(a)-s.pitch);
     if(e->n){
         Event trial=*e;trial.p[trial.n++]=s.pitch;
-        px+=chordShift(&trial,e->n,stemPointsUp(a,s.t))*(w-1);
+        px+=chordShift(a,&trial,e->n,stemPointsUp(a,s.t))*(w-1);
     }
     COLORREF dim=RGB(150,165,185);
     LedgerHead h={px-w/2,dy,0,0};
@@ -501,7 +501,7 @@ static void event(int a,int t,int x,int y,Event *e){
     if(second&&!e->stem)up=tu;
     int leftmost=left,rightmost=left;
     for(int i=0;i<e->n;i++){
-        int v=heads[i].x=left+chordShift(e,i,up)*(width-1);
+        int v=heads[i].x=left+chordShift(a,e,i,up)*(width-1);
         leftmost=min(leftmost,v);rightmost=max(rightmost,v);
     }
     for(int i=0;i<e->n;i++)if(columns[i]){

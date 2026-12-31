@@ -1926,8 +1926,11 @@ static int testDotEditing(HWND win){
     CHECK(openProject(file)&&DeleteFileW(file));
     CHECK(a->dotX[0]==-10&&a->dotX[1]==20&&a[448].dotX[0]==15);
     CHECK(GetTempFileNameW(folder,L"urs",0,file)&&exportScore(file,OUT_SVG,1)&&DeleteFileW(file));
-    int capacity=testCapacity();if(capacity)return capacity;
-    return testStudy(win);
+    int result=testCapacity();if(result)return result;
+    result=testLabelZoom();if(result)return result;
+    result=testRuler(win);if(result)return result;
+    result=testStudy(win);if(result)return result;
+    return testPrelude(win);
 }
 static int testChordSelection(HWND win){
     clearSlices();cfg=initial;cfg.count=4;cfg.bars=1;cfg.num=cfg.den=4;
@@ -1986,6 +1989,10 @@ static int testDisplayStaff(HWND win){
     line(win,"XST D 1 3");CHECK(memberStaff(0,a,0)==2&&memberStaff(0,a,1)==2&&memberStaff(0,a,2)==0);
     CHECK(draft.notes[0][0].n==3&&a->dur==512&&c->n==1&&!a->beamEnd);
     layout(100,900);CHECK(voiceShift(0,0)==5&&voiceShift(1,0)-voiceShift(0,0)==5);
+    Event paired={0};paired.n=2;paired.p[0]=30;paired.p[1]=31;
+    paired.display[0]=2;paired.display[1]=3;
+    CHECK(chordShift(0,&paired,1,1)==1&&chordShift(0,&paired,0,0)==-1);
+    paired.display[1]=4;CHECK(!chordShift(0,&paired,1,1));
     line(win,"XST E NOTE");CHECK(memberStaff(0,a,1)==4&&memberStaff(0,a,0)==2);
     SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(memberStaff(0,a,1)==2);
     SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(memberStaff(0,a,1)==4);
@@ -2294,7 +2301,7 @@ static int test(HWND win){
     CHECK(s.t==512&&a[171].written==256&&a[341].dur==171);
     anchor=0;s.t=341;commitBeam();CHECK(a[0].beamEnd==341);
     s.t=512;key(VK_TAB,0);key('G',0);key('6',0);key('A',0);key(VK_RETURN,0);
-    CHECK(a[512].n==2&&chordShift(a+512,1,1)==1);
+    CHECK(a[512].n==2&&chordShift(0,a+512,1,1)==1);
     moveMember(1);CHECK(a[512].p[1]==34);moveMember(-1);
     key(VK_TAB,0);key(VK_OEM_PLUS,0);key('C',0);key('6',0);key('R',0);key('6',0);
     const char *shorts="E[4F4G4A4B4C4D4E4";

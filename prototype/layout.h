@@ -156,7 +156,7 @@ static void displayVoice(UrsusVoice *v,int a,int t,int up){
     for(int i=0;i<2;i++)for(int j=0;j<2;j++)v->headClearance[i][j]=scaled(a,(i?19:14)+13*j);
     for(int i=0;i<v->count;i++){
         int b=memberStaff(a,e,i);
-        v->heads[i]=(UrsusHead){b,e->p[i],chordShift(e,i,up),scaled(b,5)};
+        v->heads[i]=(UrsusHead){b,e->p[i],chordShift(a,e,i,up),scaled(b,5)};
     }
 }
 static int stemDistance(int a,int b,int t,int up,int other){
@@ -201,7 +201,7 @@ static int chordHeadAdvance[3]={17,13,13};
 static int displacedHeadLeft(int a,int t){
     Event *e=&s.notes[a][t];
     if(e->n<2)return 0;
-    for(int j=0;j<e->n;j++)if(chordShift(e,j,0)<0){
+    for(int j=0;j<e->n;j++)if(chordShift(a,e,j,0)<0){
         if(stemPointsUp(a,t))return 0;
         int d=written(e);
         int w=chordHeadAdvance[d>=WHOLE?0:d>=WHOLE/2?1:2];
@@ -333,7 +333,7 @@ static void balanceInner(int k,int t,int first,int last){
         int l=tick[j-1],r=tick[j],next=x+MulDiv(width,j,n-1);
         Event *p=&s.notes[k][l];
         int need=13+style.tightGap+6*p->dots+signReach(k,r,onsetGap[k][r]);
-        for(int h=0;h<p->n;h++)if(chordShift(p,h,1)){need+=12;break;}
+        for(int h=0;h<p->n;h++)if(chordShift(k,p,h,1)){need+=12;break;}
         if(next-prev<scaled(k,need+flagClearance(k,l,r)))return;
         prev=next;
     }
@@ -354,7 +354,7 @@ static void balanceAgainstNested(int k,int t,int end,int first,int last){
         if(u!=t)for(int j=first;j<=last;j++)if(j!=k&&s.notes[j][u].dur&&s.notes[j][u].hidden!=NEGLECT)return;
         int r=u+d,next=x+MulDiv(width,(r-t)/d,n);
         int need=13+style.tightGap+6*e->dots;
-        for(int h=0;h<e->n;h++)if(chordShift(e,h,1)){need+=12;break;}
+        for(int h=0;h<e->n;h++)if(chordShift(k,e,h,1)){need+=12;break;}
         if(r<endOf(k)){
             if(row[r].clef||row[r].countGrace||clefBar(k,r)||spacerAt(k,r))return;
             need+=signReach(k,r,onsetGap[k][r])+flagClearance(k,u,r);
@@ -408,7 +408,7 @@ static SharedBeat sharedBeat(int a,int last,int t,int limit){
             if(hi-lo>1)return none;
             pitched|=e->n;
             int chord=0;
-            for(int h=0;h<e->n;h++)if(chordShift(e,h,1))chord=12;
+            for(int h=0;h<e->n;h++)if(chordShift(k,e,h,1))chord=12;
             int width=13+6*e->dots+chord+voiceShift(k,u);
             int signs=next<endOf(k)&&!clefBar(k,next)?signReach(k,next,style.tightGap):0;
             if(signs)width+=signs+flagClearance(k,u,next);
@@ -551,7 +551,7 @@ static void fitMusic(int left,int right,int openingFlex){
                 boundary[t]=1;
                 if(!outer)boundary[t+e->dur]=1;
                 int shift=0;
-                for(int j=0;j<e->n;j++)if(chordShift(e,j,1))shift=2;
+                for(int j=0;j<e->n;j++)if(chordShift(k,e,j,1))shift=2;
                 dots[t]=max(dots[t],e->dots+shift);
                 signs[t]=max(signs[t],count);
             }
