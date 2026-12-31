@@ -29,7 +29,7 @@ static const GuideItem guide[]={
     {1,"VIS <location> <signature> <visibility>","Signature visibility",""},
     {1,"BRK <top staff> <bottom staff> <type>","Group staves","BRK, BRC, BRC1 to BRC4 or SBK"},
     {1,"BRK POP","Remove last bracket",""},
-    {1,"BRC <top staff> <bottom staff> <size>","Brace size","1 to 4 or AUTO"},
+    {1,"BRC <top staff> <bottom staff> <size>","Brace size","BRC1 to BRC4, 1 to 4 or AUTO"},
     {1,"VOI <upper staff> <lower staff>","Pair voices","Adjacent staves"},
     {1,"VOI <upper staff> OFF","Split voices",""},
     {1,"KSC <staff and bar> <key>","Change key at bar","* for all staves"},
@@ -170,6 +170,9 @@ static const GuideItem gestures[]={
     {6,"Shift+Left/Right","Extend selection","Or drag across notes"},
     {6,"F7","Cycle marks","Ctrl+F7 for local marks"},
     {4,"F6","Switch notes and beams","Engrave"},
+    {4,"Drag ruler tick","Move rhythmic column","COL view. Left or Right to nudge. Home resets."},
+    {4,"Drag staff letter tab","Move one voice event","COL view. Tab cycles voices. Esc closes."},
+    {4,"Shift+Left/Right","Previous or next column","In the spacing ruler"},
     {4,"Ctrl+Tab","Cycle note parts","Heads, accidentals, dots, whole event. Shift reverses."},
     {4,"Shift+F9","Select augmentation dots","Left and Right nudge. Home resets."},
     {4,"Click a dot","Select augmentation dots","Drag or use Left/Right. Home resets. Esc exits."},
@@ -229,7 +232,7 @@ static void shortcutNotes(HWND win){
             MessageBoxA(win,"F2 Setup    F3 Input    F4 Engrave    F5 Layout    Ctrl+N New\nEnter SYS 2 10 0 or follow the prompts. Up recalls the last command.\n"
             "SYS    Staves, left and right margin in sp\nSBL    Toggle systemic barline\n"
             "CLF    TR treble / BA bass / AL alto / TE tenor / PE percussion\nCLC ANEXT BA    Courtesy clef    KSC *NEXT 0    TSC *NEXT 3/4\nKSG    Sharps 1 to 7, flats -1 to -7, none 0\n"
-            "TSG    Meter such as 6/8 or COMMON\nBRK    Top, bottom, then blank / BRC / SBK\nLBL    Staff or group, e.g. LBL A B\n"
+            "TSG    Meter such as 6/8 or COMMON\nBRK    Top, bottom, then BRK / BRC / BRC1-4 / SBK\nLBL    Staff or group, e.g. LBL A B\n"
             "VOI A B   Pair voices    VOI A OFF   Split    PAG A4   Page size    MGN 18 20 18 20   Margins in mm\nGAP A 12    Space below A     GAP 12    All gaps\nEDGE B 2 4    Extra margins on B     EDGE ALL 2 4    System margins\nBRK POP    Remove outermost addition     BRK NONE    Clear groups\nBAR    Number of bars\nRAS A 3 or RAS B 1.5mm    Staff size\nKSC A2 -3    TSC *2 3/4    Changes at bar 2\nPLT 90    Plate width in sp\nBLC A B    Connect barlines    BLC NONE    Clear\nBLN LAST END    End repeat    BLN 2 DOUBLE    Double barline\nVIS *1 TIME HIDE    Hide meter    KEEP reserves room\nINP    Start input\nEsc    Cancel prompt, then setup",
             "System setup",MB_OK);return;
         }
@@ -242,7 +245,7 @@ static void shortcutNotes(HWND win){
                 "Del    Clear event     Shift+Del    Remove chord member\n"
                 "Backspace    Delete previous     Ctrl+Z    Undo     Ctrl+Shift+Z    Redo\n. after duration    Add up to four dots     Space    Lineup and Justify\nShift+B    Beam range    UNB    Unbeam    SU SD SO    Stems\nCLF TR / BA / AL / TE / PE / NONE    Clef at caret or courtesy at system end\nCLF NEXT BA    Courtesy bass clef from anywhere\nSET    Setup     /    Command field     Ctrl+wheel    Zoom\n"
                 "Shift+Left/Right or drag notes in either direction    Range menu for bulk edits\nTXT    Mixed fonts    CRE / DIM    Hairpins    DYN mf    Dynamics\n"
-                "SPR 1.5   Spacer before onset    SPR 0   Remove    BRC A B 1-4/AUTO   Brace glyph\nMBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 5 3 2   Eighth triplet    Ctrl+Up/Down   Edit pitch\nShift+S slur   FSL flat slur   Shift+T tie   Home from previous / End to next\nSYM centers shoulders horizontally    SLR PREV / TIE NEXT    X flips\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save    Ctrl+Shift+S    Save As    Ctrl+O    Open\nEngrave: Ctrl+Up/Down stem tip, Ctrl+Home reset\nLeft/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F5 Layout    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nShift+F5    Edit system or layout     PgUp/PgDn    Scroll",
+                "COL   Spacing ruler    SPR 1.5   Spacer before onset    SPR 0   Remove    BRC A B 1-4/AUTO   Brace glyph\nMBR   Centered bar rest    RSP   Respace    Ctrl+Left/Right   Shift onset\nARP   Arpeggio    GLI / POR / LIN   Select a span, then Alt+Enter for Properties\nHR then duration   Hidden rest    H   Hide/show rest or mark    EXT   Staff guides\nSLC 2   Switch slice    Ctrl+PgUp/PgDn   Browse slices\nGRA / GRS    Grace / slashed grace    Esc ends    CUE ON / OFF    Cue entry\nTUP 5 3 2   Eighth triplet    Ctrl+Up/Down   Edit pitch\nShift+S slur   FSL flat slur   Shift+T tie   Home from previous / End to next\nSYM centers shoulders horizontally    SLR PREV / TIE NEXT    X flips\nTab    Curve handles    Shift    Mirror shoulders    Ctrl+wheel    Zoom    Middle drag    Pan\nAlt+Enter    Properties    Ctrl+F7    Marks at onset\nALN    Align text    GRP 3    Beam groups    RPT 1    Repeat range    NXT    Next system\nF6    Notes / beams    F7    Next mark    F8    Palette    F9    Accidental\nCtrl+S    Save    Ctrl+Shift+S    Save As    Ctrl+O    Open\nEngrave: Ctrl+Up/Down stem tip, Ctrl+Home reset\nLeft/Right beam, Tab handle, Up/Down move, Release to apply\nF2 Setup    F3 Input    F4 Engrave    F5 Layout    Ctrl+N New\nF12    History    Up/Down in command strip    Recall\nShift+F5    Edit system or layout     PgUp/PgDn    Scroll",
                 "Ursus keyboard commands",MB_OK);return;
         }
 }

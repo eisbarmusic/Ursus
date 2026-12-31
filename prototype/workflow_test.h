@@ -34,7 +34,19 @@ static void studyProof(HWND win){
     if(bmp){
         HGDIOBJ old=SelectObject(dest,bmp);
         PatBlt(dest,0,0,1200,1700,WHITENESS);
-        outputMusic(dest,0,1,physical(paper.left),physical(paper.top));
+        HDC oldDC=dc;dc=dest;
+        RECT r;GetClientRect(win,&r);
+        int w=min(1200,r.right),h=min(800,r.bottom);
+        syncControls(win,w);arrangeConsole(win,w,h);
+        barW=barH=0;SetBkMode(dc,TRANSPARENT);scoreView(w,h);
+        chrome(w,h);paintInspector(win,w,h);
+        for(int i=4;i<COUNT_OF(buttons);i++)if(buttons[i].visible){
+            DRAWITEMSTRUCT q={0};q.CtlType=ODT_BUTTON;q.CtlID=TOOL_BASE+buttons[i].id;
+            q.hwndItem=buttons[i].control;q.hDC=dc;
+            GetWindowRect(q.hwndItem,&q.rcItem);
+            MapWindowPoints(NULL,win,(POINT *)&q.rcItem,2);drawCommandRow(&q);
+        }
+        dc=oldDC;
         GdiFlush();
         int n=0;
         for(int y=0;y<1700;y++){

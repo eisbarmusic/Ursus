@@ -221,6 +221,7 @@ static void paletteLabel(char *out,ToolButton *b){
     }
     lstrcpyA(out,name);
     int i=lstrlenA(name);
+    if(*code)out[i++]=' ';
     while(i<17-lstrlenA(code))out[i++]=' ';
     lstrcpyA(out+i,code);
 }
@@ -279,6 +280,13 @@ static int drawCommandRow(const DRAWITEMSTRUCT *d){
     char title[64];paletteLabel(title,b);
     RECT r=d->rcItem;r.left+=3;r.right-=2;
     SelectObject(d->hDC,paletteFont);
+    int split=lstrlenA(title);
+    while(split&&title[split-1]!=' ')split--;
+    if(split&&title[split]&&*b->shortcut){
+        SIZE extent;GetTextExtentPoint32A(d->hDC,title+split,lstrlenA(title+split),&extent);
+        DrawTextA(d->hDC,title+split,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_RIGHT|DT_NOPREFIX);
+        title[split-1]=0;r.right-=extent.cx+5;
+    }
     DrawTextA(d->hDC,title,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
     if(d->itemState&ODS_FOCUS)DrawFocusRect(d->hDC,&d->rcItem);
     RestoreDC(d->hDC,st);return 1;

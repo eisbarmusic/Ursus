@@ -3,6 +3,15 @@
 typedef struct {int x,y,a,t,part;} ColumnGrip;
 static ColumnGrip columnHits[LIMIT+STAVES];
 static int columnCount,columnStart,columnBase,columnDelta;
+static int columnEvent(int a,int t);
+static void revealColumn(HWND win){
+    if(!columnEvent(s.staff,s.t))return;
+    RECT r;GetClientRect(win,&r);
+    int x=scoreX(columnPart?xpos[s.staff][s.t]:rhythmX[s.staff][s.t]);
+    int dx=x-max(PLATE_LEFT+18,min(r.right-RIGHT_PANEL-36,x));
+    panX=max(0,min(panMax,panX+MulDiv(dx,10,zoom)));
+    follow=1;
+}
 static int columnEvent(int a,int t){
     if(a<0||a>=cfg.count||t<0||t>=endOf(a))return 0;
     Event *e=s.notes[a]+t;
@@ -60,7 +69,7 @@ static void toggleColumns(HWND win){
         else if(!adjacentColumn(s.t-1,1)&&!adjacentColumn(s.t,-1)){
             notice="No rhythmic positions in this slice.";return;
         }
-        columnMode=1;
+        columnCount=0;columnMode=1;revealColumn(win);
     }
     SetFocus(win);InvalidateRect(win,NULL,FALSE);
 }
@@ -113,6 +122,10 @@ static void drawColumns(int right,int bottom){
         int x=scoreX(columnPart?xpos[s.staff][s.t]:rhythmX[s.staff][s.t]);
         x+=MulDiv(columnDelta,zoom*(columnPart?staffSpace(s.staff):sliceSpace()),40*deviceRef());
         box(x,top,1,bottom-top,TEAL);
+        char value[48];formatSP(value,columnBase+columnDelta);
+        int pos=max(LEFT_PANEL,min(x+5,right-76));
+        box(pos,top,76,17,GetSysColor(COLOR_BTNFACE));
+        label(pos+2,top+1,ui,TEAL,value);
     }
     RestoreDC(dc,st);
 }
@@ -138,6 +151,10 @@ static int columnInput(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         return 1;
     }
     if(!columnMode)return 0;
+    if(msg==WM_KEYDOWN&&(wp==VK_F7||wp==VK_F9||
+        (wp==VK_F6&&GetKeyState(VK_CONTROL)>=0)||(wp==VK_TAB&&GetKeyState(VK_CONTROL)<0))){
+        columnMode=0;InvalidateRect(win,NULL,FALSE);return 0;
+    }
     if(msg==WM_LBUTTONDOWN||msg==WM_LBUTTONDBLCLK){
         int x=(short)LOWORD(lp),y=(short)HIWORD(lp),dist=100,index=-1;
         if(x<LEFT_PANEL||y<TOPBAR)return 0;
@@ -159,6 +176,10 @@ static int columnInput(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if(wp==VK_ESCAPE){toggleColumns(win);return 1;}
         if(wp==VK_TAB&&GetKeyState(VK_CONTROL)>=0){
             int next=columnVoice(s.t,columnPart?s.staff+1:0,1);
+            if(GetKeyState(VK_SHIFT)<0){
+                next=(columnPart?s.staff:cfg.count)-1;
+                while(next>=0&&(!columnEvent(next,s.t)||!draft.notes[next][s.t].dur))next--;
+            }
             if(next<0)focusColumn(s.staff,s.t,0);else focusColumn(next,s.t,1);
         }else if(wp==VK_LEFT||wp==VK_RIGHT||wp==VK_HOME){
             int d=wp==VK_LEFT?-1:1;
@@ -170,6 +191,7 @@ static int columnInput(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                     focusColumn(s.staff,s.t,event);
             }
         }else return 0;
+        revealColumn(win);
     }else return 0;
     InvalidateRect(win,NULL,FALSE);return 1;
 }

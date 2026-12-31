@@ -3557,6 +3557,8 @@ static int test(HWND win){
         CHECK(cfg.group==3&&cfg.layers[2].kind==j+2);line(win,"BRK POP");
     }
     line(win,"BRK C D BRK");CHECK(cfg.layers[2].kind==2);line(win,"BRK POP");
+    line(win,"BRK C D BRACE4");CHECK(cfg.layers[2].kind==6);
+    line(win,"BRC C D BRC2");CHECK(cfg.layers[2].kind==4);line(win,"BRK POP");
     line(win,"BRK C D BRC");CHECK(cfg.group==3&&cfg.layers[2].kind==1);
     line(win,"BRK");line(win,"A");line(win,"D");line(win,"");CHECK(cfg.group==4&&cfg.layers[3].kind==2);
     line(win,"BRK POP");CHECK(cfg.group==3);

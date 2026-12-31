@@ -24,6 +24,14 @@ static int testRuler(HWND win){
     SendMessageA(win,WM_PAINT,0,0);
     CHECK(xpos[0][0]==base+10&&xpos[1][0]==base+10&&rhythmX[1][0]==base+10);
     CHECK(xpos[0][512]==next&&lines[0][1]==rule);
+    int grip=-1;
+    for(int i=0;i<columnCount;i++)if(columnHits[i].part&&columnHits[i].a==0)grip=i;
+    CHECK(grip>=0);
+    x=columnHits[grip].x;y=columnHits[grip].y;
+    SendMessageA(win,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(x,y));CHECK(columnDrag&&columnPart);
+    SendMessageA(win,WM_LBUTTONUP,0,MAKELPARAM(x-10,y));
+    CHECK(s.notes[0]->xOffset==-40&&!s.notes[1]->xOffset&&columnOffset(0)==40);
+    SendMessageA(win,WM_KEYDOWN,VK_HOME,0);focusColumn(0,0,0);
     SendMessageA(win,WM_KEYDOWN,VK_TAB,0);CHECK(columnPart&&s.staff==0);
     SendMessageA(win,WM_KEYDOWN,VK_RIGHT,0);CHECK(s.notes[0]->xOffset==10&&!s.notes[1]->xOffset);
     SendMessageA(win,WM_KEYDOWN,VK_HOME,0);CHECK(columnOffset(0)==40&&!s.notes[0]->xOffset);
@@ -110,6 +118,8 @@ static int testPrelude(HWND win){
     static WCHAR folder[MAX_PATH],file[MAX_PATH];
     CHECK(GetTempPathW(MAX_PATH,folder)&&GetTempFileNameW(folder,L"urs",0,file));
     CHECK(exportScore(file,OUT_PDF,0)&&DeleteFileW(file));
-    studyProof(win);
-    assemblyMode(win,0);return 0;
+    assemblyMode(win,0);switchWorkspace(win,VK_F4);
+    zoom=7;panX=scrollY=0;s.staff=0;s.t=512;line(win,"COL");
+    CHECK(columnMode);SendMessageA(win,WM_KEYDOWN,VK_TAB,0);
+    studyProof(win);return 0;
 }

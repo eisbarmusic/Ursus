@@ -170,6 +170,9 @@ static int setCell(int id,int v){
         if(id==P_GAP)cfg.gaps[a]=v/4;
         pending=cfg;return 1;
     }
+    if(id==P_X&&current.type==PT_NOTE&&!current.g&&s.preview&&
+       !s.notes[current.a][current.t].barRest&&s.notes[current.a][current.t].hidden!=NEGLECT)
+        return setSpacingX(current.a,current.t,1,v);
     if(id==P_COLUMN)return current.type==PT_NOTE&&setSpacingX(current.a,current.t,0,v);
     if(id==P_DOT_X)return current.type==PT_NOTE&&setDotOffset(current.a,current.t,current.g,v);
     if(id==P_PICKED)return chordStaff==s.staff&&v>=0&&v<cfg.count&&routeSelection(v,0);
