@@ -168,7 +168,7 @@ static void smallClef(int a,int t,int px,int y,Event *e){
         OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,NONANTIALIASED_QUALITY,DEFAULT_PITCH,face);
     int b=t==endOf(a)?cfg.bars:clefBar(a,t),id=e->clef-1,state=SaveDC(dc);
     WCHAR code=clefs[id].glyph;
-    int x=b?0:px-graceWidth(e)-signReach(a,t,onsetGap[a][t])-6-clefSlot(e,0);
+    int x=b?0:px-graceWidth(e)-signReach(a,t,onsetGap[a][t])-6-changeClefWidth(id);
     if(b){
         /* Align the actual outline with the rule, independent of the
            following accidental, note offset, or time/key change. */
@@ -179,7 +179,7 @@ static void smallClef(int a,int t,int px,int y,Event *e){
         RestoreDC(dc,temp);AbortPath(dc);
         int edge=n>0?pts[0].x:deviceScale(advance(code),1);
         for(int j=1;j<n;j++)edge=max(edge,pts[j].x);
-        OffsetViewportOrgEx(dc,scoreX(lines[a][b])-deviceScale(SP(1),1)-edge,0,NULL);
+        OffsetViewportOrgEx(dc,scoreX(lines[a][b])-deviceScale(clefGap40(1),4)-edge,0,NULL);
         if(b==cfg.bars){
             /* Keep the continuation clear of the outgoing clef. */
             int width=MulDiv(clefAdvance[id],style.small*4,100);
@@ -189,11 +189,11 @@ static void smallClef(int a,int t,int px,int y,Event *e){
                 width=dragUnits(a,edge-left);
             }
             StaffOffset move=staffLive((StaffRef){0,a,SC_LAST,0});
-            if(!move.hidden)outgoingX[a]-=40+width-move.x;
+            if(!move.hidden)outgoingX[a]-=clefGap40(1)+width-move.x;
             if(voice(a)>0&&merged(a+1))outgoingX[a+1]=outgoingX[a];
         }
         x=0;
-    }
+    }else OffsetViewportOrgEx(dc,-deviceScale(clefGap40(0),4),0,NULL);
     staffGlyph((StaffRef){b==cfg.bars?0:t,a,b==cfg.bars?SC_LAST:SC_CLEF,0},t,x,y+clefs[id].offset,code,0,style.small);
     RestoreDC(dc,state);SelectObject(dc,old);DeleteObject(music);music=old;
 }
@@ -3072,7 +3072,9 @@ static int test(HWND win){
     a[WHOLE].clef=2;layout(100,950);
     CHECK(clefBar(0,WHOLE)==1&&!clefBar(0,WHOLE+1)&&lines[0][1]==oldRule);
     CHECK(xpos[0][WHOLE]-lines[0][1]==afterRule);
-    CHECK(clefSlot(&a[WHOLE],1)==MulDiv(clefAdvance[1],style.small,100)+10);
+    CHECK(clefGap40(1)==50&&clefGap40(0)==26);
+    CHECK(clefSlot(&a[WHOLE],1)==MulDiv(clefAdvance[1],style.small,100)+13);
+    CHECK(clefSlot(&a[WHOLE],0)==MulDiv(clefAdvance[1],style.small,100)+7);
     layout(100,185);
     CHECK(lines[0][1]-xpos[0][WHOLE/2]>=scaled(0,clefSlot(&a[WHOLE],1))+7+style.tightGap);
     /* A down-stem second moves all accidental columns left, even if

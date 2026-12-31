@@ -233,9 +233,14 @@ static int clefBar(int a,int t){
     int b=barAt(&cfg,a,t);
     return b>0&&b<cfg.bars&&barStart(&cfg,a,b)==t?b:0;
 }
-static int clefSlot(Event *e,int atRule){
-    return MulDiv(clefAdvance[e->clef-1],style.small,100)+(atRule?SP(1):4);
+/* Change clefs use local fortieths for the exact trailing gap.
+   Round outward only for the coarser spacing constraint. */
+static int clefGap40(int atRule){return atRule?50:26;}
+static int changeClefWidth(int id){return MulDiv(clefAdvance[id],style.small,100);}
+static int changeClefSlot(int id,int atRule){
+    return changeClefWidth(id)+(clefGap40(atRule)+3)/4;
 }
+static int clefSlot(Event *e,int atRule){return changeClefSlot(e->clef-1,atRule);}
 static int spacerAt(int a,int t);
 /* EB-Vivace ink bounds in tenths of a space, relative to the stem tip.
    Compare each sign against the preceding free flag on this staff. */
@@ -448,7 +453,7 @@ static void fitMusic(int left,int right,int openingFlex){
             int rule=right-cfg.rightInset[k]-strip-rules[cfg.rule[k][cfg.bars]].width;
             lines[k][cfg.bars]=rule;
             int id=cfg.next[k].clef;
-            if(id&&!staffNeglected(k,SC_LAST,0))rule-=scaled(k,MulDiv(clefAdvance[id-1],style.small,100)+SP(1)+staffExtra(k,SC_LAST,0,-1));
+            if(id&&!staffNeglected(k,SC_LAST,0))rule-=scaled(k,changeClefSlot(id-1,1)+staffExtra(k,SC_LAST,0,-1));
             stop=min(stop,rule);
             closingInset[limit]=max(closingInset[limit],scaled(k,SP(0.5)));
             if(cfg.rule[k][0])opening=max(opening,rules[cfg.rule[k][0]].width+SP(2));

@@ -582,4 +582,4 @@ renames work. Both use the experiment's CRT-free startup.
 
 The portable preview includes `examples/Ursus-Spacing-Comparison.pdf`. The two rows of each study come from Ursus's PDF exporter. Distances use the edges of the exported paths. The samples use the same fonts and House Style.
 
-For the individual exports, build normally in a Windows checkout with the Beta 1 commit available. From `prototype`, run `..\tools\spacing-proof.ps1` in PowerShell. It compiles the same test fixture against Beta 1 and HEAD. Look in `cache-local\proof-before` and `cache-local\proof-after` for the seven pairs of PDF files. The regular build does not run this optional step.
+For the individual exports, build normally in a Windows checkout with the Beta 1 commit available. From `prototype`, run `..\tools\spacing-proof.ps1` in PowerShell. It compiles the same test fixture against Beta 1 and HEAD. Look in `cache-local\proof-before` and `cache-local\proof-after` for the eight pairs of PDF files. The regular build does not run this optional step.
