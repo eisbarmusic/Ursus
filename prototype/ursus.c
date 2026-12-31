@@ -543,9 +543,9 @@ static void paintSystem(int origin,int topLine,int h){
             box(min(x1,x2)-pad,top,magnitude(x2-x1)+2*pad,bottom-top+1,RGB(195,220,255));
         }
     }
-    if(vectorMode)testStep(92001);
+
     prepareTapes(x,posY);
-    staffFrame(x,right,posY,cfg.line&&span);if(vectorMode)testStep(92002);
+    staffFrame(x,right,posY,cfg.line&&span);
     for(int i=0;i<cfg.group;i++){
         Group g=cfg.layers[i];
         int top=posY[g.top]-scaled(g.top,20),bottom=posY[g.bottom]+scaled(g.bottom,20),edge=x-offset[i];
@@ -576,7 +576,7 @@ static void paintSystem(int origin,int topLine,int h){
         staffEnd(groupDC);
     }
     for(int i=0;i<(setup?setupCount:nmarks);i++){
-        if(vectorMode)testStep(92003);
+
         Mark *m=setup?setupMarks+i:marks+i;if(m->kind!=STAFFLABEL||(m->hidden&&!shadows())||!m->rich.count||m->code>=cfg.count)continue;
         int a=m->a,b=m->code,edge=x+cfg.leftInset[a]-depth[a]-labelGap;
         for(int j=a+1;j<=b;j++)edge=min(edge,x+cfg.leftInset[j]-depth[j]-labelGap);
@@ -593,7 +593,7 @@ static void paintSystem(int origin,int topLine,int h){
         measureMark=i;ghost=m->hidden;WITH_INK(markKeyId(m),m->exempt)drawRichCentered(&m->rich,a,0,0,bounds+i,1);ghost=0;RestoreDC(dc,st);
         markVisible[i]=1;
     }
-    if(vectorMode)testStep(92004);
+
     for(int a=0;a<cfg.count;a++)hitY[a]=scoreY(posY[a]);
     for(int a=0;a<cfg.count;a++)if(assembly||routedStaff[a]||(posY[a]>-400&&posY[a]<h+400))
         drawStaff(a,x+cfg.leftInset[a],posY[a],right-cfg.rightInset[a]);
@@ -632,6 +632,7 @@ static void paintSystem(int origin,int topLine,int h){
 #include "output.h"
 #include "command_guide.h"
 #include "box_edit.h"
+#include "column_edit.h"
 /* Horizontal wheel deltas are positive to the right. Shifted vertical
    wheels are positive to the left. Preserve small trackpad deltas. */
 static void wheelPan(HWND win,int horizontal,int delta){
@@ -702,6 +703,7 @@ static void scoreView(int w,int h){
         int st=SaveDC(dc);IntersectClipRect(dc,LEFT_PANEL,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH);
         drawGuides(w,h-STRIP-logHeight-barH);RestoreDC(dc,st);handles();markHandles();signHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);staffHandles(w-RIGHT_PANEL,h-STRIP-logHeight-barH);}
     if(!assembly)drawStaffIds(h-STRIP-logHeight-barH);
+    if(columnMode&&!setup&&!assembly&&s.preview&&!measuringInk)drawColumns(w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH);
     RECT corner={w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH,w-RIGHT_PANEL,h-STRIP-logHeight};
     FillRect(dc,&corner,GetSysColorBrush(COLOR_BTNFACE));
     int cw=max(1,corner.left-LEFT_PANEL),ch=max(1,corner.top-TOPBAR);
@@ -865,6 +867,7 @@ static void restEdit(int step,int mode){
 }
 enum {CONTINUE_FIRST=880,CENTER_CURVE=886};
 static int projectCommand(HWND win,const char *v){
+    if(spacingCommand(win,v))return 1;
     if(!lstrcmpA(v,"TAPE")&&s.preview&&!setup&&!assembly){createTape(win);return 1;}
     if(!lstrcmpA(v,"SYM")){centerShoulders();return 1;}
     int mode=!lstrcmpA(v,"HNG")?NEGLECT:!lstrcmpA(v,"HID")?HIDDEN_KEEP:0;
@@ -1074,6 +1077,7 @@ static HMENU menus(void){
     for(int i=0;i<5;i++)AppendMenuA(gridMenu,MF_STRING,760+i,sizes[i]);
     CheckMenuRadioItem(gridMenu,760,764,762,MF_BYCOMMAND);
     AppendMenuA(gridMenu,MF_SEPARATOR,0,NULL);
+    AppendMenuA(gridMenu,MF_STRING,983,"Spacing columns\tCtrl+J");
     AppendMenuA(gridMenu,MF_STRING,766,"Staff extensions\tEXT");
     AppendMenuA(gridMenu,MF_STRING|MF_CHECKED,765,"Red crosshairs");
     AppendMenuA(menu,MF_POPUP,(UINT_PTR)gridMenu,"&Grid");
@@ -1158,7 +1162,9 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         if((short)HIWORD(lp)<r.bottom-STRIP-logHeight)return 0;
     }
     if(boxDragging&&boxMessage(win,msg,wp,lp))return 0;
+    if(columnDrag&&columnInput(win,msg,wp,lp))return 0;
     if(inspectorMessage(win,msg,wp,lp))return 0;
+    if(!columnDrag&&columnInput(win,msg,wp,lp))return 0;
     if(!boxDragging&&boxMessage(win,msg,wp,lp))return 0;
     if(msg==WM_COMMAND&&LOWORD(wp)==981){
         showHidden=!showHidden;CheckMenuItem(GetSubMenu(GetMenu(win),1),981,showHidden?MF_CHECKED:MF_UNCHECKED);
@@ -1183,6 +1189,8 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(assembly&&assemblyEvent(win,msg,wp,lp))return 0;
     switch(msg){
     case WM_INITMENU:
+        CheckMenuItem(gridMenu,983,columnMode?MF_CHECKED:MF_UNCHECKED);
+        EnableMenuItem(gridMenu,983,workspace()==4?MF_ENABLED:MF_GRAYED);
         for(int i=912;i<=917;i++)if(i!=915)EnableMenuItem(GetSubMenu((HMENU)wp,0),i,assembly?MF_ENABLED:MF_GRAYED);
         for(int i=870;i<=873;i++)EnableMenuItem(GetSubMenu((HMENU)wp,0),i,setup||(!(i&1)&&!assembly)?MF_GRAYED:MF_ENABLED);
         EnableMenuItem((HMENU)wp,2,MF_BYPOSITION|(assembly?MF_GRAYED:MF_ENABLED));
@@ -1918,6 +1926,7 @@ static int testDotEditing(HWND win){
     CHECK(openProject(file)&&DeleteFileW(file));
     CHECK(a->dotX[0]==-10&&a->dotX[1]==20&&a[448].dotX[0]==15);
     CHECK(GetTempFileNameW(folder,L"urs",0,file)&&exportScore(file,OUT_SVG,1)&&DeleteFileW(file));
+    int capacity=testCapacity();if(capacity)return capacity;
     return testStudy(win);
 }
 static int testChordSelection(HWND win){

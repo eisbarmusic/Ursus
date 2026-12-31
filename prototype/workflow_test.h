@@ -21,6 +21,39 @@ static int testCapacity(void){
     CHECK(last->n==MAXNOTES&&tail(STAVES-1)==6*WHOLE);
     clearSlices();return 0;
 }
+/* Temporary monochrome proof from the Windows print path for review. */
+static void studyProof(HWND win){
+    static char row[600000];
+    const char *alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    int saveZoom=zoom;zoom=10;
+    HDC screen=GetDC(win),dest=CreateCompatibleDC(screen);
+    BITMAPINFO info={0};info.bmiHeader.biSize=sizeof(BITMAPINFOHEADER);
+    info.bmiHeader.biWidth=1200;info.bmiHeader.biHeight=-1700;info.bmiHeader.biPlanes=1;info.bmiHeader.biBitCount=32;
+    DWORD *pixels=NULL;
+    HBITMAP bmp=CreateDIBSection(screen,&info,DIB_RGB_COLORS,(void **)&pixels,NULL,0);
+    if(bmp){
+        HGDIOBJ old=SelectObject(dest,bmp);
+        PatBlt(dest,0,0,1200,1700,WHITENESS);
+        outputMusic(dest,0,1,physical(paper.left),physical(paper.top));
+        GdiFlush();
+        int n=0;
+        for(int y=0;y<1700;y++){
+            int start=n;row[n++]=':';
+            row[n++]=alphabet[y>>6];row[n++]=alphabet[y&63];
+            int dark=0;
+            for(int x=0;x<=1200;x++){
+                int ink=x<1200&&(pixels[1200*y+x]&255)<160;
+                if(ink!=dark){row[n++]=alphabet[x>>6];row[n++]=alphabet[x&63];dark=ink;}
+            }
+            if(n==start+3)n=start;
+            if(n>590000)break;
+        }
+        row[n++]='\r';row[n++]='\n';
+        DWORD bytes;WriteFile(GetStdHandle(STD_OUTPUT_HANDLE),row,n,&bytes,NULL);
+        SelectObject(dest,old);DeleteObject(bmp);
+    }
+    DeleteDC(dest);ReleaseDC(win,screen);zoom=saveZoom;
+}
 /* Original two-staff study. Use the editor's duration, command and
    selection paths, then exercise the packed score, not just the canvas. */
 static void studyKey(int pitch,int duration){
@@ -134,5 +167,6 @@ static int testStudy(HWND win){
         CHECK(f!=INVALID_HANDLE_VALUE&&GetFileSize(f,NULL)>4096);
         CloseHandle(f);CHECK(DeleteFileW(file));
     }
-    assemblyMode(win,0);return testCapacity();
+    studyProof(win);
+    assemblyMode(win,0);return 0;
 }

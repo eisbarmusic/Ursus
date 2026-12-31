@@ -283,6 +283,7 @@ static void resetMarks(void);
 static int deleting(int a,int t,int pitch);
 static void reset(void){
     for(int i=0;i<64;i++)freeBatch(i);
+    columnMode=columnDrag=columnPart=0;
     staffEdits.count=staffFrozen.count=0;dropStaffChoice();
     focusGrace=anchorGrace=graceMode=cueMode=0;resetMarks();ZeroMemory(&s,sizeof s);
     clearEdits();anchor=dotStaff=dotA=-1;selecting=spanEdge=stemMode=0;s.pitch=center(0);
@@ -548,6 +549,7 @@ static void key(int k,int shift){
         if(k==VK_F3){
             /* Return to the edited source attack, not the old input caret.
                Pending entry modifiers belong only to their original slot. */
+            columnMode=columnDrag=0;
             int pitch=s.pitch;dropStaffChoice();CopyMemory(&s,&draft,sizeof s);
             if(a!=s.staff||t!=s.t)s.chord=s.rest=s.pendingSign=s.dots=0;
             s.staff=a;s.t=t;s.pitch=pitch;

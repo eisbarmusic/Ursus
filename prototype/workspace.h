@@ -107,6 +107,7 @@ static ToolButton buttons[]={
     {832,"passage","Repeat range","RPT"},
     {833,"group","Beam groups","GRP"},
     {850,"bar-rest","Bar rest","MBR"},
+    {983,"columns","Columns","COL"},
     {851,"respace","Respace","RSP"},
     {852,"arpeggio","Arpeggio","ARP"},
     {853,"gliss","Glissando","GLI"},
@@ -156,7 +157,7 @@ static const ToolGroup groups[]={
     {"Placement",8,{DISTRIBUTE,920,921,619}},
     {"Page text",8,{922,916,917,918}},
     {"Output",8,{870,872}},
-    {"Spacing",4,{851,923,608,609,620}},
+    {"Spacing",4,{983,851,923,608,609,620}},
     {"Guides",4,{765,766}},
     {"Preferences",6,{513,925}},
 };
@@ -351,6 +352,7 @@ static void syncControls(HWND win,int w){
     setChecked(findButton(82)->control,!!s.rest);
     setChecked(findButton(700)->control,selecting==1);
     setChecked(findButton(766)->control,extensions);
+    setChecked(findButton(983)->control,columnMode);
     setChecked(findButton(765)->control,!!guides);
     if(assembly)EnableWindow(findButton(DISTRIBUTE)->control,canDistribute());
     EnableWindow(findButton(801)->control,assembly?pageFuture>0:!setup&&future>0);
@@ -424,6 +426,8 @@ static void chrome(int w,int h){
     }
 }
 static void switchWorkspace(HWND win,int k){
+    if(columnDrag&&GetCapture()==win)ReleaseCapture();
+    columnMode=columnDrag=0;
     if(k==VK_F5)k=VK_F11;
     if(assembly){
         if(k==VK_F11)return;

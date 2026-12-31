@@ -8,6 +8,8 @@ typedef struct {int count;StaffOffset item[512];} StaffEdits;
 static StaffEdits staffEdits,staffFrozen;
 static StaffRef staffChoice;
 static int staffDrag;
+static int columnMode,columnPart,columnDrag;
+static int setSpacingX(int a,int t,int part,int value);
 static void dropStaffChoice(void){staffChoice.kind=0;staffDrag=0;}
 static int sameStaffRef(StaffRef l,StaffRef r){
     return l.a==r.a&&l.at==r.at&&l.kind==r.kind&&l.part==r.part;
