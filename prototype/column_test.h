@@ -69,6 +69,10 @@ static int testLabelZoom(void){
         RECT r;richPass(&q,0,0,0,&r,0);
         if(z==4)first=r;
         CHECK(EqualRect(&first,&r)&&r.right>0);
+        RECT bounds;drawRichCentered(&q,0,120,80,&bounds,1);
+        CHECK(magnitude(bounds.right-12*z)<=1);
+        drawRichCentered(&q,0,120,80,&bounds,0);
+        CHECK(magnitude((bounds.left+bounds.right)/2-12*z)<=2);
     }
     DeleteDC(dc);dc=old;
     return 0;
@@ -121,5 +125,10 @@ static int testPrelude(HWND win){
     assemblyMode(win,0);switchWorkspace(win,VK_F4);
     zoom=7;panX=scrollY=0;s.staff=0;s.t=512;line(win,"COL");
     CHECK(columnMode);SendMessageA(win,WM_KEYDOWN,VK_TAB,0);
-    studyProof(win);return 0;
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(columnPart&&s.staff==0&&columnCount>0);
+    SendMessageA(win,WM_KEYDOWN,VK_TAB,0);CHECK(columnPart&&s.staff==1);
+    SendMessageA(win,WM_KEYDOWN,VK_ESCAPE,0);CHECK(!columnMode);
+    line(win,"COL");SendMessageA(win,WM_KEYDOWN,VK_TAB,0);studyProof(win);
+    return 0;
 }

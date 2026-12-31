@@ -170,17 +170,17 @@ static int arrangeSlice(int target,int remove){
     pageMessage=remove?"Slice removed   Ctrl+Z to undo":"Slice reordered   Ctrl+Z to undo";
     return 1;
 }
-static void loadForPage(int i){
+static const Positions *loadForPage(int i){
     unpackSlice(slices[i].data);
-    painting=slices[i].positions;
+    const Positions *painting=slices[i].positions;
     if(painting&&(painting->width!=plateWidth()||painting->reference!=sliceSpace()))painting=NULL;
-    fillPreview(!painting);
+    fillPreview(!painting);return painting;
 }
 static void renderPacked(int i,int x,int top){
-    loadForPage(i);
+    const Positions *positions=loadForPage(i);
     pageOriginX=MulDiv(x,zoom,10);
     pageOriginY=MulDiv(top,zoom,10)+MulDiv(selectedY(i),zoom,PAGE_SCALE);
-    paintSystem(0,0,0);painting=NULL;
+    paintSystem(0,0,0,positions);
     pageOriginX=pageOriginY=0;
 }
 /* Screen-only dimensions. Map the exact staff-line coordinates to

@@ -66,6 +66,7 @@ static void studyProof(HWND win){
     }
     DeleteDC(dest);ReleaseDC(win,screen);zoom=saveZoom;
 }
+#include "column_test.h"
 /* Original two-staff study. Use the editor's duration, command and
    selection paths, then exercise the packed score, not just the canvas. */
 static void studyKey(int pitch,int duration){
@@ -74,7 +75,6 @@ static void studyKey(int pitch,int duration){
 static void studyRange(HWND win,int l,int r,const char *cmd){
     selectMark(-1);focusAt(0);anchor=l;s.t=r;line(win,cmd);
 }
-#include "column_test.h"
 static int testStudy(HWND win){
     static WCHAR folder[MAX_PATH],file[MAX_PATH];
     static const int figure[]={0,2,4,3,1,5,4,2};
@@ -124,6 +124,20 @@ static int testStudy(HWND win){
         selectMark(-1);s.t=0;key(VK_SPACE,0);
         InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
         CHECK(!glyphErrors&&xpos[0][512]==xpos[1][512]&&lines[0][1]==lines[1][1]);
+        /* Repeat with different relative staff sizes, including a plate
+           too narrow for the preferred distances. Keep shared attacks
+           aligned without discarding the routed chord or the dot nudge. */
+        int dot=a[512].dotX[0],old0=cfg.ras[0],old1=cfg.ras[1];
+        for(int size=0;size<9;size++){
+            cfg.ras[0]=rastral[size];cfg.ras[1]=rastral[8-size];
+            for(int width=400;width<=1200;width+=200){
+                layout(100,100+width);
+                CHECK(rhythmX[0][512]==rhythmX[1][512]&&lines[0][1]==lines[1][1]);
+                CHECK(a[512].dotX[0]==dot&&memberStaff(0,a+WHOLE,0)==1);
+                CHECK(xpos[0][512]<xpos[0][896]&&lines[0][1]<xpos[0][WHOLE]);
+            }
+        }
+        cfg.ras[0]=old0;cfg.ras[1]=old1;
     }
     CHECK(GetTempPathW(MAX_PATH,folder)&&GetTempFileNameW(folder,L"urs",0,file));
     CHECK(saveProject(file)&&openProject(file)&&DeleteFileW(file)&&sliceCount==4);

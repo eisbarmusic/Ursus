@@ -332,7 +332,6 @@ typedef struct {
     int width,reference,extra,shortage,count,bar[STAVES][7],last[STAVES],gap[STAVES];
     PlacedOnset onset[];
 } Positions;
-static Positions *painting;
 static int systemHeadWidth(void);
 static Positions *freezePositions(void){
     int count=0;
@@ -363,8 +362,9 @@ static Positions *freezePositions(void){
     }
     return p;
 }
-static int restorePositions(int origin){
-    Positions *p=painting;
+/* The owning slice lends its positions to one paint call. A later
+   export cannot accidentally reuse the previous page's coordinates. */
+static int restorePositions(const Positions *p,int origin){
     if(!p)return 0;
     /* Frozen X coordinates include the displacement. Rebuild the matching
        voice offsets for the accidental columns of this slice. */

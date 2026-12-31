@@ -487,7 +487,7 @@ static void staffFrame(int x,int right,int *posY,int systemic){
     if(n)geometry(p,types,n,-1);
 }
 static int systemHeadWidth(void){return measureHeadColumns();}
-static void paintSystem(int origin,int topLine,int h){
+static void paintSystem(int origin,int topLine,int h,const Positions *positions){
     dotCount=noteCount=tupleCount=staffCount=signCount=hitCount=0;ZeroMemory(markVisible,sizeof markVisible);
     int state=SaveDC(dc);
     SetMapMode(dc,MM_ANISOTROPIC);
@@ -519,7 +519,7 @@ static void paintSystem(int origin,int topLine,int h){
     int x=origin+cfg.left,right=origin+plateWidth()-cfg.right;
     systemX=scoreX(x);
     int headWidth=systemHeadWidth();
-    if(!assembly||!restorePositions(origin))layoutAfterHead(x+headWidth,right);
+    if(!restorePositions(positions,origin))layoutAfterHead(x+headWidth,right);
     if(topLine==-100000){RestoreDC(dc,state);return;}
     /* Paint all selection backgrounds before connectors, staves and music. */
     if(!setup&&!assembly){
@@ -652,7 +652,7 @@ static void scoreView(int w,int h){
     int rows[STAVES];int height=systemRows(&cfg,s.preview&&setup!=NEW_SYSTEM,rows);
     int inset=cfg.pageTop?cfg.pageTop-1:0;
     int extra=0;
-    if(!assembly){paintSystem(physical(paper.left),-100000,0);extra=overflow;}
+    if(!assembly){paintSystem(physical(paper.left),-100000,0,NULL);extra=overflow;}
     int high=0,low=0;
     if(!assembly&&!setup){
         int a=s.staff,dy=scaled(a,5*(pitchCenter(a,s.t)-s.pitch));
@@ -697,7 +697,7 @@ static void scoreView(int w,int h){
     box(left,start,uw,1,guide);box(left,start,1,uh,guide);
     box(left+uw,start,1,uh,guide);box(left,start+uh,uw,1,!assembly&&height+inset>uh?RED:guide);
     if(assembly)drawLayout(left,start);
-    else {if(measuringInk)SetRectEmpty(&measuredInk);paintSystem(left,start+inset,MulDiv(h,10,zoom));}
+    else {if(measuringInk)SetRectEmpty(&measuredInk);paintSystem(left,start+inset,MulDiv(h,10,zoom),NULL);}
     RestoreDC(dc,state);
     if(!assembly){
         int st=SaveDC(dc);IntersectClipRect(dc,LEFT_PANEL,TOPBAR,w-RIGHT_PANEL-barW,h-STRIP-logHeight-barH);
@@ -3350,8 +3350,7 @@ static int test(HWND win){
     layoutAfterHead(systemHeadWidth()+cfg.left,plateWidth()-cfg.right);
     int engraved=xpos[0][128];
     assemblyMode(win,1);CHECK(assembly&&slices[0].data->version==11);
-    loadForPage(0);CHECK(restorePositions(50)&&xpos[0][128]==engraved+50);
-    painting=NULL;
+    CHECK(restorePositions(loadForPage(0),50)&&xpos[0][128]==engraved+50);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&writeDraft(path));
     assemblyMode(win,0);CHECK(readDraft(path)&&DeleteFileW(path));
     CHECK(spacerAt(0,0)==15&&cfg.layers[0].kind==4);
@@ -3546,9 +3545,12 @@ static int test(HWND win){
     selectMark(-1);preview();
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     CHECK(bases[0][1].x==bases[1][1].x&&bases[0][2].x==bases[1][2].x);
-    CHECK(storeSlice());loadForPage(0);rhythmX[1][512]=-1;
-    CHECK(restorePositions(0)&&rhythmX[1][512]==rhythmX[0][512]&&rhythmX[1][512]>0);
-    clearSlices();cfg=initial;reset();beginSetup(win);line(win,"SYS 4 16 0");
+    CHECK(storeSlice());const Positions *snapshot=loadForPage(0);rhythmX[1][512]=-1;
+    CHECK(restorePositions(snapshot,0)&&rhythmX[1][512]==rhythmX[0][512]&&rhythmX[1][512]>0);
+    /* Replace a laid-out project and export a differently sized system.
+       No previous slice positions may participate in this standalone SVG. */
+    clearSlices();CHECK(!restorePositions(NULL,0));
+    cfg=initial;reset();beginSetup(win);line(win,"SYS 4 16 0");
     line(win,"BRK B C SBK");CHECK(*feedback&&!cfg.group);
     line(win,"BRK A D");CHECK(stage==COMMAND&&cfg.group==1&&cfg.layers[0].kind==2);
     line(win,"BRK B C SBK");CHECK(cfg.group==2&&cfg.layers[1].kind==SUBBRACKET);
