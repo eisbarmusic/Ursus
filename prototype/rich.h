@@ -3,7 +3,8 @@
 static HWND editor;
 static RichLabel working;
 static int accepted;
-enum {RT_FACE=30,RT_STYLE,RT_SIZE,RT_SCALE,RT_SCALE_APPLY,RT_TEMPLATE};
+enum {RT_FACE=30,RT_STYLE,RT_SIZE,RT_SCALE,RT_SCALE_APPLY,RT_TEMPLATE,RT_ALIGN};
+static int initialAlignment;
 static int textGroupTop=-1,textGroupBottom;
 static int readTextNumber(HWND w,int id,int limit){
     WCHAR b[20];GetDlgItemTextW(w,id,b,20);int n=0,i=0;
@@ -11,40 +12,128 @@ static int readTextNumber(HWND w,int id,int limit){
     return n>=1&&n<=limit?n:0;
 }
 
-static void richPass(RichLabel *q,int a,int x,int y,RECT *bounds,int draw){
-    int state=SaveDC(dc);
-    SetTextAlign(dc,TA_LEFT|TA_BASELINE);SetTextColor(dc,INK);
-    y+=5;SetRect(bounds,x,y-10,x,y+3);
-    /* Fixed logical metrics keep zoom-dependent font hinting out of
-       the baseline and anchor calculations. Round once per position. */
-    int start=x,advance=0;
-    for(int i=0;i<q->count;i++){
-        TextRun *r=&q->run[i];
-        int n=(i+1<q->count?q->run[i+1].start:lstrlenW(q->chars))-r->start;
-        int h=max(1,MulDiv(r->twips,254000,1440*(a<0?PAGE_SCALE:staffSpace(a))));
-        int measure=SaveDC(dc);SetMapMode(dc,MM_TEXT);
-        HFONT metric=CreateFontW(-h*16,0,0,0,r->flags&1?700:400,r->flags&2,0,0,DEFAULT_CHARSET,0,0,0,0,r->family);
-        SelectObject(dc,metric);
-        TEXTMETRICW tm={0};SIZE sz={0};
-        GetTextMetricsW(dc,&tm);
-        GetTextExtentPoint32W(dc,q->chars+r->start,n,&sz);
-        RestoreDC(dc,measure);DeleteObject(metric);
-        if(draw){
-            HFONT font=CreateFontW(-h,0,0,0,r->flags&1?700:400,r->flags&2,0,0,DEFAULT_CHARSET,0,0,0,0,r->family);
-            HGDIOBJ prev=SelectObject(dc,font);
-            TextOutW(dc,x,y,q->chars+r->start,n);
-            SelectObject(dc,prev);DeleteObject(font);
-        }
-        bounds->top=min(bounds->top,y-MulDiv(tm.tmAscent,1,16));
-        bounds->bottom=max(bounds->bottom,y+MulDiv(tm.tmDescent,1,16));
-        advance+=sz.cx;x=start+MulDiv(advance,1,16);bounds->right=x;
+/* Store the block alignment in the first run's unused flag bits. Older
+   scores have zero here. Staff labels default to flush right. */
+enum {ALIGN_AUTO,ALIGN_LEFT,ALIGN_CENTER,ALIGN_RIGHT};
+static int blockAlignment(const RichLabel *q){return (q->run[0].flags>>2)&3;}
+static HFONT labelFont(const TextRun *r,int h){
+    return CreateFontW(-h,0,0,0,r->flags&1?700:400,!!(r->flags&2),0,0,DEFAULT_CHARSET,
+        OUT_TT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,DEFAULT_PITCH,r->family);
+}
+/* Cache the last face at a fixed em. Pair lookup never crosses a line,
+   font or size boundary. Missing tables leave normal advances intact. */
+static int pairAdjustment(const TextRun *r,WCHAR left,WCHAR right){
+    static TextRun last;
+    static KERNINGPAIR pairs[16384];
+    static DWORD count;
+    if(!last.twips||((last.flags^r->flags)&3)||lstrcmpW(last.family,r->family)){
+        last=*r;
+        count=GetKerningPairsW(dc,16384,pairs);
+        if(count>16384)count=0;
     }
-    if(draw)LPtoDP(dc,(POINT *)bounds,2);RestoreDC(dc,state);
+    for(DWORD i=0;i<count;i++)
+        if(pairs[i].wFirst==left&&pairs[i].wSecond==right)return pairs[i].iKernAmount;
+    return 0;
+}
+typedef struct {int start,end,width,above,below,baseline;} LabelRow;
+typedef struct {
+    LabelRow rows[256];
+    int dx[256],height[RUNS],width,count;
+} LabelPlan;
+static int rowOrigin(int align,int width,int line){
+    return align==ALIGN_RIGHT?width-line:align==ALIGN_CENTER?(width-line)/2:0;
+}
+/* Lay out once in sixteenths of a logical unit. Use the same advances
+   for hit bounds, preview, printer and vector outlines. */
+static void planLabel(const RichLabel *q,int a,LabelPlan *plan){
+    ZeroMemory(plan,sizeof *plan);
+    int n=lstrlenW(q->chars),state=SaveDC(dc);
+    SetMapMode(dc,MM_TEXT);
+    LabelRow *row=plan->rows;plan->count=1;
+    for(int i=0;i<q->count;i++){
+        const TextRun *r=q->run+i;
+        int end=i+1<q->count?q->run[i+1].start:n;
+        int h=plan->height[i]=max(1,MulDiv(r->twips,4064000,1440*(a<0?PAGE_SCALE:staffSpace(a))));
+        HFONT metric=labelFont(r,1024);
+        HGDIOBJ old=SelectObject(dc,metric);
+        TEXTMETRICW tm={0};GetTextMetricsW(dc,&tm);
+        int above=MulDiv(tm.tmAscent,h,1024),below=MulDiv(tm.tmDescent+tm.tmExternalLeading,h,1024);
+        for(int j=r->start;j<end;){
+            row->above=max(row->above,above);row->below=max(row->below,below);
+            if(q->chars[j]=='\r'||q->chars[j]=='\n'){
+                row->end=j++;
+                if(q->chars[j-1]=='\r'&&q->chars[j]=='\n')j++;
+                row++;plan->count++;row->start=j;
+                if(j==n){row->above=above;row->below=below;}
+                continue;
+            }
+            int start=j;
+            while(j<end&&q->chars[j]!='\r'&&q->chars[j]!='\n')j++;
+            int extents[256]={0},kern=0,offset=0;
+            SIZE sz;
+            GetTextExtentExPointW(dc,q->chars+start,j-start,0x7fffffff,NULL,extents,&sz);
+            for(int k=start;k<j;k++){
+                if(k+1<j)kern+=pairAdjustment(r,q->chars[k],q->chars[k+1]);
+                int next=MulDiv(extents[k-start]+kern,h,1024);
+                plan->dx[k]=next-offset;offset=next;
+            }
+            row->width+=offset;
+            plan->width=max(plan->width,row->width);
+        }
+        SelectObject(dc,old);DeleteObject(metric);
+    }
+    row->end=n;
+    for(int i=1;i<plan->count;i++){
+        row=plan->rows+i;
+        row->baseline=row[-1].baseline+row[-1].below+row->above;
+    }
+    RestoreDC(dc,state);
+}
+static void labelBlock(RichLabel *q,int a,int x,int y,RECT *bounds,int draw,int anchor){
+    static LabelPlan plan;
+    planLabel(q,a,&plan);
+    int align=blockAlignment(q);
+    if(!align)align=anchor==1?ALIGN_RIGHT:anchor==0?ALIGN_CENTER:ALIGN_LEFT;
+    LabelRow *last=plan.rows+plan.count-1;
+    int width=MulDiv(plan.width,1,16),top=MulDiv(plan.rows[0].above,1,16);
+    int bottom=MulDiv(last->baseline+last->below,1,16);
+    if(anchor>=-1){
+        x-=anchor<0?0:anchor?width:width/2;
+        y+=(top-bottom)/2;
+    }else{
+        if(anchor==-2)x-=rowOrigin(align,width,0);
+        y+=5;
+    }
+    SetRect(bounds,x,y-top,x+width,y+bottom);
+    if(!draw)return;
+    int state=SaveDC(dc);
+    SetTextAlign(dc,TA_LEFT|TA_BASELINE);SetTextColor(dc,INK);SetBkMode(dc,TRANSPARENT);
+    ScaleWindowExtEx(dc,16,1,16,1,NULL);
+    for(int j=0;j<plan.count;j++){
+        LabelRow *row=plan.rows+j;
+        int pos=x*16+rowOrigin(align,plan.width,row->width);
+        for(int i=0;i<q->count;i++){
+            TextRun *r=q->run+i;
+            int first=max(r->start,row->start);
+            int end=i+1<q->count?min(row->end,q->run[i+1].start):row->end;
+            if(first>=end)continue;
+            HFONT font=labelFont(r,plan.height[i]);
+            HGDIOBJ prev=SelectObject(dc,font);
+            if(vectorMode)BeginPath(dc);
+            BOOL ok=ExtTextOutW(dc,pos,y*16+row->baseline,0,NULL,q->chars+first,end-first,plan.dx+first);
+            if(vectorMode)endOutline(dc,ok,GLYPH_FILL);
+            SelectObject(dc,prev);DeleteObject(font);
+            for(int k=first;k<end;k++)pos+=plan.dx[k];
+        }
+    }
+    RestoreDC(dc,state);LPtoDP(dc,(POINT *)bounds,2);
+}
+static void richPass(RichLabel *q,int a,int x,int y,RECT *bounds,int draw){
+    labelBlock(q,a,x,y,bounds,draw,-2);
 }
 static void drawRich(RichLabel *q,int a,int x,int y,RECT *bounds){richPass(q,a,x,y,bounds,1);}
 static void drawRichCentered(RichLabel *q,int a,int x,int y,RECT *bounds,int right){
-    RECT size;richPass(q,a,0,0,&size,0);
-    richPass(q,a,x-(right<0?0:right?size.right:size.right/2),y-(size.top+size.bottom)/2,bounds,1);
+    labelBlock(q,a,x,y,bounds,1,right);
 }
 static void selectText(int start,int end){
     SendMessageW(editor,EM_SETSEL,start,end);
@@ -52,7 +141,7 @@ static void selectText(int start,int end){
 static void formatScope(TextRun *r,WPARAM scope){
     CHARFORMATW fmt={0};fmt.cbSize=sizeof fmt;
     fmt.dwMask=CFM_FACE|CFM_SIZE|CFM_BOLD|CFM_ITALIC|CFM_CHARSET;
-    fmt.dwEffects=r->flags;fmt.yHeight=r->twips;fmt.bCharSet=DEFAULT_CHARSET;
+    fmt.dwEffects=r->flags&3;fmt.yHeight=r->twips;fmt.bCharSet=DEFAULT_CHARSET;
     lstrcpynW(fmt.szFaceName,r->family,LF_FACESIZE);
     SendMessageW(editor,EM_SETCHARFORMAT,scope,(LPARAM)&fmt);
 }
@@ -63,9 +152,17 @@ static void readFormat(TextRun *r){
     r->flags=fmt.dwEffects&3;r->twips=fmt.yHeight>0?fmt.yHeight:200;
     lstrcpynW(r->family,fmt.szFaceName,LF_FACESIZE);
 }
+/* Use native rich-edit positions. WM_GETTEXT expands line breaks
+   to CRLF and makes all later selection offsets disagree. */
+static int editorText(WCHAR *out){
+    GETTEXTEX get={256*sizeof(WCHAR),GT_DEFAULT,1200,NULL,NULL};
+    int n=(int)SendMessageW(editor,EM_GETTEXTEX,(WPARAM)&get,(LPARAM)out);
+    if(n<0||n>255)return 0;
+    out[n]=0;return n;
+}
 static int collectLabel(void){
     ZeroMemory(&working,sizeof working);
-    int n=GetWindowTextW(editor,working.chars,256);
+    int n=editorText(working.chars);
     if(!n)return 0;
     for(int i=0;i<n;i++){
         TextRun r={0};r.start=i;
@@ -78,6 +175,9 @@ static int collectLabel(void){
         if(working.count>=RUNS)return 0;
         working.run[working.count++]=r;
     }
+    HWND align=GetDlgItem(GetParent(editor),RT_ALIGN);
+    int choice=align?(int)SendMessageW(align,CB_GETCURSEL,0,0):initialAlignment;
+    if(choice>=0&&choice<=3)working.run[0].flags|=choice<<2;
     return 1;
 }
 static void chooseTextFont(HWND owner){
@@ -133,7 +233,7 @@ static void applyTextAttribute(HWND win,int id){
 }
 static int scaleText(int percent){
     DWORD a=0,b=0;SendMessageW(editor,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
-    if(a==b)return 0;
+    if(a==b||b>255)return 0;
     int sizes[256];
     for(DWORD j=a;j<b;j++){
         TextRun r={0};selectText(j,j+1);readFormat(&r);
@@ -186,7 +286,7 @@ static const struct {const WCHAR *label,*base,*result;} accents[]={
 static int accentLetter(int id){
     DWORD a=0,b=0;SendMessageW(editor,EM_GETSEL,(WPARAM)&a,(LPARAM)&b);
     if(a==b&&a)a--;
-    WCHAR buf[256];int n=GetWindowTextW(editor,buf,256);
+    WCHAR buf[256];int n=editorText(buf);
     if(b!=a+1||b>(DWORD)n)return 0;
     for(int i=0;accents[id].base[i];i++)if(accents[id].base[i]==buf[a]){
         TextRun fmt={0};selectText(a,b);readFormat(&fmt);
@@ -198,7 +298,16 @@ static int accentLetter(int id){
 }
 static void textControls(HWND win){
     textControl(win,L"STATIC",L"Accents",0,0,12,268,62,22);
-    for(int j=0;j<13;j++)textControl(win,L"BUTTON",accents[j].label,60+j,WS_TABSTOP,77+j*41,262,39,28);
+    static HFONT accentFont;
+    if(!accentFont)accentFont=CreateFontW(-25,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,0,0,L"Arial");
+    for(int j=0;j<13;j++){
+        HWND b=textControl(win,L"BUTTON",accents[j].label,60+j,WS_TABSTOP,77+j*41,262,39,38);
+        if(accentFont)SendMessageW(b,WM_SETFONT,(WPARAM)accentFont,TRUE);
+    }
+    HWND align=textControl(win,L"COMBOBOX",L"",RT_ALIGN,WS_TABSTOP|CBS_DROPDOWNLIST,412,58,147,139);
+    static const WCHAR *choices[]={L"Auto align",L"Left",L"Center",L"Right"};
+    for(int j=0;j<4;j++)SendMessageW(align,CB_ADDSTRING,0,(LPARAM)choices[j]);
+    SendMessageW(align,CB_SETCURSEL,initialAlignment,0);
     textControl(win,L"STATIC",L"Font",0,0,12,12,190,18);
     textControl(win,L"STATIC",L"Style",0,0,212,12,110,18);
     textControl(win,L"STATIC",L"Size (pt)",0,0,330,12,70,18);
@@ -267,8 +376,9 @@ static HWND makeEditor(HWND win,Mark *m){
     static const WCHAR *cls=L"RICHEDIT50W";
     if(!mod){mod=LoadLibraryW(L"Msftedit.dll");if(!mod){mod=LoadLibraryW(L"riched20.dll");cls=L"RichEdit20W";}}
     if(!mod)return NULL;
+    initialAlignment=m&&m->rich.count?blockAlignment(&m->rich):0;
     editor=CreateWindowExW(WS_EX_CLIENTEDGE,cls,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP|
-        ES_AUTOHSCROLL|ES_NOHIDESEL,12,90,600,88,win,(HMENU)20,NULL,NULL);
+        ES_MULTILINE|ES_WANTRETURN|ES_AUTOVSCROLL|ES_AUTOHSCROLL|WS_VSCROLL|WS_HSCROLL|ES_NOHIDESEL,12,90,600,88,win,(HMENU)20,NULL,NULL);
     if(!editor)return NULL;
     SendMessageW(editor,EM_LIMITTEXT,255,0);
     TextRun def={0};def.twips=textSize*20;lstrcpyW(def.family,textFamily);
@@ -291,8 +401,8 @@ static int editRichDialog(HWND owner,Mark *initial){
     wc.hInstance=GetModuleHandleW(NULL);wc.hbrBackground=(HBRUSH)(COLOR_BTNFACE+1);
     wc.hCursor=LoadCursorA(NULL,IDC_ARROW);RegisterClassW(&wc);
     RECT rc;GetWindowRect(owner,&rc);
-    HWND win=CreateWindowExW(WS_EX_DLGMODALFRAME,wc.lpszClassName,L"Ursus - Select text to format",
-        WS_CAPTION|WS_SYSMENU|WS_POPUP,rc.left+40,rc.top+80,634,352,owner,NULL,wc.hInstance,NULL);
+    HWND win=CreateWindowExW(WS_EX_DLGMODALFRAME,wc.lpszClassName,L"Ursus - Text",
+        WS_CAPTION|WS_SYSMENU|WS_POPUP,rc.left+40,rc.top+80,634,368,owner,NULL,wc.hInstance,NULL);
     if(!win||!makeEditor(win,initial)){
         if(win)DestroyWindow(win);
         MessageBoxA(owner,"Windows Rich Edit is unavailable.","Ursus",MB_ICONERROR);return 0;
@@ -313,6 +423,9 @@ static int editRichDialog(HWND owner,Mark *initial){
     while(IsWindow(win)&&GetMessageW(&msg,NULL,0,0)>0){
         if(msg.message==WM_KEYDOWN&&(msg.wParam==VK_ESCAPE||msg.wParam==VK_RETURN)){
             HWND focus=GetFocus();int id=GetDlgCtrlID(focus),parentId=GetDlgCtrlID(GetParent(focus));
+            if(msg.wParam==VK_RETURN&&focus==editor&&!(GetKeyState(VK_CONTROL)&0x8000)){
+                TranslateMessage(&msg);DispatchMessageW(&msg);continue;
+            }
             if(msg.wParam==VK_RETURN&&parentId>=RT_FACE&&parentId<=RT_SCALE)id=parentId;
             if(msg.wParam==VK_RETURN&&(id==RT_FACE||id==RT_SIZE||id==RT_STYLE||id==RT_SCALE)){
                 SendMessageW(win,WM_COMMAND,id==RT_SCALE?RT_SCALE_APPLY:40+id-RT_FACE,0);continue;

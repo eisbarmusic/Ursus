@@ -428,9 +428,23 @@ typedef struct {
 } Book;
 typedef struct {Paper sheet;Placement placement[MAX_SLICES];} PageData;
 #define BOOK_MAGIC 0x31425355u
+/* Books 6/7 save an explicitly applied style. Keep the original field
+   order stable and default future fields when reading this record. */
+typedef struct {int modified,values[47];WCHAR family[LF_FACESIZE];} SavedStyle;
+static int decodeStyle(const SavedStyle *p,StyleValues *v){
+    if((unsigned)p->modified>1||!p->family[0]||p->family[LF_FACESIZE-1])return 0;
+    styleValues(v,1);
+    for(int i=0;i<47;i++){
+        int n=p->values[i];
+        if(n<fields[i].minVal||n>fields[i].maxVal)return 0;
+        v->v[i]=n;
+    }
+    lstrcpyW(v->family,p->family);
+    return badPair(v)<0;
+}
 static int saveProject(const WCHAR *path){
     if(!assembly&&!storeSlice())return 0;
-    DWORD size=sizeof(Book)+sizeof(PageData)+(pageTexts.count?sizeof(PageTexts):0);
+    DWORD size=sizeof(Book)+sizeof(PageData)+(styleAttached?sizeof(SavedStyle):0)+(pageTexts.count?sizeof(PageTexts):0);
     for(int i=0;i<sliceCount;i++){
         if(slices[i].bytes>FILE_LIMIT-size-4)return 0;
         size+=4+slices[i].bytes;
@@ -438,10 +452,18 @@ static int saveProject(const WCHAR *path){
     Book *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=BOOK_MAGIC;p->version=pageTexts.count?3:2;
     for(int i=0;i<sliceCount;i++)if(placements[i].shift)p->version=pageTexts.count?5:4;p->count=sliceCount;p->current=sliceIndex;
+    if(styleAttached)p->version=pageTexts.count?7:6;
     lstrcpynW(p->styleFile,*missingStyle?missingStyle:activeStylePath,MAX_PATH);
     PageData *pages=(PageData *)(p+1);pages->sheet=paper;
     CopyMemory(pages->placement,placements,sizeof placements);
     BYTE *out=(BYTE *)(pages+1);
+    if(styleAttached){
+        SavedStyle *snapshot=(SavedStyle *)out;
+        snapshot->modified=activeModified;
+        for(int i=0;i<47;i++)snapshot->values[i]=*fields[i].live;
+        lstrcpynW(snapshot->family,textFamily,LF_FACESIZE);
+        out+=sizeof *snapshot;
+    }
     if(pageTexts.count){CopyMemory(out,&pageTexts,FIELD_OFFSET(PageTexts,item)+pageTexts.count*sizeof(PageText));out+=sizeof(PageTexts);}
     for(int i=0;i<sliceCount;i++){
         DWORD len=slices[i].bytes;
@@ -497,9 +519,10 @@ static int openProject(const WCHAR *path){
     int count=1,current=0;
     DWORD off=0;
     PageData *pages=NULL;PageTexts *texts=NULL;
+    SavedStyle *snapshot=NULL;StyleValues saved;
     if(multi){
         count=book->count;current=book->current;off=sizeof(Book);
-        ok=size>=sizeof(Book)&&book->version>=1&&book->version<=5&&book->hash==checksum((Project *)book,size)&&count>0&&count<=MAX_SLICES&&
+        ok=size>=sizeof(Book)&&book->version>=1&&book->version<=7&&book->hash==checksum((Project *)book,size)&&count>0&&count<=MAX_SLICES&&
            current>=0&&current<count&&!book->styleFile[MAX_PATH-1];
         if(ok&&book->version>=2){
             off+=sizeof(PageData);pages=(PageData *)(book+1);
@@ -507,7 +530,11 @@ static int openProject(const WCHAR *path){
             for(int j=0;ok&&j<count;j++)if((unsigned)pages->placement[j].breakBefore>1||
                 pages->placement[j].shift < -(book->version>=4?MAX_SHIFT:60000)||pages->placement[j].shift>(book->version>=4?MAX_SHIFT:60000))ok=0;
         }
-        if(ok&&(book->version==3||book->version==5)){texts=(PageTexts *)(data+off);off+=sizeof(PageTexts);ok=off<=size&&validPageTexts(texts);}
+        if(ok&&book->version>=6){
+            snapshot=(SavedStyle *)(data+off);off+=sizeof *snapshot;
+            ok=off<=size&&decodeStyle(snapshot,&saved);
+        }
+        if(ok&&(book->version==3||book->version==5||book->version==7)){texts=(PageTexts *)(data+off);off+=sizeof(PageTexts);ok=off<=size&&validPageTexts(texts);}
     }
     static Slot incoming[MAX_SLICES];ZeroMemory(incoming,sizeof incoming);
     int built=0;
@@ -531,8 +558,19 @@ static int openProject(const WCHAR *path){
         if(texts)pageTexts=*texts;
         CopyMemory(slices,incoming,sizeof slices);
         sliceCount=count;sliceIndex=current;appending=0;
-        unpackSlice(slices[current].data);resetView();
         loadProjectStyle(path,multi?book->styleFile:NULL);
+        /* An available, unmodified link stays live. Applied edits take
+           precedence. Preserve missing links for later reconnection. */
+        if(snapshot&&(snapshot->modified||*missingStyle||!*book->styleFile)){
+            int unavailable=!!*missingStyle;
+            installStyle(&saved,unavailable?L"":book->styleFile);
+            activeModified=snapshot->modified;
+            if(unavailable){
+                lstrcpynW(missingStyle,book->styleFile,MAX_PATH);
+                notice="Linked style unavailable. Using the saved project style.";
+            }
+        }
+        unpackSlice(slices[current].data);resetView();
         if(pages&&book->version<4)for(int i=0;i<count;i++)
             placements[i].shift=MulDiv(placements[i].shift,style.reference,40);
     }else{

@@ -118,6 +118,13 @@ static int testLabelZoom(void){
         drawRichCentered(&q,0,120,80,&bounds,0);
         CHECK(magnitude((bounds.left+bounds.right)/2-12*z)<=2);
     }
+    static LabelPlan plan;
+    q.count=1;lstrcpyW(q.chars,L"AV\r\rV");
+    planLabel(&q,0,&plan);
+    CHECK(plan.count==3&&plan.rows[1].width==0&&plan.rows[2].baseline>plan.rows[1].baseline);
+    int pair=plan.rows[0].width;
+    lstrcpyW(q.chars,L"A\rV");planLabel(&q,0,&plan);
+    CHECK(pair<plan.rows[0].width+plan.rows[1].width);
     DeleteDC(dc);dc=old;
     return 0;
 }

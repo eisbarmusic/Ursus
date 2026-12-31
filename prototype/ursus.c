@@ -2947,7 +2947,12 @@ static int test(HWND win){
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
     installStyle(&original,originalPath);
     CHECK(openProject(path)&&!lstrcmpiW(activeStylePath,linked19)&&style.plate==1234);
-    CHECK(DeleteFileW(linked19)&&openProject(path)&&!lstrcmpiW(missingStyle,linked19)&&DeleteFileW(path));
+    CHECK(DeleteFileW(linked19)&&openProject(path)&&!lstrcmpiW(missingStyle,linked19)&&style.plate==1234&&DeleteFileW(path));
+    installStyle(&changed,linked19);activeModified=1;style.plate=1333;
+    CHECK(writeStyleFile(linked19,&original)&&GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
+    settings();
+    CHECK(openProject(path)&&activeModified&&style.plate==1333&&!lstrcmpiW(activeStylePath,linked19));
+    CHECK(DeleteFileW(path)&&DeleteFileW(linked19));
     installStyle(&original,originalPath);
     lstrcpyW(activeStylePath,L"C:\\Ursus-not-present-19.ini");
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
@@ -3459,6 +3464,11 @@ static int test(HWND win){
     SetWindowTextW(editor,L"Uber");selectText(1,1);CHECK(accentLetter(3));
     WCHAR accentCheck[16];GetWindowTextW(editor,accentCheck,16);CHECK(accentCheck[0]==0xdc);
     selectText(0,2);CHECK(!accentLetter(0));
+    SetWindowTextW(editor,L"Violin\rUber");
+    selectText(8,8);CHECK(accentLetter(3));
+    SendDlgItemMessageW(edHost,RT_ALIGN,CB_SETCURSEL,ALIGN_RIGHT,0);
+    CHECK(collectLabel()&&!lstrcmpW(working.chars,L"Violin\r\x00dc" L"ber")&&blockAlignment(&working)==ALIGN_RIGHT);
+    CHECK(rowOrigin(ALIGN_LEFT,120,64)==0&&rowOrigin(ALIGN_RIGHT,120,64)==56&&rowOrigin(ALIGN_CENTER,120,64)==28);
     DestroyWindow(edHost);
     /* Delete/reorder/undo/redo and packed order through Save As. */
     clearSlices();cfg=initial;reset();s.pitch=28;key('6',0);
@@ -3488,6 +3498,7 @@ static int test(HWND win){
     restorePage(win,1);CHECK(tx->y==1100&&tx->center);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
     assemblyMode(win,0);CHECK(openProject(path)&&DeleteFileW(path)&&pageTexts.count==1&&tx->y==1100);
+    CHECK(blockAlignment(&tx->rich)==ALIGN_RIGHT&&tx->rich.chars[6]==13);
     paper.left=1200;paper.right=2600;assemblyMode(win,1);
     CHECK(GetTempFileNameW(folder,L"urs",0,path));
     CHECK(exportScore(path,OUT_PDF,0));

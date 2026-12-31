@@ -93,7 +93,7 @@ static const StyleField fields[]={
 };
 #define FIELD_COUNT ((int)(sizeof fields/sizeof fields[0]))
 typedef struct {int v[FIELD_COUNT];WCHAR family[LF_FACESIZE];} StyleValues;
-static int activeModified;
+static int activeModified,styleAttached;
 static WCHAR activeStylePath[MAX_PATH],missingStyle[MAX_PATH];
 static void styleValues(StyleValues *v,int defaults){
     for(int i=0;i<FIELD_COUNT;i++)v->v[i]=defaults?fields[i].initial:*fields[i].live;
@@ -108,6 +108,7 @@ static void installStyle(const StyleValues *v,const WCHAR *path){
     for(int i=0;i<FIELD_COUNT;i++)*fields[i].live=v->v[i];
     lstrcpynW(textFamily,v->family,LF_FACESIZE);
     style.reference=rastral[referenceIndex];
+    activeModified=0;styleAttached=1;
     missingStyle[0]=0;lstrcpynW(activeStylePath,path,MAX_PATH);
 }
 static void fieldString(int i,int n,WCHAR *out){
@@ -179,7 +180,7 @@ static int writeStyleFile(const WCHAR *path,const StyleValues *v){
 }
 static void settings(void){
     WCHAR path[MAX_PATH];int n=GetModuleFileNameW(NULL,path,MAX_PATH),bad;
-    StyleValues v;styleValues(&v,1);installStyle(&v,L"");
+    StyleValues v;styleValues(&v,1);installStyle(&v,L"");styleAttached=0;
     if(!n||n>=MAX_PATH)return;
     while(n&&path[n-1]!='\\')n--;
     if(n>MAX_PATH-20)return;
@@ -187,7 +188,7 @@ static void settings(void){
     int z=GetPrivateProfileIntW(L"View",L"ZoomPercent",100,path);
     if(z>=80&&z<=200)style.zoom=(z+5)/10;
     lstrcpyW(path+n,L"HouseStyle.ini");
-    if(readStyleFile(path,&v,&bad))installStyle(&v,path);
+    if(readStyleFile(path,&v,&bad)){installStyle(&v,path);styleAttached=0;}
     else if(GetFileAttributesW(path)!=INVALID_FILE_ATTRIBUTES)
         MessageBoxW(NULL,L"Could not read HouseStyle.ini. Using built-in settings.",L"Ursus",MB_ICONWARNING);
 }
