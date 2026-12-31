@@ -27,7 +27,7 @@ static const GuideItem guide[]={
     {1,"BLC <top staff> <bottom staff>","Join barlines","Top and bottom staff or ALL or NONE"},
     {1,"BLN <bar> <barline type>","Barline type","Position and type"},
     {1,"VIS <location> <signature> <visibility>","Signature visibility",""},
-    {1,"BRK <top staff> <bottom staff> <type>","Group staves","BRACKET, BRACE or SBK"},
+    {1,"BRK <top staff> <bottom staff> <type>","Group staves","BRK, BRC, BRC1 to BRC4 or SBK"},
     {1,"BRK POP","Remove last bracket",""},
     {1,"BRC <top staff> <bottom staff> <size>","Brace size","1 to 4 or AUTO"},
     {1,"VOI <upper staff> <lower staff>","Pair voices","Adjacent staves"},

@@ -1143,6 +1143,7 @@ static LRESULT CALLBACK proc(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     return result;
 }
 static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
+    if(msg==WM_DRAWITEM&&drawCommandRow((const DRAWITEMSTRUCT *)lp))return TRUE;
     if((msg==WM_KEYDOWN&&wp==VK_F1)||(msg==WM_COMMAND&&!lp&&wp==VK_F1)){
         if(msg==WM_COMMAND||!(lp&(1L<<30)))commandGuide(win);
         return 0;
@@ -3530,6 +3531,11 @@ static int test(HWND win){
     line(win,"BRK B C SBK");CHECK(*feedback&&!cfg.group);
     line(win,"BRK A D");CHECK(stage==COMMAND&&cfg.group==1&&cfg.layers[0].kind==2);
     line(win,"BRK B C SBK");CHECK(cfg.group==2&&cfg.layers[1].kind==SUBBRACKET);
+    for(int j=1;j<=4;j++){
+        char cmd[32];wsprintfA(cmd,"BRK C D BRC%d",j);line(win,cmd);
+        CHECK(cfg.group==3&&cfg.layers[2].kind==j+2);line(win,"BRK POP");
+    }
+    line(win,"BRK C D BRK");CHECK(cfg.layers[2].kind==2);line(win,"BRK POP");
     line(win,"BRK C D BRC");CHECK(cfg.group==3&&cfg.layers[2].kind==1);
     line(win,"BRK");line(win,"A");line(win,"D");line(win,"");CHECK(cfg.group==4&&cfg.layers[3].kind==2);
     line(win,"BRK POP");CHECK(cfg.group==3);

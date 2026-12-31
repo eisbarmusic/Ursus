@@ -1,3 +1,15 @@
+#ifndef URSUS_SPACING_H
+#define URSUS_SPACING_H
+/* C99. A front end may supply its platform's rounded integer multiply/divide. */
+#ifndef URSUS_RATIO
+static int spacingRatio(int x,int y,int d){
+    long long num=(long long)x*y;
+    return (int)((num+(num<0?-d/2:d/2))/d);
+}
+#define URSUS_RATIO spacingRatio
+#endif
+static int spMin(int a,int b){return a<b?a:b;}
+static int spMax(int a,int b){return a>b?a:b;}
 /* All distances are in the reference staff's tenths of a space.
    Retain the established binary anchors. Interpolate once, without
    repeatedly rounding down odd durations between them. */
@@ -30,7 +42,7 @@ static void spanMinimum(SpacingSpring *v,int count,int distance){
     }
     for(int i=0;i<count&&target>0&&capacity>0;i++){
         int share=v[i].minimum-v[i].protectedWidth;
-        int add=MulDiv(share,target,capacity);
+        int add=URSUS_RATIO(share,target,capacity);
         v[i].protectedWidth+=add;target-=add;capacity-=share;
     }
 }
@@ -47,20 +59,20 @@ static void balanceShortRuns(SpacingSpring *v,int n,const int *ticks,
         while(end+1<n&&v[end].weight&&d<=128&&!rulesAt[ticks[end+1]]){
             int duration=ticks[end+1]-ticks[end];
             if(duration!=d&&(d<16||duration<d-1||duration>d+1))break;
-            if(signs[ticks[end+1]])peak=max(peak,min(cap,v[end].minimum));
+            if(signs[ticks[end+1]])peak=spMax(peak,spMin(cap,v[end].minimum));
             end++;
         }
         for(int j=i;j<end;j++){
-            v[j].optical=max(0,peak-v[j].minimum);
+            v[j].optical=spMax(0,peak-v[j].minimum);
             extra+=v[j].optical;
         }
         i=end==i?i+1:end;
     }
     if(!extra)return;
-    int budget=min(extra,spare*percent/100),used=0,last=0;
+    int budget=spMin(extra,spare*percent/100),used=0,last=0;
     for(int i=0;i<n;i++)if(v[i].optical){
         used+=v[i].optical;
-        int edge=MulDiv(used,budget,extra);
+        int edge=URSUS_RATIO(used,budget,extra);
         v[i].minimum+=edge-last;last=edge;
     }
 }
@@ -75,11 +87,11 @@ static int justifySprings(SpacingSpring *v,int n,int room){
         total+=v[i].weight;
     }
     if(room<minimum){
-        int capacity=minimum-protectedTotal,budget=max(0,room-protectedTotal);
+        int capacity=minimum-protectedTotal,budget=spMax(0,room-protectedTotal);
         int used=0,last=0;
         for(int i=0;i<n;i++){
             used+=v[i].minimum-v[i].protectedWidth;
-            int edge=capacity?MulDiv(used,budget,capacity):0;
+            int edge=capacity?URSUS_RATIO(used,budget,capacity):0;
             v[i].width=v[i].protectedWidth+edge-last;
             last=edge;
         }
@@ -90,7 +102,7 @@ static int justifySprings(SpacingSpring *v,int n,int room){
     while(changed&&total){
         changed=0;
         for(int i=0;i<n&&total;i++)if(!v[i].width&&
-            MulDiv(room,v[i].weight,total)<v[i].minimum){
+            URSUS_RATIO(room,v[i].weight,total)<v[i].minimum){
             v[i].width=v[i].minimum;
             room-=v[i].width;minimum-=v[i].width;total-=v[i].weight;
             changed=1;
@@ -101,9 +113,11 @@ static int justifySprings(SpacingSpring *v,int n,int room){
     int used=0,last=0;
     for(int i=0;i<n;i++)if(!v[i].width&&v[i].weight){
         used+=v[i].weight;minimum-=v[i].minimum;
-        int edge=MulDiv(used,room,total);
-        edge=min(room-minimum,max(last+v[i].minimum,edge));
+        int edge=URSUS_RATIO(used,room,total);
+        edge=spMin(room-minimum,spMax(last+v[i].minimum,edge));
         v[i].width=edge-last;last=edge;
     }
     return 0;
 }
+
+#endif

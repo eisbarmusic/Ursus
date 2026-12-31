@@ -49,14 +49,6 @@ static void localMark(int reverse){
     if(id>=0)selectMark(id);
     else chooseStaff(wholeStaffRef(staffHits[-1-id].ref),t);
 }
-static int readOffset(const char *v,int *out){
-    int sign=1,n=0,k=0,unit=1000;
-    if(*v=='-'||*v=='+'){if(*v=='-')sign=-1;v++;}
-    while(*v>='0'&&*v<='9'){if(n>1000)return 0;n=n*10+*v++-'0';k++;}
-    if(*v=='.'){v++;while(*v>='0'&&*v<='9'&&unit>1){n=n*10+*v++-'0';unit/=10;k++;}}
-    if(!k||*v||n>1000000||n*unit%25)return 0;
-    *out=sign*n*unit/25;return magnitude(*out)<=50000;
-}
 enum {PT_MARK,PT_BEAM,PT_SIGN,PT_TEXTS,PT_NOTE,PT_STAFF};
 typedef struct {int type,a,t,x,y,side,cue,g,slash,kind,opening,hidden,member,pitch,value,dots;LineStyle line;unsigned lineFlags;char desc[512],dynamic[112];} Properties;
 static int readTarget(Properties *p){

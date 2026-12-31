@@ -1,7 +1,8 @@
 /* Align events within connected groups, or across the system after Space. */
 static int rhythmX[STAVES][LIMIT+1];
 static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][7],signGap[STAVES];
-#include "spacing.h"
+#define URSUS_RATIO MulDiv
+#include "engraving_core.h"
 /* Measured at a fixed em, in twentieths of a staff space. Never use
    screen pixels or an individual sign's manual displacement here. */
 enum { REST_GLYPH=0xe4e3,REST_INDEX=REST_GLYPH-0xe000,GLYPH_METRICS_COUNT=REST_INDEX+12 };
@@ -148,32 +149,19 @@ static int commonStaff(int a,int b,int t){
         if(memberStaff(a,u,i)==memberStaff(b,v,j))return 1;
     return 0;
 }
-/* Positive means b goes to the right. Width is in slice units. */
+static void displayVoice(UrsusVoice *v,int a,int t,int up){
+    Event *e=s.notes[a]+t;
+    v->count=e->hidden==NEGLECT?0:e->n;v->home=a-merged(a);
+    v->up=up;v->stemless=written(e)>=WHOLE;v->dots=scaled(a,6*e->dots);v->crossGap=scaled(a,crossGap);
+    for(int i=0;i<2;i++)for(int j=0;j<2;j++)v->headClearance[i][j]=scaled(a,(i?19:14)+13*j);
+    for(int i=0;i<v->count;i++){
+        int b=memberStaff(a,e,i);
+        v->heads[i]=(UrsusHead){b,e->p[i],chordShift(e,i,up),scaled(b,5)};
+    }
+}
 static int stemDistance(int a,int b,int t,int up,int other){
-    if(!commonStaff(a,b,t))return 0;
-    Event *u=s.notes[a]+t,*v=s.notes[b]+t;
-    int width=0,crossed=0,lowA=1000,lowB=1000,transferred=0,space=0;
-    for(int i=0;i<u->n;i++)for(int j=0;j<v->n;j++){
-        int dest=memberStaff(a,u,i);
-        if(dest!=memberStaff(b,v,j))continue;
-        space=max(space,scaled(dest,5));
-        if(dest!=a-merged(a)||dest!=b-merged(b))transferred=1;
-        int d=u->p[i]-v->p[j];
-        lowA=min(lowA,u->p[i]);lowB=min(lowB,v->p[j]);
-        if(up?d<0:d>0)crossed=1;
-        if(magnitude(d)<=1){
-            int w=(written(u)>=WHOLE||written(v)>=WHOLE)?19:14;
-            if(chordShift(u,i,up)||chordShift(v,j,other))w+=13;
-            width=max(width,max(scaled(a,w),scaled(b,w)));
-        }
-    }
-    int rightA=up==other?lowA<lowB:(crossed||transferred?up:!up);
-    if(width)width+=rightA?scaled(b,6*v->dots):scaled(a,6*u->dots);
-    else if(written(u)<WHOLE&&written(v)<WHOLE){
-        if(up==other)width=max(1,space);
-        else if(crossed)width=scaled(up?a:b,crossGap);
-    }
-    return rightA?-width:width;
+    UrsusVoice u,v;displayVoice(&u,a,t,up);displayVoice(&v,b,t,other);
+    return ursusDistance(&u,&v);
 }
 static void resolveColumns(void){
     int limit=0;
@@ -183,7 +171,8 @@ static void resolveColumns(void){
         ZeroMemory(displayShift[a],(endOf(a)+1)*sizeof(short));
     }
     if(!s.preview||setup==NEW_SYSTEM||cfg.count<2)return;
-    static int distances[STAVES][STAVES];
+    static UrsusColumnWork work;
+    static UrsusVoice voices[STAVES];
     for(int t=0;t<limit;t++){
         int order[STAVES],n=0;
         for(int a=0;a<cfg.count;a++){
@@ -195,37 +184,10 @@ static void resolveColumns(void){
             for(int j=0;j<e->countGrace;j++)if(e->small[j].cross)routedStaff[a]=1;
         }
         if(n<2)continue;
-        /* Each edge orders two events that share a physical staff.
-           Solve all voices together, including chords spanning staves.
-           In a contradictory cycle preserve same-stem pitch order first,
-           then the most remaining preferences, then source order.
-           Even a reversed edge must retain its full clearance. */
-        int pending[STAVES]={0},shift[STAVES]={0},up[STAVES];
-        for(int i=0;i<n;i++){
-            int b=order[i];up[b]=stemPointsUp(b,t);
-            for(int j=0;j<i;j++){
-                int a=order[j],d=stemDistance(a,b,t,up[a],up[b]);
-                distances[a][b]=d;distances[b][a]=-d;
-                if(d)pending[d>0?b:a]+=up[a]==up[b]?STAVES:1;
-            }
-        }
-        for(int i=0;i<n;i++){
-            int best=i;
-            for(int j=i+1;j<n;j++)if(pending[order[j]]<pending[order[best]])best=j;
-            int a=order[best];
-            for(int j=best;j>i;j--)order[j]=order[j-1];
-            order[i]=a;
-            displayShift[a][t]=min(32000,local(a,shift[a]));
-            for(int j=i+1;j<n;j++){
-                int b=order[j],d=distances[a][b];
-                if(d>0)pending[b]-=up[a]==up[b]?STAVES:1;
-                if(d){
-                    int gap=magnitude(d);
-                    if(d<0&&gap>=min(scaled(a,14),scaled(b,14)))
-                        gap+=max(0,scaled(a,6*s.notes[a][t].dots)-scaled(b,6*s.notes[b][t].dots));
-                    shift[b]=max(shift[b],shift[a]+gap);
-                }
-            }
+        int shift[STAVES];
+        for(int i=0;i<n;i++)displayVoice(voices+i,order[i],t,stemPointsUp(order[i],t));
+        if(ursusColumns(voices,n,&work,shift))for(int i=0;i<n;i++){
+            int a=order[i];displayShift[a][t]=min(32000,local(a,shift[i]));
         }
     }
 }

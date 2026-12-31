@@ -21,7 +21,7 @@ static int rangeSlice=-1,pagePast,pageFuture;
 static int canDistribute(void){
     return assembly&&pageOf[sliceIndex]==assemblyPage&&rangeSlice>=0&&rangeSlice<sliceCount&&pageOf[rangeSlice]==pageOf[sliceIndex]&&magnitude(rangeSlice-sliceIndex)>1;
 }
-typedef struct {int id;const char *name,*caption,*shortcut;HWND control;int visible;} ToolButton;
+typedef struct {int id;const char *name,*caption,*shortcut;HWND control;int visible,checked;} ToolButton;
 static ToolButton buttons[]={
     {510,"open","Open project","Ctrl+O"},
     {511,"save","Save project","Ctrl+S"},
@@ -240,12 +240,10 @@ static int createControls(HWND win,HINSTANCE inst){
     for(int i=0;i<COUNT_OF(buttons);i++){
         ToolButton *b=buttons+i;
         int id=b->id;
-        int check=id==9||id==82||id==766||id==765||id==700||id==520||id==521||id==525;
         char caption[64];
         if(i<4){caption[0]="OSUR"[i];caption[1]=0;}
         else paletteLabel(caption,b);
-        b->control=CreateWindowA("BUTTON",caption,WS_CHILD|(i<4?BS_CENTER:BS_LEFT)|
-            (check?BS_PUSHLIKE|BS_CHECKBOX:BS_PUSHBUTTON),0,0,BUTTON_SIZE,BUTTON_SIZE,
+        b->control=CreateWindowA("BUTTON",caption,WS_CHILD|(i<4?BS_PUSHBUTTON|BS_CENTER:BS_OWNERDRAW),0,0,BUTTON_SIZE,BUTTON_SIZE,
             win,(HMENU)(UINT_PTR)(TOOL_BASE+id),inst,NULL);
         if(!b->control)return 0;
         SendMessageA(b->control,WM_SETFONT,(WPARAM)(i<4?ui:paletteFont),FALSE);
@@ -265,7 +263,31 @@ static void placeTool(int id,int x,int y){
     InvalidateRect(b->control,NULL,TRUE);
     b->visible=1;
 }
+/* Retain native focus, enable state, accessibility names and BN_CLICKED.
+   Each command owns its row, including the complete background. */
+static int drawCommandRow(const DRAWITEMSTRUCT *d){
+    if(!d||d->CtlType!=ODT_BUTTON)return 0;
+    ToolButton *b=findButton((int)d->CtlID-TOOL_BASE);
+    if(!b||b->control!=d->hwndItem)return 0;
+    int st=SaveDC(d->hDC),active=b->checked||(d->itemState&ODS_SELECTED);
+    int disabled=d->itemState&ODS_DISABLED;
+    int bg=active?COLOR_HIGHLIGHT:hot==b->id?COLOR_WINDOW:COLOR_BTNFACE;
+    int fg=disabled?COLOR_GRAYTEXT:active?COLOR_HIGHLIGHTTEXT:COLOR_BTNTEXT;
+    FillRect(d->hDC,&d->rcItem,GetSysColorBrush(bg));
+    SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,GetSysColor(fg));
+    char title[64];paletteLabel(title,b);
+    RECT r=d->rcItem;r.left+=3;r.right-=2;
+    SelectObject(d->hDC,paletteFont);
+    DrawTextA(d->hDC,title,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
+    if(d->itemState&ODS_FOCUS)DrawFocusRect(d->hDC,&d->rcItem);
+    RestoreDC(d->hDC,st);return 1;
+}
 static void setChecked(HWND control,int on){
+    ToolButton *b=findButton(GetDlgCtrlID(control)-TOOL_BASE);
+    if(b&&b->control==control){
+        if(b->checked!=!!on){b->checked=!!on;InvalidateRect(control,NULL,FALSE);}
+        return;
+    }
     if(SendMessageA(control,BM_GETCHECK,0,0)!=(UINT)on)SendMessageA(control,BM_SETCHECK,on,0);
 }
 static void syncControls(HWND win,int w){
@@ -357,8 +379,11 @@ static void toolHover(HWND win,MSG *m){
     int id=m->message==WM_MOUSEMOVE?GetDlgCtrlID(m->hwnd)-TOOL_BASE:-1;
     if(!findButton(id))id=-1;
     if(id==hot)return;
+    ToolButton *old=findButton(hot);
+    if(old)InvalidateRect(old->control,NULL,FALSE);
     hot=id;
     if(id>=0){
+        InvalidateRect(findButton(id)->control,NULL,FALSE);
         TRACKMOUSEEVENT watch={sizeof watch,TME_LEAVE,m->hwnd,0};
         TrackMouseEvent(&watch);
     }
@@ -394,10 +419,8 @@ static void chrome(int w,int h){
     for(int i=1;showPalette&&i<COUNT_OF(groups);i++){
         const ToolGroup *g=groups+i;
         if(!(g->modes&mode))continue;
-        int y=groupY[i];if(y<0)continue;SIZE sz;
+        int y=groupY[i];if(y<0)continue;
         label(x+5,y,ui,text,folded[i]?"+":"-");label(x+17,y,ui,text,g->title);
-        GetTextExtentPoint32A(dc,g->title,lstrlenA(g->title),&sz);
-        RECT line={x+21+sz.cx,y+6,DOCK-scrollWidth-5,y+8};DrawEdge(dc,&line,EDGE_ETCHED,BF_TOP);
     }
 }
 static void switchWorkspace(HWND win,int k){
