@@ -61,7 +61,7 @@ static void drawLinear(int i,int x,int end,int origin){
     int y=m->side*50,z=y;
     if(m->kind==ARP){
         if(!l->n)return;
-        x+=m->side*(arpInset(l)+extraSignSpace(a,m->t,onsetGap[a][m->t]));end=x;
+        x+=m->side*(arpInset(a,l)+extraSignSpace(a,m->t,onsetGap[a][m->t]));end=x;
         y=outerY(a,m->t,1)-8;
         z=outerY(a,m->t,0)+8;
     }else if(m->kind!=LIN){

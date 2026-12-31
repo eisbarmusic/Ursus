@@ -4,6 +4,38 @@
    allocation, or input events. Distances use tenths of a reference space. */
 #include "spacing.h"
 enum { URSUS_VOICES=52, URSUS_HEADS=8 };
+/* The adapter supplies the visible staff and measured glyph extents in
+   twentieths of a space. A zero extent means there is no reliable metric. */
+typedef struct {int staff,pitch,visible,above,below;} UrsusSign;
+static int ursusShare(const UrsusSign *p,const UrsusSign *q,int interlock,int scale){
+    if(p->staff!=q->staff)return 1;
+    if(p->pitch<q->pitch){const UrsusSign *tmp=p;p=q;q=tmp;}
+    int delta=p->pitch-q->pitch;
+    if(delta>=7)return 1;
+    if(!interlock||delta<4||!p->below||!q->above)return 0;
+    return delta*10>=URSUS_RATIO(p->below+q->above,scale,100)+5;
+}
+/* Allocate highest, lowest, then alternate inward. The user's manual
+   nudges are deliberately separate from column assignment. */
+static int ursusSigns(const UrsusSign *sign,int count,int *cols,int interlock,int scale){
+    int total=0,order[URSUS_HEADS],n=0;
+    if(count<0||count>URSUS_HEADS)return 0;
+    for(int i=0;i<count;i++){
+        cols[i]=0;
+        if(!sign[i].visible)continue;
+        int j=n++;
+        while(j&&sign[order[j-1]].pitch<sign[i].pitch){order[j]=order[j-1];j--;}
+        order[j]=i;
+    }
+    for(int k=0;k<n;k++){
+        int i=order[k%2?n-1-k/2:k/2],col=1;
+        for(int j=0;j<count;j++)if(cols[j]==col&&!ursusShare(sign+i,sign+j,interlock,scale)){
+            col++;j=-1;
+        }
+        cols[i]=col;total=spMax(total,col);
+    }
+    return total;
+}
 typedef struct { int staff,pitch,displaced,halfSpace; } UrsusHead;
 typedef struct {
     int count,home,up,stemless,dots,crossGap;

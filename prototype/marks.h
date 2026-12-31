@@ -103,8 +103,8 @@ static int markedCount(void){
 }
 static int isMarked(int i){return selected>=0&&(selected==i||(marked[selected]&&marked[i]));}
 
-static int arpInset(Event *e){
-    int cols[MAXNOTES],n=signColumns(e,cols);
+static int arpInset(int a,Event *e){
+    int cols[MAXNOTES],n=signColumns(a,e,cols);
     int d=16+n*(10+style.normalGap);
     for(int i=0;i<e->n;i++)if(cols[i])d=max(d,16+cols[i]*(10+style.normalGap)-e->signX[i]/4);
     return d;
@@ -123,7 +123,7 @@ static void captureSpacing(void){
         Event *e=&s.notes[a][t];
         Clearance *q=&manual[a][t];q->left=q->right=q->tuck=0;
         if(!e->dur||e->hidden==NEGLECT)continue;
-        int left=0,right=0,cols[MAXNOTES],count=signColumns(e,cols),outer=0;
+        int left=0,right=0,cols[MAXNOTES],count=signColumns(a,e,cols),outer=0;
         for(int i=0;i<e->n;i++)if(cols[i]){
             int colWidth=4*(9+style.normalGap);
             int reach=(cols[i]-count)*colWidth-e->signX[i];
@@ -146,7 +146,7 @@ static void captureSpacing(void){
         int x=e->xOffset+m->delta[0].x;
         if(m->kind==ARP){
             int cols[MAXNOTES];
-            int reach=arpInset(e)-signColumns(e,cols)*(10+style.normalGap)-2;
+            int reach=arpInset(m->a,e)-signColumns(m->a,e,cols)*(10+style.normalGap)-2;
             x+=m->side*4*reach;
         }
         Clearance *q=&manual[m->a][t];

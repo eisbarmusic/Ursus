@@ -68,6 +68,10 @@ int main(void){
     assert(ursusGroupKind("BRK")==2&&ursusGroupKind("SBK")==7);
     assert(readOffset("-.025",&x)&&x==-1);
     assert(!readOffset("80.0001",&x)&&!readOffset("1.1.1",&x));
+    UrsusSign sign[]={{0,31,1,17,18},{0,30,1,17,18},{1,31,1,17,18},{0,35,1,17,18}};
+    int cols[4];
+    assert(ursusSigns(sign,4,cols,0,100)==3);
+    assert(ursusSigns(sign,4,cols,1,70)==2);
     columns();springs();
     puts("Passed 10000 column configurations and 20000 spring configurations.");
     return 0;

@@ -19,7 +19,7 @@ static int saveBatch(int a){
    respace all the other manual edits in the system. */
 static int savePositionBatch(int a){
     if(!saveBatch(a))return 0;
-    if(!mergeNudge)batchHistory[(head+63)%64]->positionOnly=1;
+    if(!mergeNudge){Batch *b=batchHistory[(head+63)%64];b->positionOnly=1;}
     return 1;
 }
 static void swapBatch(int slot){

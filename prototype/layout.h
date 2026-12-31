@@ -7,37 +7,16 @@ static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][7],signGap[STAVES];
    screen pixels or an individual sign's manual displacement here. */
 enum { REST_GLYPH=0xe4e3,REST_INDEX=REST_GLYPH-0xe000,GLYPH_METRICS_COUNT=REST_INDEX+12 };
 static int inkAbove[GLYPH_METRICS_COUNT],inkBelow[GLYPH_METRICS_COUNT];
-static int shareSignColumn(Event *e,int i,int j){
-    if(s.preview&&memberDelta(e,i)!=memberDelta(e,j))return 1;
-    if(e->p[i]<e->p[j]){int swap=i;i=j;j=swap;}
-    int delta=e->p[i]-e->p[j];
-    if(delta>=7)return 1;
-    if(!interlockSigns||delta<4)return 0;
-    int upper=e->accidental[i]-0xe000,lower=e->accidental[j]-0xe000;
-    if(upper<0x260||upper>0x264||lower<0x260||lower>0x264||
-       !inkBelow[upper]||!inkAbove[lower])return 0;
-    int height=inkBelow[upper]+inkAbove[lower];
-    return delta*10>=MulDiv(height,e->cue?cuePercent:100,100)+5;
-}
-/* Start at the highest sign, then the lowest, and work inward. */
 static int neglectedSign(const Event *e,int j){return ((e->signVisibility>>(2*j))&3)==3;}
-static int signColumns(Event *e,int *cols){
-    int total=0,order[MAXNOTES],n=0;
+static int signColumns(int a,Event *e,int *cols){
+    UrsusSign signs[MAXNOTES];
+    if(!e->n||e->n>MAXNOTES)return 0;
     for(int i=0;i<e->n;i++){
-        cols[i]=0;
-        if(!e->accidental[i]||neglectedSign(e,i))continue;
-        int j=n++;
-        while(j&&e->p[order[j-1]]<e->p[i]){order[j]=order[j-1];j--;}
-        order[j]=i;
+        int glyph=e->accidental[i]-0xe000,known=glyph>=0x260&&glyph<=0x264;
+        signs[i]=(UrsusSign){memberStaff(a,e,i),e->p[i],e->accidental[i]&&!neglectedSign(e,i),
+            known?inkAbove[glyph]:0,known?inkBelow[glyph]:0};
     }
-    for(int k=0;k<n;k++){
-        int i=order[k%2?n-1-k/2:k/2],col=1;
-        for(int j=0;j<e->n;j++){
-            if(cols[j]==col&&!shareSignColumn(e,i,j)){col++;j=-1;}
-        }
-        cols[i]=col;total=max(total,col);
-    }
-    return total;
+    return ursusSigns(signs,e->n,cols,interlockSigns,e->cue?cuePercent:100);
 }
 /* Written grace values negotiate horizontal space, never score ticks.
    16th = 1 unit, 8th = 1.6 units. Keep short flags legible. */
@@ -212,7 +191,7 @@ static int displacedHeadLeft(int a,int t){
 }
 static int signBlock(int a,int t,int gap){
     Event *e=&s.notes[a][t];if(e->hidden==NEGLECT)return 0;
-    int cols[MAXNOTES],width[MAXNOTES+1]={0},n=signColumns(e,cols);
+    int cols[MAXNOTES],width[MAXNOTES+1]={0},n=signColumns(a,e,cols);
     if(!n)return 0;
     int reach=0;
     for(int j=0;j<e->n;j++)if(cols[j]){
@@ -525,7 +504,7 @@ static void fitMusic(int left,int right,int openingFlex){
                 }
                 if(t<outer)continue;
                 outer=evenGroup(k,t);
-                int cols[MAXNOTES],count=signColumns(e,cols);
+                int cols[MAXNOTES],count=signColumns(k,e,cols);
                 /* Signed chords already include displaced heads in signReach.
                    For bare seconds the normal bar gap starts at the left
                    head. A rightward voice offset can supply part of it. */

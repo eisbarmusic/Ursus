@@ -1992,7 +1992,9 @@ static int testDisplayStaff(HWND win){
     Event paired={0};paired.n=2;paired.p[0]=30;paired.p[1]=31;
     paired.display[0]=2;paired.display[1]=3;
     CHECK(chordShift(0,&paired,1,1)==1&&chordShift(0,&paired,0,0)==-1);
-    paired.display[1]=4;CHECK(!chordShift(0,&paired,1,1));
+    int signs[2];paired.accidental[0]=0xe262;paired.accidental[1]=0xe260;
+    CHECK(signColumns(0,&paired,signs)==2);
+    paired.display[1]=4;CHECK(!chordShift(0,&paired,1,1)&&signColumns(0,&paired,signs)==1);
     line(win,"XST E NOTE");CHECK(memberStaff(0,a,1)==4&&memberStaff(0,a,0)==2);
     SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(memberStaff(0,a,1)==2);
     SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(memberStaff(0,a,1)==4);
@@ -2563,10 +2565,10 @@ static int test(HWND win){
         Event chord={0};int cols[MAXNOTES],saved=interlockSigns;
         chord.n=2;chord.p[0]=28;chord.p[1]=34;
         chord.accidental[0]=chord.accidental[1]=0xe263;
-        interlockSigns=0;CHECK(signColumns(&chord,cols)==2);
-        interlockSigns=1;CHECK(signColumns(&chord,cols)==1);
-        chord.signX[0]=-20;CHECK(signColumns(&chord,cols)==1&&chord.signX[0]==-20);
-        chord.p[1]=29;CHECK(signColumns(&chord,cols)==2);
+        interlockSigns=0;CHECK(signColumns(0,&chord,cols)==2);
+        interlockSigns=1;CHECK(signColumns(0,&chord,cols)==1);
+        chord.signX[0]=-20;CHECK(signColumns(0,&chord,cols)==1&&chord.signX[0]==-20);
+        chord.p[1]=29;CHECK(signColumns(0,&chord,cols)==2);
         interlockSigns=saved;
     }
     SendMessageA(win,WM_KEYDOWN,VK_F8,0);
@@ -2584,7 +2586,7 @@ static int test(HWND win){
         key(VK_TAB,0);
     }
     int ca[MAXNOTES],cb[MAXNOTES];
-    CHECK(signColumns(a,ca)==3&&signColumns(a+512,cb)==3);
+    CHECK(signColumns(0,a,ca)==3&&signColumns(0,a+512,cb)==3);
     for(int j=0;j<4;j++)CHECK(ca[j]==cb[3-j]);
     CHECK(ca[0]==1&&ca[3]==1);
     zoom=10;preview();InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);

@@ -299,7 +299,7 @@ static int graceX(int a,int t,int g){
     Event *e=&s.notes[a][t];
     if(!g||g>e->countGrace)return x;
     int cols[MAXNOTES];
-    x-=signColumns(e,cols)*(10+signGap[a]);
+    x-=signColumns(a,e,cols)*(10+signGap[a]);
     for(int i=e->countGrace-1;i>=g-1;i--){
         x-=graceAdvance(e,i);
         if(i!=g-1)x-=graceSignSpace(e,i);
@@ -483,7 +483,7 @@ static void event(int a,int t,int x,int y,Event *e){
     }
     WCHAR head=level==0?0xe0a2:level==1?0xe0a3:0xe0a4;
     int width=advance(head),left=x-width/2;
-    int columns[MAXNOTES]={0};signColumns(e,columns);
+    int columns[MAXNOTES]={0};signColumns(a,e,columns);
     if(shadows())for(int j=0;j<e->n;j++)if(e->accidental[j]&&neglectedSign(e,j))columns[j]=1;
     int depths[MAXNOTES+1]={0},signWidth[MAXNOTES]={0};
     LedgerHead heads[MAXNOTES]={0};
