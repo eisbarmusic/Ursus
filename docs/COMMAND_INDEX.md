@@ -1,4 +1,4 @@
-# Ursus R0.2.1 command index
+# Ursus 0.3.0 Beta 1 command index
 
 ## Find an action
 
@@ -9,6 +9,12 @@ Press **F1** in Setup, Input, Engrave or Layout. You can also use Help > Command
 - Keyboard and mouse references show how to perform the action. **Close index** returns to the editor.
 - Esc closes the index without replacing the draft. **Keyboard notes** opens the previous F1 reference for the current workspace.
 - During a multi-step prompt you can look things up. Finish the prompt or press Esc before inserting a new command.
+
+## Grid and offsets
+
+Choose 1, 0.5, 0.25 or 0.125 sp in Grid. Set **Off** for finer edits. In Engrave, dragging, arrow keys and numeric position edits snap the edited coordinate. Existing off-grid values stay intact until you move them. Tape fits round outward to cover the selection. When resizing, the opposite edge stays fixed. A group move preserves the relative positions of its members.
+
+Beam tips and rests use the multiples their existing storage permits. Layout continues to use the selected publication unit for page text and slice movement. Grid changes leave durations and automatic spacing intact.
 
 ## Spacing ruler
 

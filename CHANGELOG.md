@@ -1,10 +1,18 @@
 # Ursus build history
 
-[Windows setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) · [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip) · [All downloads](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1)
+[Windows setup](https://github.com/eisbarmusic/Ursus/releases/download/R0.3.0-beta.1/Ursus-R0.3.0-beta.1-Setup.exe) · [Portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.3.0-beta.1/Ursus-R0.3.0-beta.1-Windows.zip) · [All downloads](https://github.com/eisbarmusic/Ursus/releases/tag/R0.3.0-beta.1)
 
 Each entry describes changes since the preceding successful Windows build on the same branch. Add the newest entry first. Include changes to commands, file compatibility and any testing limitations. Use the build number from Help > About when reporting a problem.
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
+
+## 0.3.0 Beta 1
+
+- Added the Ctrl+J spacing ruler, independent column and voice offsets, and grid-aware edits for notes, text, tape and other graphics.
+- Added split chords, multi-voice collision handling, beams across rests and system boundaries, individual dot edits, tape, Hide and Neglect, and property panels.
+- Updated the command palette and brace codes. Existing long command spellings remain available.
+- Corrected paired-staff stacking, retained graphical adjustments during undo, stabilized label measurements across zoom levels and fixed an export crash after replacing a project.
+- Test with copies. Column offsets require slice format 25. The portable C99 components cover spacing and selected commands. The editor still requires Windows. NT4 and physical printer output remain unverified.
 
 ## R0.2.1 | Windows update after build 42
 

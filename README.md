@@ -1,10 +1,12 @@
 # Ursus Music Engraving System
 
-## Latest release
+## Public beta · Ursus 0.3.0 Beta 1
 
-**[Download the latest Windows release (portable ZIP)](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Windows.zip)** · [Windows installer](https://github.com/eisbarmusic/Ursus/releases/download/R0.2.1/Ursus-R0.2.1-Setup.exe) · [Release notes and earlier builds](https://github.com/eisbarmusic/Ursus/releases)
+**[Windows portable ZIP](https://github.com/eisbarmusic/Ursus/releases/download/R0.3.0-beta.1/Ursus-R0.3.0-beta.1-Windows.zip)** · [Windows installer](https://github.com/eisbarmusic/Ursus/releases/download/R0.3.0-beta.1/Ursus-R0.3.0-beta.1-Setup.exe) · [Release notes and checksums](https://github.com/eisbarmusic/Ursus/releases/tag/R0.3.0-beta.1) · [Previous alpha](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1)
 
-The current alpha is [R0.2.1](https://github.com/eisbarmusic/Ursus/releases/tag/R0.2.1). Use Help > About to identify your build. The file BUILD.txt in the download links to its exact source revision and test run.
+Install in a new folder and work on copies. Column offsets require slice format 25. Earlier versions cannot open scores using newer features. Windows binaries are unsigned. NT4 compatibility remains unverified.
+
+Press **Ctrl+J** in Engrave to adjust spacing. Drag a ruler tick for all voices or a lettered tab for one event. Choose Grid → Off for fine edits. See the [command guide](docs/COMMAND_INDEX.md) and [engraving proofs](docs/ENGRAVING_PROOF.svg). [Report issues](https://github.com/eisbarmusic/Ursus/issues) with the build number from Help → About, Windows version and steps to reproduce.
 
 ## Latest preview build
 
@@ -12,13 +14,13 @@ The current alpha is [R0.2.1](https://github.com/eisbarmusic/Ursus/releases/tag/
 **[Download Windows preview 110 (portable ZIP)](https://github.com/eisbarmusic/Ursus/actions/runs/52929604318/artifacts/18315561047)** · [Build and test results](https://github.com/eisbarmusic/Ursus/actions/runs/52929604318)
 <!-- preview:end -->
 
-Sign in to GitHub to download. Preview downloads expire after seven days. [See changes being tested](https://github.com/eisbarmusic/Ursus/pull/13).
+Sign in to GitHub to download. Preview downloads expire after seven days. [Engraving changes](https://github.com/eisbarmusic/Ursus/pull/13).
 
 Test on copies of your scores. A preview may save files that earlier builds cannot open.
 
 [Spacing test guide](docs/SPACING_TESTS.md) · [Spacing rules](docs/SPACING.md)
 
-## R0.2.1 testing notes
+## Earlier features and compatibility
 
 Use `OTT 8va` or `OTT 15 BELOW` for octave lines. Click once to move an ottava or tuplet together. Double-click a component to move it independently. New ottavas, dashed hooks and fixed-gap overrides require slice format 20. Keep copies for build 42.
 

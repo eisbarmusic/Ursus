@@ -1,4 +1,6 @@
-# Ursus R0.2.1 alpha | Windows test build
+# Ursus 0.3.0 Beta 1 | Windows public test build
+
+Work on copies. Choose Grid → Off for fine manual placement. Report the build number, Windows version and steps to reproduce at https://github.com/eisbarmusic/Ursus/issues.
 
 Press **F1** to search the command index. Replace names in angle brackets with your values. [Command guide](COMMAND_INDEX.md)
 
