@@ -417,7 +417,7 @@ static void fitMusic(int left,int right,int openingFlex){
     static int reach[2][LIMIT+1],preRule[LIMIT+1],barPad[LIMIT+1];
     static int headLeft[LIMIT+1],stacked[LIMIT+1],lead[LIMIT+1],trail[LIMIT+1];
     static unsigned char gaps[LIMIT+1];
-    static int ornamentSpace[LIMIT+1],inlineFlex[LIMIT+1];
+    static int ornamentSpace[LIMIT+1],inlineFlex[LIMIT+1],clefFrom[LIMIT+1];
     static int closingInset[LIMIT+1],reserve[LIMIT+1],flagPad[LIMIT+1];
     static SpacingSpring springs[LIMIT];
     static int indexAt[LIMIT+1],ticks[LIMIT+1];
@@ -437,6 +437,7 @@ static void fitMusic(int left,int right,int openingFlex){
         ZeroMemory(lead,(limit+1)*sizeof(int));ZeroMemory(trail,(limit+1)*sizeof(int));
         ZeroMemory(headLeft,(limit+1)*sizeof(int));
         ZeroMemory(stacked,(limit+1)*sizeof(int));
+        ZeroMemory(clefFrom,(limit+1)*sizeof(int));
         ZeroMemory(inlineFlex,(limit+1)*sizeof(int));
         ZeroMemory(ornamentSpace,(limit+1)*sizeof(int));
         ZeroMemory(barline,limit+1);ZeroMemory(before,(limit+1)*sizeof(int));
@@ -475,7 +476,13 @@ static void fitMusic(int left,int right,int openingFlex){
                         /* Inline changes are clearance constraints, not
                            additional rhythmic time. The first column
                            has no preceding spring to borrow from. */
-                        if(t&&!barline[t])inlineFlex[t]=max(inlineFlex[t],slot);
+                        if(t&&!barline[t]){
+                            int from=previous(k,t);
+                            if(voice(k)>0&&merged(k+1))from=max(from,previous(k+1,t));
+                            int startBar=barStart(&cfg,k,barAt(&cfg,k,t));
+                            clefFrom[t]=max(clefFrom[t],max(startBar,from));
+                            inlineFlex[t]=max(inlineFlex[t],slot);
+                        }
                         else before[t]=max(before[t],slot);
                     }
                 }
@@ -608,7 +615,11 @@ static void fitMusic(int left,int right,int openingFlex){
                         }
                     }
                     SpacingSpring *p=&springs[indexAt[prev]];
-                    int slot=closingInset[t]+preRule[t]+inlineFlex[t];
+                    /* A faster staff may have several intervening notes.
+                       Constrain the whole distance from the previous
+                       local note instead of opening the last step alone. */
+                    int span=inlineFlex[t]&&boundary[clefFrom[t]]&&clefFrom[t]<prev;
+                    int slot=closingInset[t]+preRule[t]+(span?0:inlineFlex[t]);
                     if(!p->weight){
                         p->minimum=p->protectedWidth=slot;
                         prev=t;continue;
@@ -617,11 +628,18 @@ static void fitMusic(int left,int right,int openingFlex){
                     if(beats[prev].end)p->minimum=max(p->minimum,slot+beats[prev].minimum[pass]);
                     /* A clef change needs its entry clearance even on an
                        impossible plate. Keep explicit manual padding too. */
-                    p->protectedWidth=preRule[t]||inlineFlex[t]?p->minimum:
+                    p->protectedWidth=preRule[t]||(inlineFlex[t]&&!span)?p->minimum:
                         min(p->minimum,slot+1+trail[prev]+lead[t]);
                     p->protectedWidth=max(p->protectedWidth,slot+beats[prev].divisions);
                 }
                 prev=t;
+            }
+            for(int i=1;i<=count;i++){
+                int t=ticks[i],from=clefFrom[t];
+                if(!inlineFlex[t]||!boundary[from]||from>=ticks[i-1])continue;
+                int need=trail[from]+stacked[from]+SP(1.3)+gap+dots[from]*SP(0.6)+lead[t]+inlineFlex[t];
+                if(signs[t])need+=max(0,reach[1][t]-SP(1.3)-gap)+flagPad[t];
+                spanMinimum(springs+indexAt[from],i-indexAt[from],need);
             }
             /* Share the pair minimum over intervening onsets on other staves. */
             for(int k=a;k<=last;k++)for(int i=0;i<endOf(k);i++){

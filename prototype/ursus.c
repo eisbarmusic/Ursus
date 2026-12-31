@@ -1893,6 +1893,16 @@ static int testBetaFeedback(HWND win){
     CHECK(path[0].x==24&&path[2].x==-24&&path[0].y==120&&path[2].y==120);
     wedgePath((POINT){0,0},(POINT){-60,80},25,path);
     CHECK(path[0].x==-40&&path[0].y==95&&path[2].x==-80&&path[2].y==65);
+    clearSlices();cfg=initial;cfg.count=2;reset();s.aligned=1;
+    for(int k=0;k<2;k++)for(int t=0;t<WHOLE;t+=k?128:512){
+        Event *note=s.notes[k]+t;note->dur=k?128:512;note->n=1;note->p[0]=30;
+    }
+    s.notes[0][512].clef=2;
+    layout(100,500);
+    for(int t=0;t<512;t+=128)
+        CHECK(magnitude(xpos[1][t+128]-xpos[1][t]-25)<=1);
+    layout(100,170);
+    CHECK(xpos[0][512]-xpos[0][0]>=clefSlot(&s.notes[0][512],0)+13+style.tightGap);
     clearSlices();cfg=initial;cfg.bars=2;reset();
     Event *e=s.notes[0];e->n=1;e->dur=256;
     for(int side=-1;side<=1;side+=2){

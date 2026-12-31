@@ -33,6 +33,14 @@ The letter names the source voice, even after moving a note to another staff. Th
 - **RSP** refits the music. The column adjustment stays attached to the same time in the slice. Use `SPR` to reserve additional width instead.
 - Save a copy before using column offsets. A slice with one or more nonzero column offsets uses format 25. Earlier builds cannot open it. Resetting the last column offset allows the writer to choose the earlier format required by the remaining features.
 
+## Staff lines, text and House Style
+
+- In **Setup**, select a staff and set **Staff lines** to 0–5. Pitch positions remain available. Paired voices use the upper staff's lines when combined.
+- Use **TXT** for attached text, **LBL** for staff labels and **PTX** for page text. In the editor press Enter for a new line and Ctrl+Enter to apply. Choose Left, Center or Right to align the lines. Auto aligns staff labels to the right and centered page titles to the center.
+- In **HST**, Apply or OK attaches the settings. Save the project to keep them. Save As in the style dialog writes a reusable INI. Applying an unmodified file keeps it linked.
+- To draw a trill extension, select a range, enter `LIN tr` and choose **Trill** under Pattern. The same pattern is available on **GLI**, **POR** and **ARP**. **Wavy** keeps the regular wave.
+- Drag either end of **CRE** or **DIM** to rotate the hairpin. The opening remains perpendicular to the edited axis.
+
 ## Brackets and braces
 
 Use `BRK <top staff> <bottom staff> <type>`. The default is `BRK` for a bracket. Use `BRC` for an automatically sized brace or `BRC1` through `BRC4` for a specific glyph. `SBK` is a sub-bracket inside an existing regular bracket. To change a brace on that span use `BRC <top staff> <bottom staff> <size>`. It accepts `BRC1` through `BRC4`, the numbers 1 through 4 and `AUTO`. Existing long spellings continue to work.

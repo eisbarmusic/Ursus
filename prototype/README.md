@@ -31,7 +31,7 @@ Use the top-right zoom controls in every workspace. Click the percentage for pre
 - Select a written passage on one staff, or Shift-click individual marks. Use Ctrl+C / CPY and Ctrl+V / PST. A passage includes fully enclosed attached marks and complete beams and tuplets. Incomplete spanning marks and system-edge continuations are omitted. Paste music into empty time in Input; paste marks onto corresponding written onsets in Input or Engrave. The clipboard is internal to this running instance and preserves written spellings, explicit accidentals and rich formatting. It does not transpose for a different key. Undo reverses the whole paste. Delete and X operate on the marked group.
 - In Assembly, select a slice and use SLD to remove it, SLM 3 to move it to position 3, SLU to move earlier or SLN to move later. The File menu offers removal and relative moves. Ctrl+Z / Ctrl+Shift+Z undo/redo sequence and placement edits. Each slice carries its existing page break and offset; reflow can change the page assignment. At least one slice must remain.
 - TXT has separate font, style and size controls and a percentage Scale control for mixed runs. House Style > Text sets the default font and text, tempo and expression sizes. Use the template selector for tempo and expressive text. LBL A creates a staff label; LBL A B creates a vertically centered group label. Double-click to edit. Adjust in Engrave; indent the system to leave room for its label.
-- In Assembly, PTX opens a page text editor (or edits the selected text). PTX CENTER 6 creates a title 6 reference sp below the page origin, centered on the whole page; PTX 5 6 creates left-aligned text. Double-click to edit; drag or nudge to move, PXC re-centers, PTD or Delete removes. The text is attached to the numbered page, not a slice. The page can remain after all its slices reflow. Page text prints and exports with the page but not a standalone slice. This is a single-line rich-text prototype.
+- In Assembly, PTX opens a page text editor (or edits the selected text). PTX CENTER 6 creates a title 6 reference sp below the page origin, centered on the whole page; PTX 5 6 creates left-aligned text. Double-click to edit; drag or nudge to move, PXC re-centers, PTD or Delete removes. The text is attached to the numbered page, not a slice. The page can remain after all its slices reflow. Page text prints and exports with the page but not a standalone slice.
 - SYS allows 1–52 rows, labeled A–Z, AA–AZ. KSC AA1 -4 and TSC AA1 4/4 set per-staff starting signatures. Staff-head columns align visible clef and key edges, with centered meter columns. SYS and EDGE accept larger nonnegative insets provided the staff span stays positive. Inset staves are excluded from systemic barline endpoints. Pitch range is C0–B9.
 - Staff labels, per-staff initial signatures, extra staff rows or pitches above old limits use slice format 12. Page text uses book format 3. Save copies of old projects; those features cannot be opened in older builds.
 - KBD toggles a key-event monitor in the status strip. Test Ctrl combinations in the score and command field using both keyboards in UTM. The monitor reports the received virtual key, modifiers and focus; host mapping requires a test on the actual VM.
@@ -159,7 +159,7 @@ Open Lines.urs and press F4 for the 3/4 example. The upper staff has an explicit
 | Arpeggio | Select a chord and enter ARP. Tab cycles through the whole line and both endpoints. |
 | Glissando or portamento | Select two pitched onsets in either order, then GLI or POR. GLI slide supplies a custom label. GLI - suppresses the label. |
 | Generic line | Select a range of onsets, then LIN or LIN 8va. Alternatively start the command at one endpoint and confirm the other with Enter or a double-click. |
-| Line appearance | Alt+Enter opens Properties. Choose solid, dashed, dotted or wavy. Edit the label, dash length, gap and either hook. Hook values are in sp. Positive values point down on a left-to-right horizontal line, negative values point up. Zero omits that hook. |
+| Line appearance | Alt+Enter opens Properties. Choose solid, dashed, dotted, wavy or trill. Edit the label, dash length, gap and either hook. Hook values are in sp. Positive values point down on a left-to-right horizontal line, negative values point up. Zero omits that hook. |
 | Edit a line | Drag the midpoint or an endpoint in Engrave, or Tab to a handle and use the arrows. Home resets the selected offset. H hides the mark. Delete removes it. |
 
 On each merged staff, blue selection appears behind the upper or lower half according to voice. For rapid runs, the spacing pass tightens individual accidental gaps first and shares spare room across equal short durations. Respace uses onset shifts, accidental columns and displaced mark anchors. It does not measure every label or curve outline. Check dense passages manually. Line labels use a single native text style.
@@ -261,15 +261,15 @@ Projects with grace or cue data require at least .urs version 4. Earlier version
 
 ## House Style
 
-Use File > House Style or enter HST in the command strip. The six pages cover staff and plate dimensions, spacing, stems and beams, slurs and taper, ties, and grace and cue sizes. All distances use staff spaces. The reference rastral list also shows the physical size of one space.
+Use File > House Style or enter HST in the command strip. Choose a section to edit its defaults. The reference rastral list also shows the physical size of one space.
 
 - Open loads a named INI into the dialog. Missing settings inherit built-in values.
-- Save As writes all 22 settings under the name you choose. It does not apply the draft. Use a dedicated style file because saving replaces the whole file.
+- Save As writes all settings under the name you choose. It does not apply the draft. Use a dedicated style file because saving replaces the whole file.
 - Apply redraws the score and leaves the dialog open. OK applies and closes it. Cancel discards changes since the last Apply.
 - Defaults returns the draft to the built-in values. Apply or OK confirms them.
 - Explicit per-staff rastral sizes and plate widths in Setup override the corresponding house defaults.
 
-One applied house style file is linked per project. Save As and Apply in the style dialog, then save the project. Unsaved style edits are session-only. On open, Ursus checks the linked local INI, then its filename beside the project, then HouseStyle.ini beside the executable and finally built-in values. A missing link is retained until another style is applied. View zoom stays in Ursus.ini.
+Apply or OK attaches the current House Style. Save the project to keep these changes. An unmodified linked INI stays live. Ursus looks for it on a local fixed drive and then beside the project. If it is missing, a saved copy preserves the engraving settings and the link is retained. Changes applied without saving the INI take priority over the file. View zoom stays in Ursus.ini.
 
 ## Engrave grid and guides
 
@@ -279,13 +279,13 @@ Graphical movement is confined to Engrave (F4). Input supports musical selection
 
 Use the Marks menu for articulations, ornaments, dynamics and hairpins. CRE and DIM use the same endpoints as a slur and can span rests. Tab selects the body or either end. Use DYN mf, DYN sfz or DYN pp for a dynamic. Default placement is a starting point, so check collisions.
 
-Select an onset, type TXT and press Enter. Select part of the line and choose Font and size. Use the symbol buttons to insert music glyphs or paste Unicode text. Double-click the label to edit it. The single-line editor uses Windows Rich Edit and supports 255 UTF-16 units and 24 formatting runs. Font names, point sizes, bold and italic are saved. Font files must be installed locally. TXT followed by a string remains a quick plain-text shortcut.
+Select an onset, type TXT and press Enter. Select part of the line and choose Font and size. Use the symbol buttons to insert music glyphs or paste Unicode text. Double-click the label to edit it. Press Enter for a line break or Ctrl+Enter to apply. Select Auto, Left, Center or Right for line alignment. Auto right-aligns staff labels. The editor uses Windows Rich Edit and supports 255 UTF-16 units and 24 formatting runs. Font names, point sizes, bold and italic are saved. Font files must be installed locally. TXT followed by a string remains a quick plain-text shortcut.
 
 Project format v2 reads v1 files. Keep a separate copy if you need to reopen a project in 08d. Use Ctrl+Shift+S to choose another destination.
 
 ## Spacing
 
-Internal barlines have no fixed allowance on the left. The final note still contributes its rhythmic interval. The following onset has 2 sp after the barline plus space for accidentals and signature changes. EvenTuplets=1 in HouseStyle.ini lets Space and Engrave position only the first and last onsets of complete equal-value tuplets, then distribute the inner onsets evenly. Other staves retain their own rhythmic positions. Use 0 to restore shared spacing at all onsets. Use Open and Apply to reload an edited style.
+Internal barlines have no fixed allowance on the left. The final note still contributes its rhythmic interval. At a barline the incoming accidental stack receives at least 0.8 local sp of automatic clearance before manual edits. EvenTuplets=1 in HouseStyle.ini lets Space and Engrave position only the first and last onsets of complete equal-value tuplets, then distribute the inner onsets evenly. Other staves retain their own rhythmic positions. Use 0 to restore shared spacing at all onsets. Use Open and Apply to reload an edited style.
 
 ## Ties
 
@@ -359,7 +359,7 @@ first letter does not change pitch. The Input menu provides mouse actions.
    or double-click the other note. Esc cancels.
 3. Alternatively Shift-click or Shift-arrow to select the range first,
    then run BEM. Either endpoint may come first.
-4. A beam can cross barlines, clefs, key signatures and meters on the same staff. Each note must still fit in its own bar. Rests and empty positions break the group.
+4. A beam can cross barlines, clefs, key signatures and meters on the same staff. Each note must still fit in its own bar. Rests may participate, including at either end. Empty positions break the group. Thin barlines alone do not force a higher beam.
 5. UNB removes a beam from a member note. UNB then BEM changes a range.
 
 Use SU, SD or SO for stems up, down or default. At a note this changes

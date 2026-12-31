@@ -6,6 +6,16 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
+## Preview after 0.3.0 Beta 1
+
+- Setup gains **Staff lines** (0–5) without changing pitch positions (#15). Automatic braces keep one profile across heights (#23). Manual brace variants remain available.
+- Free automatic stems extend to the middle line when needed (#26). Beams can pass through thin barlines without forcing longer stems (#22).
+- Inline clefs use existing rhythmic space when they fit. Accidental stacks get more clearance after barlines under compression (#20).
+- Hairpins rotate with their handles, including vertical hairpins (#24). Choose **Trill** for a tapered oscillating line on glissandi, arpeggios and labeled lines (#21).
+- The text editor has larger accent controls, multiline entry and alignment. Screen and vector output share positions and use kerning pairs supplied by Windows (#11, #16–18). Check your own fonts and zoom levels.
+- Projects retain applied House Style changes and a fallback for an unavailable custom style (#19).
+- Test on copies. Reduced staves and the new line pattern require slice 26. Explicitly applied styles use book 6 or 7. Earlier builds cannot read these new formats. The context toolbar (#25) remains planned.
+
 ## 0.3.0 Beta 1
 
 - Added the Ctrl+J spacing ruler, independent column and voice offsets, and grid-aware edits for notes, text, tape and other graphics.

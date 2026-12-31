@@ -112,7 +112,7 @@ static void drawLinear(int i,int x,int end,int origin){
     LineStyle q=resolvedLine(m);
     HPEN pen=CreatePen(PS_SOLID,max(2,MulDiv(4,scale,100)),INK);
     SelectObject(dc,pen);SelectObject(dc,GetStockObject(ghost?LTGRAY_BRUSH:BLACK_BRUSH));
-    int blank=0;HFONT font=NULL;
+    int blank=0,prefix=0;HFONT font=NULL;
     if(ottava(m)){
         /* Independent anchors share delta[0]. Delta[3] moves only the
            label, delta[4] translates the shaft and both hooks. */
@@ -146,12 +146,16 @@ static void drawLinear(int i,int x,int end,int origin){
         SelectObject(dc,font);SetTextColor(dc,INK);SetBkMode(dc,TRANSPARENT);SetTextAlign(dc,TA_CENTER|TA_BASELINE);
         SIZE size;int chars=lstrlenA(m->text);GetTextExtentPoint32A(dc,m->text,chars,&size);
         int fits=size.cx+48<len;
-        POINT at=along(&axis,len/2,fits?ht/3:-ht/2);
+        int trill=q.pattern==TRILL_LINE&&m->kind==LIN&&
+            (!lstrcmpiA(m->text,"tr")||!lstrcmpiA(m->text,"tr."));
+        int labelPos=trill?size.cx/2:len/2;
+        POINT at=along(&axis,labelPos,fits?ht/3:-ht/2);
         TextOutA(dc,at.x,at.y,m->text,chars);
-        if(fits)blank=size.cx/2+10;
+        if(trill&&fits)prefix=size.cx+10;
+        else if(fits)blank=size.cx/2+10;
         int w=(MulDiv(size.cx,ax,len)+MulDiv(ht,ay,len))/2+4;
         int h=(MulDiv(size.cx,ay,len)+MulDiv(ht,ax,len))/2+4;
-        POINT center=along(&axis,len/2,fits?0:-ht*5/6);
+        POINT center=along(&axis,labelPos,fits?0:-ht*5/6);
         SetRect(&bounds[i],center.x-w,center.y-h,center.x+w,center.y+h);
         LPtoDP(dc,(POINT *)&bounds[i],2);
     }
@@ -163,7 +167,7 @@ static void drawLinear(int i,int x,int end,int origin){
         }
     }
     for(int j=0;j<(blank?2:1);j++){
-        int lo=j?len/2+blank:0,hi=blank&&!j?len/2-blank:len;
+        int lo=j?len/2+blank:prefix,hi=blank&&!j?len/2-blank:len;
         if(q.pattern==DASHED){
             int width=max(2,MulDiv(4,scale,100));
             if(!vectorMode&&!printingScore)width=max(width,MulDiv(40,sliceSpace(),zoom*staffSpace(a)));
