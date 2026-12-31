@@ -235,7 +235,7 @@ static int clefBar(int a,int t){
 }
 /* Change clefs use local fortieths for the exact trailing gap.
    Round outward only for the coarser spacing constraint. */
-static int clefGap40(int atRule){return atRule?50:26;}
+static int clefGap40(int atRule){return atRule?40:26;}
 static int changeClefWidth(int id){return MulDiv(clefAdvance[id],style.small,100);}
 static int changeClefSlot(int id,int atRule){
     return changeClefWidth(id)+(clefGap40(atRule)+3)/4;

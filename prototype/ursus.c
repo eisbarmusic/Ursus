@@ -3072,8 +3072,8 @@ static int test(HWND win){
     a[WHOLE].clef=2;layout(100,950);
     CHECK(clefBar(0,WHOLE)==1&&!clefBar(0,WHOLE+1)&&lines[0][1]==oldRule);
     CHECK(xpos[0][WHOLE]-lines[0][1]==afterRule);
-    CHECK(clefGap40(1)==50&&clefGap40(0)==26);
-    CHECK(clefSlot(&a[WHOLE],1)==MulDiv(clefAdvance[1],style.small,100)+13);
+    CHECK(clefGap40(1)==40&&clefGap40(0)==26);
+    CHECK(clefSlot(&a[WHOLE],1)==MulDiv(clefAdvance[1],style.small,100)+10);
     CHECK(clefSlot(&a[WHOLE],0)==MulDiv(clefAdvance[1],style.small,100)+7);
     layout(100,185);
     CHECK(lines[0][1]-xpos[0][WHOLE/2]>=scaled(0,clefSlot(&a[WHOLE],1))+7+style.tightGap);
