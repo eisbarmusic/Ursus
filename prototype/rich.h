@@ -15,19 +15,29 @@ static void richPass(RichLabel *q,int a,int x,int y,RECT *bounds,int draw){
     int state=SaveDC(dc);
     SetTextAlign(dc,TA_LEFT|TA_BASELINE);SetTextColor(dc,INK);
     y+=5;SetRect(bounds,x,y-10,x,y+3);
+    /* Fixed logical metrics keep zoom-dependent font hinting out of
+       the baseline and anchor calculations. Round once per position. */
+    int start=x,advance=0;
     for(int i=0;i<q->count;i++){
         TextRun *r=&q->run[i];
         int n=(i+1<q->count?q->run[i+1].start:lstrlenW(q->chars))-r->start;
         int h=max(1,MulDiv(r->twips,254000,1440*(a<0?PAGE_SCALE:staffSpace(a))));
-        HFONT font=CreateFontW(-h,0,0,0,r->flags&1?700:400,r->flags&2,0,0,DEFAULT_CHARSET,0,0,0,0,r->family);
-        HGDIOBJ prev=SelectObject(dc,font);
+        int measure=SaveDC(dc);SetMapMode(dc,MM_TEXT);
+        HFONT metric=CreateFontW(-h*16,0,0,0,r->flags&1?700:400,r->flags&2,0,0,DEFAULT_CHARSET,0,0,0,0,r->family);
+        SelectObject(dc,metric);
         TEXTMETRICW tm={0};SIZE sz={0};
         GetTextMetricsW(dc,&tm);
         GetTextExtentPoint32W(dc,q->chars+r->start,n,&sz);
-        if(draw)TextOutW(dc,x,y,q->chars+r->start,n);
-        bounds->top=min(bounds->top,y-tm.tmAscent);bounds->bottom=max(bounds->bottom,y+tm.tmDescent);
-        x+=sz.cx;bounds->right=x;
-        SelectObject(dc,prev);DeleteObject(font);
+        RestoreDC(dc,measure);DeleteObject(metric);
+        if(draw){
+            HFONT font=CreateFontW(-h,0,0,0,r->flags&1?700:400,r->flags&2,0,0,DEFAULT_CHARSET,0,0,0,0,r->family);
+            HGDIOBJ prev=SelectObject(dc,font);
+            TextOutW(dc,x,y,q->chars+r->start,n);
+            SelectObject(dc,prev);DeleteObject(font);
+        }
+        bounds->top=min(bounds->top,y-MulDiv(tm.tmAscent,1,16));
+        bounds->bottom=max(bounds->bottom,y+MulDiv(tm.tmDescent,1,16));
+        advance+=sz.cx;x=start+MulDiv(advance,1,16);bounds->right=x;
     }
     if(draw)LPtoDP(dc,(POINT *)bounds,2);RestoreDC(dc,state);
 }

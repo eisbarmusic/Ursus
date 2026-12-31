@@ -7,7 +7,7 @@ typedef DWORD (WINAPI *GlyphIndices)(HDC,LPCWSTR,int,LPWORD,DWORD);
 static int alternateBraces;
 /* Distances above and below the glyph origin in 1/20 sp. */
 static int staffInkDX;
-static int digitBottom[10],headRight[0x265],headLeft[0x265],measureHead,headInk;
+static int meterAdvance[11],digitBottom[10],headRight[GLYPH_METRICS_COUNT],headLeft[GLYPH_METRICS_COUNT],measureHead,headInk;
 /* Measure descents in thousandths of an em. A screen-size measurement
    would round away the fractions that matter in vector output. */
 static void measureDigits(HDC screen){
@@ -23,8 +23,8 @@ static void measureDigits(HDC screen){
             if(depth>180&&depth<320)digitBottom[j]=depth;
         }
     }
-    for(int j=0;j<0x265;j++){
-        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||(j>=0x260&&j<=0x264)))continue;
+    for(int j=0;j<GLYPH_METRICS_COUNT;j++){
+        if(!((j>=0x50&&j<=0x69)||(j>=0x80&&j<=0x8a)||j>=REST_INDEX||(j>=0x260&&j<=0x264)))continue;
         GLYPHMETRICS gm;
         if(GetGlyphOutlineW(screen,0xe000+j,GGO_METRICS,&gm,0,NULL,&identity)!=GDI_ERROR){
             headRight[j]=MulDiv(gm.gmptGlyphOrigin.x+(int)gm.gmBlackBoxX,160,1000);
@@ -91,6 +91,10 @@ static int loadMusic(void){
         }
         if(ok){
             SIZE size;
+            for(int j=0;j<=10;j++){
+                WCHAR code=0xe080+j;
+                if(GetTextExtentPoint32W(screen,&code,1,&size))meterAdvance[j]=size.cx;
+            }
             for(int j=0;j<3;j++){
                 WCHAR code=0xe0a2+j;
                 if(GetTextExtentPoint32W(screen,&code,1,&size)&&size.cx>0)chordHeadAdvance[j]=size.cx;
@@ -131,32 +135,83 @@ static void glyph(int x,int baseline,WCHAR c,COLORREF color){
 static void centered(int x,int y,WCHAR c,COLORREF color){
     glyph(x-advance(c)/2,y,c,color);
 }
-static void drawDots(int x,int y,int n){
-    for(int i=0;i<n;i++)centered(x+6*i,y,0xe1e7,INK);
-}
 static int beamStart,beamUp,beamLast;
 static int staffX(int a,int t){return local(a,xpos[a][t]);}
+static int staffCenters[STAVES];
+static int staffBase(int a,int b){return local(a,staffCenters[b]-staffCenters[a]);}
+static int staffPitchY(int a,int b,int t,int pitch){
+    return staffBase(a,b)+MulDiv(5*(pitchCenter(b,t)-pitch),staffSpace(b),staffSpace(a));
+}
+static int memberY(int a,int t,const Event *e,int i){
+    return staffPitchY(a,memberStaff(a,e,i),t,e->p[i]);
+}
+static int pitchY(int a,int t,int pitch){
+    Event *e=&s.notes[a][t];
+    for(int j=0;j<e->n;j++)if(e->p[j]==pitch)return memberY(a,t,e,j);
+    return 5*(pitchCenter(a,t)-pitch);
+}
+static int outerY(int a,int t,int upper){
+    Event *e=&s.notes[a][t];int y=0;
+    for(int j=0;j<e->n;j++){
+        int v=memberY(a,t,e,j);
+        if(!j||(upper?v<y:v>y))y=v;
+    }
+    return y;
+}
 #include "beam.h"
 #include "beam_edit.h"
-static int staffCenters[STAVES],crossBeam;
+static void drawDots(int a,int t,int g,int x,int y,int n){
+    if(!n)return;
+    int screen=s.preview&&!setup&&!assembly&&!printingScore&&!vectorMode;
+    int active=screen&&dotActive(a,t,g);
+    int dx=active&&dotDragging?dotPreview:s.notes[a][t].dotX[g];
+    int state=0;
+    if(dx){state=SaveDC(dc);OffsetViewportOrgEx(dc,deviceScale(dx,4),0,NULL);}
+    for(int i=0;i<n;i++){
+        centered(x+6*i,y,0xe1e7,active?TEAL:INK);
+        if(screen&&dotCount<8192){
+            POINT p={x+6*i,y};LPtoDP(dc,&p,1);
+            dotHits[dotCount++]=(DotHit){a,t,g,p,max(3,deviceScale(3,1))};
+        }
+    }
+    if(state)RestoreDC(dc,state);
+}
+
 static void startBeam(int a,int t,int y){
     Event *e=&s.notes[a][t];
     beamStart=t;beamLast=e->beamEnd;joinCount=0;
     beamUp=groupStemsUp(a,t);
-    positionBeam(a,t,y);
-    crossBeam=0;
-    if(s.preview)for(int i=t;i<=beamLast;i+=s.notes[a][i].dur){
-        int d=s.notes[a][i].cross,b=a+d;
-        if(d&&b>=0&&b<cfg.count&&!voice(a)&&!voice(b)&&staffSpace(a)==staffSpace(b)){
-            crossBeam=d;beamUp=d<0;
-            base=local(a,staffCenters[b]-staffCenters[a]);rise=0;break;
-        }
+    int save=style.beam;if(e->weightOverride)style.beam=e->weightOverride;
+    int reach=e->beamReach;
+    if(dragging&&editA==a&&editT==t&&virtualHandle())e->beamReach=beamDragX;
+    positionBeam(a,t,y);style.beam=save;e->beamReach=reach;
+    int upper,lower;
+    if(betweenStaves(a,t,&upper,&lower)){
+        beamUp=displayStaff(a,0)==lower;
+        base=staffBase(a,upper)+staffBase(a,lower);rise=0;
     }
     int left=e->adjustL,right=e->adjustR;
     if(s.preview&&editA==a&&editT==t&&!editGrace){left=editL;right=editR;}
     rememberBeam(a,t,base,base+rise);
     base+=left;rise+=right-left;
     recordBeam(a,t,bx,midY+MulDiv(base,1,2),bx+run,midY+MulDiv(base+rise,1,2));
+}
+static void measuredJoin(int a,int t,StemJoin q){
+    Event *owner=&s.notes[a][beamStart];
+    if(!joinCount&&owner->beamEdge<0){
+        POINT p={bx,0};LPtoDP(dc,&p,1);
+        StemJoin edge=q;edge.x=min(q.x-1,p.x);edge.w=1;edge.rest=1;
+        joins[joinCount++]=edge;
+    }
+    joins[joinCount++]=q;
+    if(t!=beamLast)return;
+    if(owner->beamEdge>0){
+        POINT p={bx+run,0};LPtoDP(dc,&p,1);
+        q.x=max(q.x+q.w,p.x-1);q.w=1;q.rest=1;q.cut=0;joins[joinCount++]=q;
+    }
+    beamKey=objectKey(MASK_BEAM,a,beamStart,0);muteBeam=owner->beamHidden;freeBeam=owner->beamExempt;
+    int save=style.beam;if(owner->weightOverride)style.beam=owner->weightOverride;
+    finishBeams();style.beam=save;muteBeam=freeBeam=0;
 }
 static HFONT sizedFont(int percent100){
     return CreateFontA(-max(1,MulDiv(40,percent100,10000)),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,
@@ -215,7 +270,7 @@ static void shadowNote(int a,int px,int y){
     int w=advance(0xe0a4),dy=5*(center(a)-s.pitch);
     if(e->n){
         Event trial=*e;trial.p[trial.n++]=s.pitch;
-        px+=chordShift(&trial,e->n,stemPointsUp(a,s.t))*(w-1);
+        px+=chordShift(a,&trial,e->n,stemPointsUp(a,s.t))*(w-1);
     }
     COLORREF dim=RGB(150,165,185);
     LedgerHead h={px-w/2,dy,0,0};
@@ -244,18 +299,18 @@ static int graceX(int a,int t,int g){
     Event *e=&s.notes[a][t];
     if(!g||g>e->countGrace)return x;
     int cols[MAXNOTES];
-    x-=signColumns(e,cols)*(10+signGap[a]);
+    x-=signColumns(a,e,cols)*(10+signGap[a]);
     for(int i=e->countGrace-1;i>=g-1;i--){
         x-=graceAdvance(e,i);
-        if(i!=g-1)x-=graceSign(e->grace+i);
+        if(i!=g-1)x-=graceSignSpace(e,i);
     }
     return x+MulDiv(e->small[g-1].x,1,4);
 }
 static int graceBaseline(int a,int t,int g){
     Event *e=&s.notes[a][t];
-    int d=graceCross(a,e,g-1);
-    if(!d||e->small[g-1].cross!=d)return 0;
-    return local(a,staffCenters[a+d]-staffCenters[a])+5*(pitchCenter(a+d,t)-pitchCenter(a,t));
+    if(g<1||g>e->countGrace)return 0;
+    int b=displayStaff(a,e->small[g-1].cross),p=e->grace[g-1].pitch;
+    return staffPitchY(a,b,t,p)-5*(pitchCenter(a,t)-p);
 }
 static void graceBeam(int a,int t,Event *e,int first,int last,int *pos,StemJoin *group){
     /* An ornament can interrupt the drawing of a longer measured beam. */
@@ -288,8 +343,10 @@ static void graceBeam(int a,int t,Event *e,int first,int last,int *pos,StemJoin 
         hits[k].g=first+1;baseL=oldL;baseR=oldR;
     }
     base+=l;rise+=r-l;
+    beamKey=objectKey(MASK_BEAM,a,t,first+1);muteBeam=(e->graceBeamHidden>>first)&1;freeBeam=e->beamExempt;
     finishBeams();
-    if(slashed){
+    if(slashed&&(!muteBeam||shadows()))WITH_INK(beamKey,freeBeam){
+        ghost=muteBeam;
         int dir=beamUp?1:-1;
         int stem=pos[first]+dir*MulDiv(5,graceScale(e->grace+first),10000);
         int reach=max(4,MulDiv(17,percent,100));
@@ -299,6 +356,7 @@ static void graceBeam(int a,int t,Event *e,int first,int last,int *pos,StemJoin 
         slashStroke((POINT){stem-reach/3,MulDiv(base,1,2)+dir*(stack+reach/3)},
                     (POINT){stem+reach,MulDiv(base+slopeAt(stem+reach),1,2)-dir*(reach/2)});
     }
+    muteBeam=freeBeam=ghost=0;
     beamWeight=oldWeight;joins=prior;beamUp=oldUp;beamLast=oldLast;joinCount=oldCount;beamPercent=oldPercent;
     base=oldBase;rise=oldRise;bx=oldX;run=oldRun;midY=oldY;
 }
@@ -309,25 +367,29 @@ static void graceRun(int a,int t,Event *e){
     POINT prior={0};int pos[MAX_GRACE];StemJoin group[MAX_GRACE]={0};
     for(int i=0;i<e->countGrace;i++){
         Grace *g=e->grace+i;GraceEdit q=e->small[i];
-        int cross=graceCross(a,e,i),target=a+(cross&&q.cross==cross?cross:0);
+        int cross=graceCross(a,e,i),target=displayStaff(a,q.cross);
         int staffY=local(a,staffCenters[target]-staffCenters[a]);
-        int scale=graceScale(g),z=staffY+5*(pitchCenter(target,t)-g->pitch);
-        int x=pos[i]=graceX(a,t,i+1),up=cross?(target!=a?cross>0:cross<0):graceUp(e,i),dir=up?1:-1;
+        int scale=graceScale(g),z=staffPitchY(a,target,t,g->pitch);
+        int x=pos[i]=graceX(a,t,i+1),up=cross?(target!=displayStaff(a,0)?cross>0:cross<0):graceUp(e,i),dir=up?1:-1;
         music=sizedFont(scale);
         WCHAR ch=g->level==0?0xe0a2:g->level==1?0xe0a3:0xe0a4;
         int w=advance(ch),left=x-w/2,stem=up?left+w-1:left,top=z-dir*MulDiv(style.stem,scale,10000);
         if(signDragging&&signSelected(a,t,MAXNOTES+i))q.signX=max(-120,min(120,signPreview));
         LedgerHead h={left,z-staffY,g->sign,4*(left-2)+q.signX};
-        int visible=!q.hidden;
-        if(visible){
+        int visible=!q.hidden||shadows();
+        ghost=q.hidden;
+        if(visible)WITH_INK(objectKey(MASK_NOTE,a,t,i+1),e->graceExempt&(1<<i)){
             drawLedgers(&h,1,staffY,w,ledgerPad(scale),INK);
             glyph(left,z,ch,INK);
-            if(g->sign){
+        }
+        int sh=signHidden(e,MAXNOTES+i,q.hidden);
+        if(g->sign&&(!sh||shadows()))WITH_INK(objectKey(MASK_SIGN,a,t,MAXNOTES+i),(e->graceExempt&(1<<i))||(e->signExempt&(1<<(MAXNOTES+i)))){
+                ghost=sh;
                 WCHAR sign=0xe25f+g->sign;int sw=advance(sign),sx=left-sw-2+MulDiv(q.signX,1,4);
                 glyph(sx,z,sign,INK);recordSign(a,t,MAXNOTES+i,sx,z,sw);
             }
-            if(q.dots)drawDots(left+w+2,z%10?z:z-5,q.dots);
-        }
+        ghost=q.hidden;
+        if(visible&&q.dots)WITH_INK(objectKey(MASK_NOTE,a,t,i+1),e->graceExempt&(1<<i))drawDots(a,t,i+1,left+w+2,z%10?z:z-5,q.dots);
         int owner=graceOwner(e,i);
         POINT pt={stem,z+(top-z)*2/3};
         LPtoDP(dc,&pt,1);pt.y+=deviceScale(q.tip,4);
@@ -342,20 +404,21 @@ static void graceRun(int a,int t,Event *e){
         if(g->level&&(visible||owner>=0)){
             group[i]=headJoin(left,z,w,up,scale,ch);
             if(owner>=0){
-                group[i].levels=g->level-2;group[i].cut=q.cut;group[i].hidden=q.hidden;
+                group[i].levels=g->level-2;group[i].cut=q.cut;group[i].inkKey=objectKey(MASK_NOTE,a,t,i+1);group[i].hidden=q.hidden;group[i].exempt=e->graceExempt&(1<<i);
                 if(e->small[owner].end==i)graceBeam(a,t,e,owner,i,pos,group);
-            }else{
+            }else WITH_INK(objectKey(MASK_NOTE,a,t,i+1),e->graceExempt&(1<<i)){
                 singleStem(group[i],top,stem,g->level>=3?0xe240+2*(g->level-3)+!up:0,q.tip);
                 int mid=top+(z-top)*2/5+MulDiv(q.tip,1,4);
                 if(g->slash&&up)graceSlash(stem,mid,w);
                 if(g->slash&&!up)slashStroke((POINT){stem-w,mid-w/2},(POINT){stem+w+1,mid+w/2+1});
             }
         }
-        SelectObject(dc,full);DeleteObject(music);music=full;
+        ghost=0;SelectObject(dc,full);DeleteObject(music);music=full;
     }
 }
 static int stemLength(const Event *e){
-    return e->cue?MulDiv(style.stem,cuePercent,100):style.stem;
+    int length=e->stemOverride?e->stemOverride:style.stem;
+    return e->cue?MulDiv(length,cuePercent,100):length;
 }
 static int freeStem(int a,int t){
     Event *e=&s.notes[a][t];
@@ -372,8 +435,8 @@ static int nudgeStem(int key){
         notice="Select an unbeamed stem. Use F6 to adjust beams.";return 0;
     }
     Event *e=&s.notes[a][t];
-    int delta=(grid?grid:4)*(key==VK_UP?-1:1);
-    int v=key==VK_HOME?0:stemOffset(stemLength(e),stemPointsUp(a,t),e->stemY+delta);
+    int next=gridArrow(e->stemY,key==VK_UP?-1:1,4);
+    int v=key==VK_HOME?0:stemOffset(stemLength(e),stemPointsUp(a,t),next);
     if(v==e->stemY||magnitude(v)>320||!saveBatch(a))return 0;
     draft.notes[a][t].stemY=e->stemY=v;
     notice="Stem tip   Ctrl+Home to reset";return 1;
@@ -386,65 +449,94 @@ static void tremLines(int left,int right,int y,int count,int scale,int tilt){
     int step=max(thick+1,projected(deviceScale((style.beam+penStyle.gap)*scale,100),w,tilt));
     int state=deviceSpace();
     y-=(step*(count-1)+thick+tilt)/2;
+    if(ghost)SelectObject(dc,GetStockObject(LTGRAY_BRUSH));
     if(vectorMode)beginGeometry(-1);
     for(int i=0;i<count;i++,y+=step)strip(left,right,y,y+tilt,thick);
     if(vectorMode)endGeometry(-1);
     RestoreDC(dc,state);
 }
+typedef struct {int a,t,j;POINT centre;int size;} NoteHit;
+static NoteHit noteHits[16384];
+static int noteCount;
 static void event(int a,int t,int x,int y,Event *e){
     static int tx,ty,tu,tt;
     int prev=e->n&&t?previous(a,t):-1;
     int first=e->trem<0&&tremPair(a,t);
     int second=prev>=0&&s.notes[a][prev].trem<0&&prev+s.notes[a][prev].dur==t&&tremPair(a,prev);
-    int lo=10000,hi=-10000,level=0;
+    int lo=1000000,hi=-1000000 /* include distant staves */,level=0;
     for(int d=written(e);d<WHOLE;d*=2)level++;
     level=min(level,11)-(first||second);
     if(!e->n){
+        if(t<=beamLast){
+            int scale=e->cue?cuePercent:100;
+            int start=t==beamStart&&s.notes[a][beamStart].beamEdge>=0;
+            int end=t==beamLast&&s.notes[a][beamStart].beamEdge<=0;
+            POINT p={start||end?restEdge(x,level,end,scale):x,0};LPtoDP(dc,&p,1);
+            measuredJoin(a,t,(StemJoin){p.x-end,0,1,level-2,e->cut,beamUp,0,1});
+        }
         y+=restY(a,e);
-        if(e->hidden&&s.preview)return;
-        centered(x,y-(level==0?10:0),0xe4e3+level,e->hidden?RGB(158,176,202):INK);
-        if(e->hidden)return;
-        drawDots(x+advance(0xe4e3+level)/2+5,y-5,e->dots);
+        if(!e->hidden||shadows())WITH_INK(objectKey(MASK_REST,a,t,0),e->exempt){
+            ghost=e->hidden;centered(x,y-(level==0?10:0),REST_GLYPH+level,INK);
+            drawDots(a,t,0,x+advance(REST_GLYPH+level)/2+5,y-5,e->dots);ghost=0;
+        }
         return;
     }
     WCHAR head=level==0?0xe0a2:level==1?0xe0a3:0xe0a4;
     int width=advance(head),left=x-width/2;
-    int target=a;
-    if(t<=beamLast&&crossBeam&&e->cross==crossBeam){
-        target+=crossBeam;
-        y+=local(a,staffCenters[target]-staffCenters[a]);
-    }
-    int columns[MAXNOTES]={0};signColumns(e,columns);
+    int columns[MAXNOTES]={0};signColumns(a,e,columns);
+    if(shadows())for(int j=0;j<e->n;j++)if(e->accidental[j]&&neglectedSign(e,j))columns[j]=1;
     int depths[MAXNOTES+1]={0},signWidth[MAXNOTES]={0};
     LedgerHead heads[MAXNOTES]={0};
     for(int i=0;i<e->n;i++){
-        heads[i].dy=(pitchCenter(target,t)-e->p[i])*5;
+        heads[i].dy=memberY(a,t,e,i);
         int z=y+heads[i].dy;lo=min(lo,z);hi=max(hi,z);
         if(columns[i]){
             int w=signWidth[i]=advance(e->accidental[i]);
-            depths[columns[i]]=max(depths[columns[i]],max(9,w+onsetGap[a][t]));
+            if(!neglectedSign(e,i))depths[columns[i]]=max(depths[columns[i]],max(9,w+onsetGap[a][t]));
         }
     }
     for(int i=1;i<=MAXNOTES;i++)depths[i]+=depths[i-1];
     int dotRows[MAXNOTES],joined=t<=beamLast;
-    int up=joined?(target==a?beamUp:!beamUp):stemUp(a,e,lo+hi>2*y);
+    int up=joined||movedEvent(e)?stemPointsUp(a,t):stemUp(a,e,lo+hi>2*y);
     if(second&&!e->stem)up=tu;
     int leftmost=left,rightmost=left;
     for(int i=0;i<e->n;i++){
-        int v=heads[i].x=left+chordShift(e,i,up)*(width-1);
+        int v=heads[i].x=left+chordShift(a,e,i,up)*(width-1);
         leftmost=min(leftmost,v);rightmost=max(rightmost,v);
     }
     for(int i=0;i<e->n;i++)if(columns[i]){
         int moving=signSelected(a,t,i)&&s.preview&&!setup&&signDragging;
-        int edge=leftmost-onsetGap[a][t]-depths[columns[i]-1]-voiceShift(a,t)-extraSignSpace(a,t);
-        heads[i].hasSign=1;
+        int edge=leftmost-onsetGap[a][t]-depths[columns[i]-1]-voiceShift(a,t)-extraSignSpace(a,t,onsetGap[a][t]);
+        heads[i].hasSign=!neglectedSign(e,i);
         heads[i].signRight40=4*edge+(moving?signPreview:e->signX[i]);
     }
-    drawLedgers(heads,e->n,y,width,ledgerPad(e->cue?cuePercent*100:10000),INK);
+    ghost=e->hidden;
+    if(visiblePart(e,INK_LEDGER))WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt){
+        for(int i=0;i<e->n;i++){
+            int b=memberStaff(a,e,i),n=0,seen=0;
+            for(int j=0;j<i;j++)if(memberStaff(a,e,j)==b)seen=1;
+            if(seen)continue;
+            LedgerHead group[MAXNOTES];
+            for(int j=i;j<e->n;j++)if(memberStaff(a,e,j)==b){
+                group[n]=heads[j];group[n++].dy=5*(pitchCenter(b,t)-e->p[j]);
+            }
+            int st=SaveDC(dc);OffsetViewportOrgEx(dc,0,deviceScale(y+staffBase(a,b),1),NULL);
+            ScaleViewportExtEx(dc,1,1,staffSpace(b),staffSpace(a),NULL);
+            drawLedgers(group,n,0,width,ledgerPad(e->cue?cuePercent*100:10000),INK);
+            RestoreDC(dc,st);
+        }
+    }
     for(int i=0;i<e->n;i++){
         int z=y+heads[i].dy;
-        glyph(heads[i].x,z,head,INK);
-        if(columns[i]){
+        if(s.preview&&!setup&&!assembly&&!printingScore&&!vectorMode&&noteCount<16384&&
+           (!partHidden(e,INK_HEAD)||shadows())){
+            POINT centre={heads[i].x+width/2,z};LPtoDP(dc,&centre,1);
+            noteHits[noteCount++]=(NoteHit){a,t,i,centre,max(3,deviceScale(width,2))};
+        }
+        if(visiblePart(e,INK_HEAD))WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt)glyph(heads[i].x,z,head,!assembly&&!printingScore&&!vectorMode&&!setup&&(selectedMembers(a,t)&(1u<<i))?TEAL:INK);
+        int sh=signHidden(e,i,e->hidden);
+        if(columns[i]&&(!sh||shadows()))WITH_INK(objectKey(MASK_SIGN,a,t,i),e->exempt||(e->signExempt&(1<<i))){
+            ghost=sh;
             WCHAR sign=e->accidental[i];
             int active=signSelected(a,t,i)&&s.preview&&!setup;
             int w=signWidth[i];
@@ -456,14 +548,16 @@ static void event(int a,int t,int x,int y,Event *e){
             glyph(0,z,sign,active?TEAL:INK);
             recordSign(a,t,i,0,z,w);RestoreDC(dc,state);
         }
-        if(e->dots){
-            int row=z-((z-y)%10?0:5);
+        ghost=e->hidden;
+        if(e->dots&&visiblePart(e,INK_DOTS))WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt){
+            int b=memberStaff(a,e,i);
+            int row=z-((pitchCenter(b,t)-e->p[i])%2?0:MulDiv(5,staffSpace(b),staffSpace(a)));
             for(int j=0;j<i;j++)if(dotRows[j]==row){row+=10;j=-1;}
             dotRows[i]=row;
-            drawDots(rightmost+width+5,row,e->dots);
+            drawDots(a,t,0,rightmost+width+5,row,e->dots);
         }
     }
-    if(first||second||e->trem>0){
+    if(first||second||e->trem>0)WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt){
         int scale=e->cue?cuePercent:100,dir=up?-1:1;
         int edge=up?lo:hi;
         POINT pt={level?left+(up?width-1:0):x,edge+dir*(level?stemLength(e)*2/3:23)};
@@ -489,10 +583,10 @@ static void event(int a,int t,int x,int y,Event *e){
             int span=max(1,pt.x-tx);
             int yl=ty+MulDiv(l+dx-tx,pt.y-ty,span)+deviceScale(owner->tremDelta[1],4);
             int yr=ty+MulDiv(r-dr-tx,pt.y-ty,span)+deviceScale(owner->tremDelta[3],4);
-            tremLines(l+dx,r-dr,(yl+yr)/2,-owner->trem,scale,yr-yl);
+            if(visiblePart(owner,INK_TREM))tremLines(l+dx,r-dr,(yl+yr)/2,-owner->trem,scale,yr-yl);
             tremHandle(a,tt,0,l+dx,yl,MulDiv(room,40,max(1,deviceScale(10,1))));
             tremHandle(a,tt,1,r-dr,yr,MulDiv(room,40,max(1,deviceScale(10,1))));
-        }else tremLines(pt.x-half,pt.x+half,pt.y,e->trem,scale,-half/2);
+        }else if(visiblePart(e,INK_TREM))tremLines(pt.x-half,pt.x+half,pt.y,e->trem,scale,-half/2);
     }
     if(level){
         int stem=left+(up?width-1:0);
@@ -500,10 +594,18 @@ static void event(int a,int t,int x,int y,Event *e){
         int outer=up?lo-length:hi+length;
         StemJoin q=headJoin(left,up?hi:lo,width,up,e->cue?cuePercent*100:10000,head);
         if(joined){
-            q.cut=e->cut;q.levels=level-2;joins[joinCount++]=q;
-            if(t==beamLast)finishBeams();
-        }else singleStem(q,outer,stem,level>=3?0xe240+2*(level-3)+!up:0,stemOffset(length,up,e->stemY));
+            q.inkKey=objectKey(MASK_NOTE,a,t,0);q.hidden=partHidden(e,INK_STEM);q.exempt=e->exempt;q.cut=e->cut;q.levels=level-2;measuredJoin(a,t,q);
+         }else WITH_INK(objectKey(MASK_NOTE,a,t,0),e->exempt){
+            int off=stemOffset(length,up,e->stemY);
+            if(visiblePart(e,INK_STEM))singleStem(q,outer,stem,0,off);
+            if(level>=3&&visiblePart(e,INK_FLAG)){
+                POINT p={stem,outer};LPtoDP(dc,&p,1);
+                int st=SaveDC(dc);OffsetViewportOrgEx(dc,q.x-p.x,deviceScale(off,4),NULL);
+                glyph(stem,outer,0xe240+2*(level-3)+!up,INK);RestoreDC(dc,st);
+            }
+        }
     }
+    ghost=0;
 }
 
 /* The brace origin is at its foot. Its design height is one em. */
@@ -543,7 +645,7 @@ static void drawBrace(int right,int bottom,int height,int kind){
     }
     if(vectorMode){fineGeometry(pts,types,n);return;}
     int fitState=deviceSpace();
-    HGDIOBJ brush=SelectObject(dc,GetStockObject(BLACK_BRUSH));
+    HGDIOBJ brush=SelectObject(dc,GetStockObject(ghost?LTGRAY_BRUSH:BLACK_BRUSH));
     BeginPath(dc);PolyDraw(dc,pts,types,n);EndPath(dc);FillPath(dc);
     SelectObject(dc,brush);RestoreDC(dc,fitState);
 }

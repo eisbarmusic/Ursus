@@ -1,39 +1,22 @@
 /* Align events within connected groups, or across the system after Space. */
 static int rhythmX[STAVES][LIMIT+1];
 static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][7],signGap[STAVES];
-#include "spacing.h"
+#define URSUS_RATIO MulDiv
+#include "engraving_core.h"
 /* Measured at a fixed em, in twentieths of a staff space. Never use
    screen pixels or an individual sign's manual displacement here. */
-static int inkAbove[0x265],inkBelow[0x265];
-static int shareSignColumn(Event *e,int i,int j){
-    if(e->p[i]<e->p[j]){int swap=i;i=j;j=swap;}
-    int delta=e->p[i]-e->p[j];
-    if(delta>=7)return 1;
-    if(!interlockSigns||delta<4)return 0;
-    int upper=e->accidental[i]-0xe000,lower=e->accidental[j]-0xe000;
-    if(upper<0x260||upper>0x264||lower<0x260||lower>0x264||
-       !inkBelow[upper]||!inkAbove[lower])return 0;
-    int height=inkBelow[upper]+inkAbove[lower];
-    return delta*10>=MulDiv(height,e->cue?cuePercent:100,100)+5;
-}
-/* Start at the highest sign, then the lowest, and work inward. */
-static int signColumns(Event *e,int *cols){
-    int total=0,order[MAXNOTES],n=0;
+enum { REST_GLYPH=0xe4e3,REST_INDEX=REST_GLYPH-0xe000,GLYPH_METRICS_COUNT=REST_INDEX+12 };
+static int inkAbove[GLYPH_METRICS_COUNT],inkBelow[GLYPH_METRICS_COUNT];
+static int neglectedSign(const Event *e,int j){return ((e->signVisibility>>(2*j))&3)==3;}
+static int signColumns(int a,Event *e,int *cols){
+    UrsusSign signs[MAXNOTES];
+    if(!e->n||e->n>MAXNOTES)return 0;
     for(int i=0;i<e->n;i++){
-        cols[i]=0;
-        if(!e->accidental[i])continue;
-        int j=n++;
-        while(j&&e->p[order[j-1]]<e->p[i]){order[j]=order[j-1];j--;}
-        order[j]=i;
+        int glyph=e->accidental[i]-0xe000,known=glyph>=0x260&&glyph<=0x264;
+        signs[i]=(UrsusSign){memberStaff(a,e,i),e->p[i],e->accidental[i]&&!neglectedSign(e,i),
+            known?inkAbove[glyph]:0,known?inkBelow[glyph]:0};
     }
-    for(int k=0;k<n;k++){
-        int i=order[k%2?n-1-k/2:k/2],col=1;
-        for(int j=0;j<e->n;j++){
-            if(cols[j]==col&&!shareSignColumn(e,i,j)){col++;j=-1;}
-        }
-        cols[i]=col;total=max(total,col);
-    }
-    return total;
+    return ursusSigns(signs,e->n,cols,interlockSigns,e->cue?cuePercent:100);
 }
 /* Written grace values negotiate horizontal space, never score ticks.
    16th = 1 unit, 8th = 1.6 units. Keep short flags legible. */
@@ -47,15 +30,19 @@ static int graceStep(const Grace *g){
 /* The last interval is an edge gap plus the two nominal head radii.
    A normal head is 1.2 staff spaces wide in the spacing model. */
 static int graceAdvance(const Event *e,int j){
+    if(e->graceNeglect&(1<<j))return 0;
     const Grace *g=e->grace+j;
     int extra=MulDiv(6*e->small[j].dots,graceScale(g),10000);
-    if(j+1<e->countGrace)return extra+graceStep(g);
+    for(int i=j+1;i<e->countGrace;i++)if(!(e->graceNeglect&(1<<i)))return extra+graceStep(g);
     return graceGap+extra+MulDiv(6,graceScale(g),10000)+MulDiv(6,e->cue?cuePercent:100,100);
 }
 static int graceSign(const Grace *g){return g->sign?MulDiv(15,graceScale(g),10000):0;}
+static int graceSignSpace(const Event *e,int j){
+    return (e->graceNeglect&(1<<j))||neglectedSign(e,MAXNOTES+j)?0:graceSign(e->grace+j);
+}
 static int graceWidth(const Event *e){
     int sum=0;
-    for(int j=0;j<e->countGrace;j++)sum+=graceAdvance(e,j)+graceSign(e->grace+j);
+    for(int j=0;j<e->countGrace;j++)sum+=graceAdvance(e,j)+graceSignSpace(e,j);
     return sum;
 }
 static int groupEnd(int a){
@@ -83,11 +70,18 @@ static int keyStep(int clef,int key,int i){
     int shift=clef==C_BA?-2:clef==C_AL?-1:clef==C_TE?1:0;
     return (key>0?sharp[i]:flat[i])+shift;
 }
+/* Local tenths of a staff space. The same plan drives fitting and ink. */
+enum { COURTESY_GAP=5, KEY_STEP=12, CANCEL_STEP=13 };
+typedef struct {int width,natural,key,meter;} CourtesyPlan;
+static CourtesyPlan courtesyPlan(int a,Signature q);
 static int changeWidth(int a,int b,Signature q){
+    if(b==cfg.bars)return courtesyPlan(a,q).width;
     KeyPlan k=keyPlan(a,b,q);
     int count=k.naturals+k.signs;
-    int width=count?12*count+8+(k.naturals&&k.signs?6:0):0;
-    int at=b==cfg.bars?SC_NEXT:b;
+    int width=count?KEY_STEP*count+8+(k.naturals&&k.signs?CANCEL_STEP-KEY_STEP:0):0;
+    int at=b;
+    if(staffNeglected(a,SC_KEY,at))width=0;
+    if(staffNeglected(a,SC_TIME,at))q.num=0;
     int extra=width&&reserves(q,2)?staffExtra(a,SC_KEY,at,1):0;
     if(q.num&&reserves(q,1))extra=max(extra,staffExtra(a,SC_TIME,at,1));
     return (reserves(q,2)?width:0)+(q.num&&reserves(q,1)?42:0)+extra;
@@ -95,51 +89,88 @@ static int changeWidth(int a,int b,Signature q){
 /* Anchor X in fortieths of a local space. The incoming anchor is
    refined from the visible staff-head ink during drawing. */
 static int incomingX[STAVES],outgoingX[STAVES];
+/* A split chord has a single continuous stem. Only a group of whole
+   attacks on two display staves can use the traditional central beam. */
+static int betweenStaves(int a,int t,int *top,int *bottom){
+    int home=a-merged(a),lo=home,hi=home;
+    if(!s.preview)return 0;
+    for(int u=t;u<=s.notes[a][t].beamEnd;){
+        Event *e=s.notes[a]+u;
+        if(!e->dur)return 0;
+        for(int j=0;j<e->n;j++){
+            int b=memberStaff(a,e,j);
+            if(j&&b!=memberStaff(a,e,0))return 0;
+            lo=min(lo,b);hi=max(hi,b);
+        }
+        u+=e->dur;
+    }
+    if(hi==lo)return 0;
+    /* Never put a beam through an intervening staff. */
+    for(int k=lo+1;k<hi;k++)if(!merged(k))return 0;
+    for(int u=t;u<=s.notes[a][t].beamEnd;u+=s.notes[a][u].dur){
+        Event *e=s.notes[a]+u;
+        if(e->n&&memberStaff(a,e,0)!=lo&&memberStaff(a,e,0)!=hi)return 0;
+    }
+    *top=lo;*bottom=hi;return 1;
+}
+static int magnitude(int value);
 static int stemPointsUp(int a,int t);
 /* Full head clearance wins over a crossing anywhere in a chord.
    A wider inversion only needs separation between the opposing stems. */
-static int pairShift(int a,int up,int down,int t,int transferred){
-    Event *u=&s.notes[up][t],*v=&s.notes[down][t];
-    if(!u->n||!v->n||u->hidden||v->hidden)return 0;
-    int width=0,crossed=0;
-    for(int i=0;i<u->n;i++)for(int j=0;j<v->n;j++){
-        int d=u->p[i]-v->p[j];
-        if(d<0)crossed=1;
-        if(d>=-1&&d<=1){
-            int w=(written(u)>=WHOLE||written(v)>=WHOLE)?19:14;
-            if(chordShift(u,i,1)||chordShift(v,j,0))w+=13;
-            width=max(width,w);
-        }
-    }
-    if(width){
-        int right=crossed||transferred?up:down;
-        return a==right?width+6*(right==up?v:u)->dots:0;
-    }
-    if(!crossed||a!=up||written(u)>=WHOLE||written(v)>=WHOLE)return 0;
-    return stemPointsUp(up,t)&&!stemPointsUp(down,t)?crossGap:0;
-}
-static int voiceShift(int a,int t){
-    if(!s.preview||setup==NEW_SYSTEM||!s.notes[a][t].n)return 0;
-    if(voice(a)){
-        int u=a-merged(a),v=u+1;
-        if(!s.notes[u][t].n||!s.notes[v][t].n)return 0;
-        if(!stemPointsUp(u,t)&&stemPointsUp(v,t))return pairShift(a,v,u,t,0);
-        return pairShift(a,u,v,t,0);
-    }
-    for(int d=-1;d<=1;d+=2){
-        int b=a+d;
-        if(b<0||b>=cfg.count||!s.notes[b][t].n||voice(b))continue;
-        int src=s.notes[a][t].cross==d?a:s.notes[b][t].cross==-d?b:-1;
-        if(src<0||s.notes[a+b-src][t].cross||staffSpace(a)!=staffSpace(b)||beamOwner(src,t)<0)continue;
-        return pairShift(a,min(a,b),max(a,b),t,1);
-    }
+/* Work in a shared display column. A split chord has one stem, so the
+   strongest constraint on any of its staves moves the whole event. */
+static short displayShift[STAVES][LIMIT+1];
+static int routedStaff[STAVES];
+static int commonStaff(int a,int b,int t){
+    Event *u=s.notes[a]+t,*v=s.notes[b]+t;
+    if(!u->n||!v->n||u->hidden==NEGLECT||v->hidden==NEGLECT)return 0;
+    for(int i=0;i<u->n;i++)for(int j=0;j<v->n;j++)
+        if(memberStaff(a,u,i)==memberStaff(b,v,j))return 1;
     return 0;
 }
-static int extraSignSpace(int a,int t){
-    if(!merged(a))return 0;
-    int cols[MAXNOTES];
-    return 14*signColumns(&s.notes[a-1][t],cols);
+static void displayVoice(UrsusVoice *v,int a,int t,int up){
+    Event *e=s.notes[a]+t;
+    v->count=e->hidden==NEGLECT?0:e->n;v->home=a-merged(a);
+    v->up=up;v->stemless=written(e)>=WHOLE;v->dots=scaled(a,6*e->dots);v->crossGap=scaled(a,crossGap);
+    for(int i=0;i<2;i++)for(int j=0;j<2;j++)v->headClearance[i][j]=scaled(a,(i?19:14)+13*j);
+    for(int i=0;i<v->count;i++){
+        int b=memberStaff(a,e,i);
+        v->heads[i]=(UrsusHead){b,e->p[i],chordShift(a,e,i,up),scaled(b,5)};
+    }
 }
+static int stemDistance(int a,int b,int t,int up,int other){
+    UrsusVoice u,v;displayVoice(&u,a,t,up);displayVoice(&v,b,t,other);
+    return ursusDistance(&u,&v);
+}
+static void resolveColumns(void){
+    int limit=0;
+    for(int a=0;a<cfg.count;a++){
+        routedStaff[a]=0;
+        limit=max(limit,endOf(a));
+        ZeroMemory(displayShift[a],(endOf(a)+1)*sizeof(short));
+    }
+    if(!s.preview||setup==NEW_SYSTEM||cfg.count<2)return;
+    static UrsusColumnWork work;
+    static UrsusVoice voices[STAVES];
+    for(int t=0;t<limit;t++){
+        int order[STAVES],n=0;
+        for(int a=0;a<cfg.count;a++){
+            Event *e=s.notes[a]+t;
+            if(!e->n&&!e->countGrace)continue;
+            if(t>=endOf(a))continue;
+            if(e->n)order[n++]=a;
+            if(movedEvent(e))routedStaff[a]=1;
+            for(int j=0;j<e->countGrace;j++)if(e->small[j].cross)routedStaff[a]=1;
+        }
+        if(n<2)continue;
+        int shift[STAVES];
+        for(int i=0;i<n;i++)displayVoice(voices+i,order[i],t,stemPointsUp(order[i],t));
+        if(ursusColumns(voices,n,&work,shift))for(int i=0;i<n;i++){
+            int a=order[i];displayShift[a][t]=min(32000,local(a,shift[i]));
+        }
+    }
+}
+static int voiceShift(int a,int t){return s.preview?displayShift[a][t]:0;}
 /* Widths in tenths of a local staff space, measured once at the nominal
    em. Use the same column rule as the painter, independent of view zoom. */
 static int signAdvance[5]={8,6,9,10,14},clefAdvance[C_COUNT]={27,28,27,27,13};
@@ -149,7 +180,7 @@ static int chordHeadAdvance[3]={17,13,13};
 static int displacedHeadLeft(int a,int t){
     Event *e=&s.notes[a][t];
     if(e->n<2)return 0;
-    for(int j=0;j<e->n;j++)if(chordShift(e,j,0)<0){
+    for(int j=0;j<e->n;j++)if(chordShift(a,e,j,0)<0){
         if(stemPointsUp(a,t))return 0;
         int d=written(e);
         int w=chordHeadAdvance[d>=WHOLE?0:d>=WHOLE/2?1:2];
@@ -158,11 +189,11 @@ static int displacedHeadLeft(int a,int t){
     }
     return 0;
 }
-static int signReach(int a,int t,int gap){
-    Event *e=&s.notes[a][t];
-    int cols[MAXNOTES],width[MAXNOTES+1]={0},n=signColumns(e,cols);
+static int signBlock(int a,int t,int gap){
+    Event *e=&s.notes[a][t];if(e->hidden==NEGLECT)return 0;
+    int cols[MAXNOTES],width[MAXNOTES+1]={0},n=signColumns(a,e,cols);
     if(!n)return 0;
-    int reach=extraSignSpace(a,t)+displacedHeadLeft(a,t);
+    int reach=0;
     for(int j=0;j<e->n;j++)if(cols[j]){
         int k=e->accidental[j]-0xe260;
         int w=(unsigned)k<5?signAdvance[k]:9;
@@ -171,6 +202,32 @@ static int signReach(int a,int t,int gap){
     }
     for(int j=1;j<=n;j++)reach+=j<n?max(9,width[j]):width[j];
     return reach;
+}
+/* Accidental stacks start outside all shared heads. Earlier stacks
+   propagate through a split chord even if its neighbours don't meet. */
+static int extraSignSpace(int a,int t,int gap){
+    if(!s.preview||cfg.count<2)return 0;
+    int depth[STAVES]={0};
+    for(int b=0;b<=a;b++){
+        Event *e=s.notes[b]+t;
+        if(!e->n||e->hidden==NEGLECT)continue;
+        int block=signBlock(b,t,gap);
+        if(!block)continue;
+        int own=displacedHeadLeft(b,t),edge=scaled(b,own);
+        for(int c=0;c<cfg.count;c++)if(c!=b&&commonStaff(b,c,t)){
+            int head=displacedHeadLeft(c,t)-voiceShift(c,t);
+            if(head>0)edge=max(edge,scaled(c,head));
+            if(c<b)edge=max(edge,depth[c]);
+        }
+        int extra=max(0,local(b,edge)-own);
+        if(b==a)return extra;
+        depth[b]=scaled(b,own+extra+block);
+    }
+    return 0;
+}
+static int signReach(int a,int t,int gap){
+    int block=signBlock(a,t,gap);
+    return block?block+displacedHeadLeft(a,t)+extraSignSpace(a,t,gap):0;
 }
 static int clefBar(int a,int t){
     int b=barAt(&cfg,a,t);
@@ -184,7 +241,7 @@ static int spacerAt(int a,int t);
    Compare each sign against the preceding free flag on this staff. */
 static int flagClearance(int a,int prev,int t){
     Event *e=&s.notes[a][prev],*next=&s.notes[a][t];
-    if(!e->n||!e->dur||written(e)>=WHOLE/4||beamOwner(a,prev)>=0)return 0;
+    if(e->hidden==NEGLECT||!e->n||!e->dur||written(e)>=WHOLE/4||beamOwner(a,prev)>=0)return 0;
     int lo=1000,hi=-1000,scale=e->cue?cuePercent:100;
     for(int i=0;i<e->n;i++){
         int y=5*(pitchCenter(a,prev)-e->p[i]);
@@ -199,7 +256,7 @@ static int flagClearance(int a,int prev,int t){
     int left=tip+MulDiv(top[f],scale,100),right=tip+MulDiv(bottom[f],scale,100);
     int reach=MulDiv((up?5:-6)+(level?(up?12:13):(up?11:12)),scale,100);
     int signScale=next->cue?cuePercent:100;
-    for(int j=0;j<next->n;j++)if(next->accidental[j]){
+    for(int j=0;j<next->n;j++)if(next->accidental[j]&&!neglectedSign(next,j)){
         int k=next->accidental[j]-0xe260;
         static const int above[]={18,14,14,6,18},below[]={7,14,14,5,7};
         if((unsigned)k>=5)k=2;
@@ -217,7 +274,7 @@ static int evenGroup(int a,int t){
     for(int j=0;j<e->actual;j++){
         if(u>=endOf(a))return 0;
         Event *q=&s.notes[a][u];
-        if(q->slot.n||!q->dur||q->actual!=e->actual||q->normal!=e->normal||q->index!=j||
+        if(q->hidden==NEGLECT||q->slot.n||!q->dur||q->actual!=e->actual||q->normal!=e->normal||q->index!=j||
            q->written!=e->written||(j&&(q->clef||q->countGrace||spacerAt(a,u))))return 0;
         if(j+1==e->actual)return u;
         u+=q->dur;
@@ -241,12 +298,12 @@ static void balanceInner(int k,int t,int first,int last){
     for(int j=0;j<n;j++){
         if(u>=endOf(k))return;
         Event *q=&s.notes[k][u];
-        if(!q->dur||q->written!=unit||q->slot.n!=n||q->slot.m!=e->slot.m||
+        if(q->hidden==NEGLECT||!q->dur||q->written!=unit||q->slot.n!=n||q->slot.m!=e->slot.m||
            q->slot.sub!=unit||q->slot.inside!=j*unit||slotStart(u,q)!=slotStart(t,e)||
-           q->cross||q->trem<0||q->clef||q->countGrace||spacerAt(k,u)||
+           movedEvent(q)||q->trem<0||q->clef||q->countGrace||spacerAt(k,u)||
            manual[k][u].left||manual[k][u].right||manual[k][u].tuck)return;
         if(j&&j<n-1)for(int a=first;a<=last;a++)
-            if(a!=k&&s.notes[a][u].dur)return;
+            if(a!=k&&s.notes[a][u].dur&&s.notes[a][u].hidden!=NEGLECT)return;
         tick[j]=u;u+=q->dur;
     }
     if(u!=innerStop(t,e))return;
@@ -255,7 +312,7 @@ static void balanceInner(int k,int t,int first,int last){
         int l=tick[j-1],r=tick[j],next=x+MulDiv(width,j,n-1);
         Event *p=&s.notes[k][l];
         int need=13+style.tightGap+6*p->dots+signReach(k,r,onsetGap[k][r]);
-        for(int h=0;h<p->n;h++)if(chordShift(p,h,1)){need+=12;break;}
+        for(int h=0;h<p->n;h++)if(chordShift(k,p,h,1)){need+=12;break;}
         if(next-prev<scaled(k,need+flagClearance(k,l,r)))return;
         prev=next;
     }
@@ -270,13 +327,13 @@ static void balanceAgainstNested(int k,int t,int end,int first,int last){
     int x=xpos[k][t],width=xpos[k][end]-x,n=(end-t)/d,prev=x;
     for(int u=t;u<end;u+=d){
         Event *e=row+u;
-        if(e->dur!=d||e->actual||e->cross||e->clef||e->countGrace||e->trem<0||
+        if(e->hidden==NEGLECT||e->dur!=d||e->actual||movedEvent(e)||e->clef||e->countGrace||e->trem<0||
            manual[k][u].left||manual[k][u].right||manual[k][u].tuck||
            spacerAt(k,u)||(u!=t&&clefBar(k,u)))return;
-        if(u!=t)for(int j=first;j<=last;j++)if(j!=k&&s.notes[j][u].dur)return;
+        if(u!=t)for(int j=first;j<=last;j++)if(j!=k&&s.notes[j][u].dur&&s.notes[j][u].hidden!=NEGLECT)return;
         int r=u+d,next=x+MulDiv(width,(r-t)/d,n);
         int need=13+style.tightGap+6*e->dots;
-        for(int h=0;h<e->n;h++)if(chordShift(e,h,1)){need+=12;break;}
+        for(int h=0;h<e->n;h++)if(chordShift(k,e,h,1)){need+=12;break;}
         if(r<endOf(k)){
             if(row[r].clef||row[r].countGrace||clefBar(k,r)||spacerAt(k,r))return;
             need+=signReach(k,r,onsetGap[k][r])+flagClearance(k,u,r);
@@ -310,6 +367,7 @@ static SharedBeat sharedBeat(int a,int last,int t,int limit){
         int n=0,lo=limit,hi=0,need[2]={0},pitched=0;
         for(int u=t;u<end;){
             Event *e=&s.notes[k][u];
+            if(e->hidden==NEGLECT)return none;
             if(!e->dur){
                 if(u!=t)return none;
                 int p=previous(k,t);
@@ -321,7 +379,7 @@ static SharedBeat sharedBeat(int a,int last,int t,int limit){
                 if(u!=t)return none;
                 break;
             }
-            if(e->slot.n||e->cross||e->trem<0||e->countGrace||e->clef||
+            if(e->slot.n||movedEvent(e)||e->trem<0||e->countGrace||e->clef||
                spacerAt(k,u)||manual[k][u].left||manual[k][u].right||
                (u>t&&clefBar(k,u)))return none;
             if(e->actual&&(e->index!=n||e->actual!=s.notes[k][t].actual))return none;
@@ -329,7 +387,7 @@ static SharedBeat sharedBeat(int a,int last,int t,int limit){
             if(hi-lo>1)return none;
             pitched|=e->n;
             int chord=0;
-            for(int h=0;h<e->n;h++)if(chordShift(e,h,1))chord=12;
+            for(int h=0;h<e->n;h++)if(chordShift(k,e,h,1))chord=12;
             int width=13+6*e->dots+chord+voiceShift(k,u);
             int signs=next<endOf(k)&&!clefBar(k,next)?signReach(k,next,style.tightGap):0;
             if(signs)width+=signs+flagClearance(k,u,next);
@@ -348,21 +406,24 @@ static SharedBeat sharedBeat(int a,int last,int t,int limit){
     span.end=end;return span;
 }
 static void fitMusic(int left,int right,int openingFlex){
-    overflow=crowding=0;
+    overflow=crowding=0;resolveColumns();
     /* All staves continue through the same post-rule strip, even when
        only one staff has a courtesy signature. The clef stays before it. */
     int strip=0;
     for(int k=0;k<cfg.count;k++)if(!merged(k)){
         int width=changeWidth(k,cfg.bars,cfg.next[k].sig);
-        if(width)strip=max(strip,scaled(k,width+10));
+        if(width)strip=max(strip,scaled(k,width));
     }
     static int reach[2][LIMIT+1],preRule[LIMIT+1],barPad[LIMIT+1];
-    static int stacked[LIMIT+1],lead[LIMIT+1],trail[LIMIT+1];
+    static int headLeft[LIMIT+1],stacked[LIMIT+1],lead[LIMIT+1],trail[LIMIT+1];
     static unsigned char gaps[LIMIT+1];
     static int ornamentSpace[LIMIT+1],inlineFlex[LIMIT+1];
     static int closingInset[LIMIT+1],reserve[LIMIT+1],flagPad[LIMIT+1];
     static SpacingSpring springs[LIMIT];
     static int indexAt[LIMIT+1],ticks[LIMIT+1];
+    /* Bit 0 records a neglected onset, bit 1 a participating onset.
+       Only a column with bit 0 alone can lose its rhythmic spring. */
+    static unsigned char activity[LIMIT+1];
     static unsigned char boundary[LIMIT+1],signs[LIMIT+1],dots[LIMIT+1];
     for(int a=0;a<cfg.count;){
         int last=groupEnd(a),start=left,stop=right,opening=0;
@@ -374,18 +435,19 @@ static void fitMusic(int left,int right,int openingFlex){
         ZeroMemory(preRule,(limit+1)*sizeof(int));
         ZeroMemory(reach[0],(limit+1)*sizeof(int));ZeroMemory(reach[1],(limit+1)*sizeof(int));
         ZeroMemory(lead,(limit+1)*sizeof(int));ZeroMemory(trail,(limit+1)*sizeof(int));
+        ZeroMemory(headLeft,(limit+1)*sizeof(int));
         ZeroMemory(stacked,(limit+1)*sizeof(int));
         ZeroMemory(inlineFlex,(limit+1)*sizeof(int));
         ZeroMemory(ornamentSpace,(limit+1)*sizeof(int));
         ZeroMemory(barline,limit+1);ZeroMemory(before,(limit+1)*sizeof(int));
-        ZeroMemory(boundary,limit+1);ZeroMemory(signs,limit+1);ZeroMemory(dots,limit+1);
+        ZeroMemory(activity,limit+1);ZeroMemory(boundary,limit+1);ZeroMemory(signs,limit+1);ZeroMemory(dots,limit+1);
         for(int k=a;k<=last;k++){
             if(!merged(k)){
             start=max(start,left+cfg.leftInset[k]);
             int rule=right-cfg.rightInset[k]-strip-rules[cfg.rule[k][cfg.bars]].width;
             lines[k][cfg.bars]=rule;
             int id=cfg.next[k].clef;
-            if(id)rule-=scaled(k,MulDiv(clefAdvance[id-1],style.small,100)+SP(1)+staffExtra(k,SC_LAST,0,-1));
+            if(id&&!staffNeglected(k,SC_LAST,0))rule-=scaled(k,MulDiv(clefAdvance[id-1],style.small,100)+SP(1)+staffExtra(k,SC_LAST,0,-1));
             stop=min(stop,rule);
             closingInset[limit]=max(closingInset[limit],scaled(k,SP(0.5)));
             if(cfg.rule[k][0])opening=max(opening,rules[cfg.rule[k][0]].width+SP(2));
@@ -405,7 +467,7 @@ static void fitMusic(int left,int right,int openingFlex){
             int outer=-1;
             for(int t=0;t<endOf(k);t++){
                 Event *e=&s.notes[k][t];
-                if(e->clef&&!merged(k)){
+                if(e->clef&&!merged(k)&&!staffNeglected(k,SC_CLEF,t)){
                     boundary[t]=1;
                     int b=clefBar(k,t),slot=scaled(k,clefSlot(e,b)+staffExtra(k,SC_CLEF,t,-1));
                     if(b)preRule[t]=max(preRule[t],slot);
@@ -419,11 +481,18 @@ static void fitMusic(int left,int right,int openingFlex){
                         }
                     }
                 }
-                if(e->countGrace){
-                    boundary[t]=1;
+                if(e->countGrace&&graceWidth(e)){
+                    activity[t]|=2;boundary[t]=1;
                     ornamentSpace[t]=max(ornamentSpace[t],scaled(k,graceWidth(e)));
                 }
                 if(!e->dur)continue;
+                if(e->hidden==NEGLECT){
+                    activity[t]|=1;
+                    int spacer=spacerAt(k,t);
+                    if(spacer){activity[t]|=2;boundary[t]=1;reserve[t]=max(reserve[t],scaled(k,spacer));}
+                    continue;
+                }
+                activity[t]|=2;
                 int displacement=voiceShift(k,t);
                 if(displacement)stacked[t]=max(stacked[t],scaled(k,displacement));
                 int spacer=spacerAt(k,t);
@@ -435,10 +504,15 @@ static void fitMusic(int left,int right,int openingFlex){
                 }
                 if(t<outer)continue;
                 outer=evenGroup(k,t);
-                int cols[MAXNOTES],count=signColumns(e,cols);
-                if(merged(k)){
-                    if(count)count+=extraSignSpace(k,t)/14;
+                int cols[MAXNOTES],count=signColumns(k,e,cols);
+                /* Signed chords already include displaced heads in signReach.
+                   For bare seconds the normal bar gap starts at the left
+                   head. A rightward voice offset can supply part of it. */
+                if(!count&&e->n>1){
+                    int extra=displacedHeadLeft(k,t)-displacement;
+                    if(extra>0)headLeft[t]=max(headLeft[t],scaled(k,extra));
                 }
+                if(count)count+=extraSignSpace(k,t,style.normalGap)/14;
                 if(count&&t&&!barline[t]){
                     int p=previous(k,t);
                     if(p>=0&&p+s.notes[k][p].dur==t)
@@ -456,7 +530,7 @@ static void fitMusic(int left,int right,int openingFlex){
                 boundary[t]=1;
                 if(!outer)boundary[t+e->dur]=1;
                 int shift=0;
-                for(int j=0;j<e->n;j++)if(chordShift(e,j,1))shift=2;
+                for(int j=0;j<e->n;j++)if(chordShift(k,e,j,1))shift=2;
                 dots[t]=max(dots[t],e->dots+shift);
                 signs[t]=max(signs[t],count);
             }
@@ -481,18 +555,32 @@ static void fitMusic(int left,int right,int openingFlex){
             indexAt[t]=count;
             if(!boundary[t])continue;
             ticks[count]=t;
-            if(t)springs[count-1].weight=beats[prev].end?beats[prev].weight:rhythmWeight(t-prev);
+            if(t)springs[count-1].weight=activity[prev]==1?0:beats[prev].end?beats[prev].weight:rhythmWeight(t-prev);
             if(t<limit)count++;
             prev=t;
+        }
+        /* Carry the following head's left clearance across a run of
+           collapsed columns, but never across a barline. */
+        for(int i=count-1;i>=0;i--){
+            int t=ticks[i],next=ticks[i+1];
+            if(activity[t]!=1||barline[next]||next==limit)continue;
+            headLeft[t]=headLeft[next];lead[t]=lead[next];signs[t]=signs[next];flagPad[t]=flagPad[next];
+            for(int p=0;p<2;p++){
+                int reachHere=reach[p][next];
+                if(signs[next]&&(!t||barline[t]))reachHere-=SP(1.3)-(barline[t]?SP(0.6):0)+(!t?(p?style.tightGap:style.normalGap):0);
+                reach[p][t]=max(0,reachHere);
+            }
         }
         int gap=style.normalGap,initial=0;
         for(int pass=0;pass<2;pass++){
             int fixed=0;prev=0;
             for(int i=0;i<=limit;i++)gaps[i]=gap;
-            initial=opening+lead[0]+reach[pass][0];
+            initial=opening+lead[0]+max(headLeft[0],reach[pass][0]);
             fixed=initial;
             for(int t=0;t<=limit;t++)if(boundary[t]){
-                barPad[t]=barline[t]?barline[t]+lead[t]+(signs[t]?reach[pass][t]:SP(1.9)):0;
+                int inset=signs[t]?reach[pass][t]:SP(1.9);
+                if(headLeft[t])inset=max(inset,SP(1.9)+headLeft[t]);
+                barPad[t]=barline[t]?barline[t]+lead[t]+inset:0;
                 /* Solve in note-center distances. A barline replaces the
                    next notehead, so give back half a local sp at every
                    closing edge. Fit a change clef inside the interval. */
@@ -509,6 +597,10 @@ static void fitMusic(int left,int right,int openingFlex){
                     }
                     SpacingSpring *p=&springs[indexAt[prev]];
                     int slot=closingInset[t]+preRule[t]+inlineFlex[t];
+                    if(!p->weight){
+                        p->minimum=p->protectedWidth=slot;
+                        prev=t;continue;
+                    }
                     p->minimum=slot+max(1,need);
                     if(beats[prev].end)p->minimum=max(p->minimum,slot+beats[prev].minimum[pass]);
                     /* A clef change needs its entry clearance even on an
@@ -522,7 +614,7 @@ static void fitMusic(int left,int right,int openingFlex){
             /* Share the pair minimum over intervening onsets on other staves. */
             for(int k=a;k<=last;k++)for(int i=0;i<endOf(k);i++){
                 Event *e=s.notes[k]+i;
-                if(e->trem>=0||!tremPair(k,i))continue;
+                if(e->hidden==NEGLECT||e->trem>=0||!tremPair(k,i)||s.notes[k][i+e->dur].hidden==NEGLECT)continue;
                 int end=i+e->dur;
                 if(end<=limit&&boundary[i]&&boundary[end]){
                     spanMinimum(springs+indexAt[i],indexAt[end]-indexAt[i],scaled(k,70));
@@ -558,10 +650,11 @@ static void fitMusic(int left,int right,int openingFlex){
             int next=t+1;
             while(!boundary[next])next++;
             int step=springs[indexAt[t]].width-closingInset[next];
-            if(signs[next]&&!barline[next]){
+            if(signs[next]&&!barline[next]&&activity[t]!=1){
                 int spare=max(0,step-springs[indexAt[t]].minimum);
                 gaps[next]=min(gap,style.tightGap+spare/(1+signs[next]));
             }
+            if(activity[t]==1&&!barline[next])gaps[next]=gaps[t];
             for(int i=t+1;i<next;i++)xpos[a][i]=x+(i-t)*step/(next-t);
             x+=step;t=next;
         }
@@ -613,6 +706,14 @@ static void fitMusic(int left,int right,int openingFlex){
                 }
                 t=u;
             }
+        /* Keep manual column positions out of the automatic spacing pass.
+           Time anchors take this offset. Voice and event shifts come later. */
+        if(s.preview&&setup!=NEW_SYSTEM)for(int j=0;j<staffEdits.count;j++){
+            StaffOffset *q=staffEdits.item+j;
+            if(q->ref.kind!=SC_COLUMN)continue;
+            int t=q->ref.at;
+            for(int k=a;k<=last;k++)if(t<endOf(k))xpos[k][t]+=MulDiv(q->x,1,4);
+        }
         for(int k=a;k<=last;k++)CopyMemory(rhythmX[k],xpos[k],(limit+1)*sizeof(int));
         for(int k=a;k<=last;k++)
             for(int i=0;i<endOf(k);i++)if(s.notes[k][i].n)
@@ -621,7 +722,7 @@ static void fitMusic(int left,int right,int openingFlex){
             int owner=k-merged(k);
             for(int b=0;b<cfg.bars;b++){
                 int t=barStart(&cfg,k,b);
-                if(!s.notes[k][t].barRest)continue;
+                if(!s.notes[k][t].barRest||s.notes[k][t].hidden==NEGLECT)continue;
                 int l=b?lines[owner][b]+rules[cfg.rule[owner][b]].width+scaled(k,changeWidth(owner,b,cfg.change[owner][b])):start+opening;
                 int r=b+1==cfg.bars?stop:lines[owner][b+1]-preRule[barStart(&cfg,owner,b+1)];
                 xpos[k][t]=(l+r+reserve[t])/2;

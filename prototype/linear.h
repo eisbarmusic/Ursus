@@ -61,15 +61,15 @@ static void drawLinear(int i,int x,int end,int origin){
     int y=m->side*50,z=y;
     if(m->kind==ARP){
         if(!l->n)return;
-        x+=m->side*(arpInset(l)+extraSignSpace(a,m->t));end=x;
-        y=(pitchCenter(a,m->t)-nearPitch(l,1))*5-8;
-        z=(pitchCenter(a,m->t)-nearPitch(l,0))*5+8;
+        x+=m->side*(arpInset(a,l)+extraSignSpace(a,m->t,onsetGap[a][m->t]));end=x;
+        y=outerY(a,m->t,1)-8;
+        z=outerY(a,m->t,0)+8;
     }else if(m->kind!=LIN){
         if(m->code>0&&m->code<524288){
             y=(m->code/1024-256)*5;z=(m->code%1024-256)*5;
         }else{
-            if(l->n)y=(pitchCenter(a,m->t)-nearPitch(l,m->side<0))*5;
-            if(r->n)z=(pitchCenter(a,m->end)-nearPitch(r,m->side<0))*5;
+            if(l->n)y=outerY(a,m->t,m->side<0);
+            if(r->n)z=outerY(a,m->end,m->side<0);
         }
         int inset=min(11,max(0,(end-x-4)/2));
         if(m->edge>=0)x+=inset;
@@ -83,9 +83,9 @@ static void drawLinear(int i,int x,int end,int origin){
     int len=axis.length=axisLength(axis.dx,axis.dy);
     int state=SaveDC(dc);ScaleWindowExtEx(dc,4,1,4,1,NULL);
     int scale=m->cue?cuePercent:100;
-    LineStyle q=m->line;
+    LineStyle q=resolvedLine(m);
     HPEN pen=CreatePen(PS_SOLID,max(2,MulDiv(4,scale,100)),INK);
-    SelectObject(dc,pen);SelectObject(dc,GetStockObject(BLACK_BRUSH));
+    SelectObject(dc,pen);SelectObject(dc,GetStockObject(ghost?LTGRAY_BRUSH:BLACK_BRUSH));
     int blank=0;HFONT font=NULL;
     if(ottava(m)){
         /* Independent anchors share delta[0]. Delta[3] moves only the

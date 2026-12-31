@@ -2,6 +2,8 @@
 
 Press **F1** to search the command index. Replace names in angle brackets with your values. [Command guide](COMMAND_INDEX.md)
 
+In Engrave, press **Ctrl+J** or use **Spacing → Columns**. Drag a ruler tick to adjust the whole position or its lettered tab to move one voice. Tab cycles targets. Shift+Left/Right changes position. Left/Right nudge, Home resets and Esc exits. For numeric control use **Column X** and **X offset**, or `COL <spaces>` and `XOF <spaces>`. Nonzero column adjustments require slice format 25. Save a copy for older builds.
+
 Use ordinary note commands to beam, slur and edit grace and cue notes. House Style controls small beam thickness and ledger line dimensions.
 
 **Save a copy first.** Grace beams, grace anchors and extended grace edits can require slice format 19. R0.2.0 cannot open those slices.
@@ -35,7 +37,7 @@ Use the top-right zoom controls in every workspace. Click the percentage for pre
 ## R0 incremental update 0.1.25
 
 - In Input or Engrave, choose a written note or rest and type `SPR 1.5` to reserve 1.5 local sp immediately before it. `SPR` defaults to 1 sp. Repeat with a new width to resize, or use `SPR 0` to remove. The range is 0 to 50 in tenths of an sp. Simultaneous requests use the widest space in an aligned group. The blue width label is for editing only. No beats are added.
-- In Setup or Engrave layout, use `BRK A B BRACE` for automatic sizing or `BRK A B BRACE2` for a regular brace. Change an existing brace with `BRC A B 1` (small), `2` (regular), `3` (large), `4` (largest) or `AUTO`. This changes the last brace on the specified span. Fonts without alternate braces use their standard glyph.
+- In Setup or Engrave layout, use `BRK A B BRC` for automatic sizing or `BRK A B BRC2` for a regular brace. Change an existing brace with `BRC A B 1` (small), `2` (regular), `3` (large), `4` (largest) or `AUTO`. This changes the last brace on the specified span. Fonts without alternate braces use their standard glyph.
 - Esc cancels or deselects in Engrave. F3 returns to Input. RSP explicitly incorporates manual offsets. Assembly reuses the engraved positions during the session. Reopening a project or changing page width can require a fresh layout.
 - Save a copy before using a spacer or a manual brace glyph. These features require slice format 11 and earlier builds cannot read those slices.
 
@@ -446,8 +448,8 @@ Justify. Space can repeat it. The layout survives the return to Input.
 | EDGE ALL 2 0 | Set the system margins to 2 sp left and zero right |
 | EDGE C 3 4 | Add 3 sp left and 4 sp right on staff C |
 | EDGE C 0 0 | Restore C to the system edges |
-| BRK B C BRACE | Add a brace from B through C |
-| BRK A D BRACKET | Add a bracket outside overlapping groups |
+| BRK B C BRC | Add a brace from B through C |
+| BRK A D BRK | Add a bracket outside overlapping groups |
 | BRK POP | Remove the most recently added group |
 | BRK NONE | Clear all groups |
 
@@ -470,14 +472,14 @@ count clear note undo history.
 | SBL | | Toggle the systemic barline |
 | CLF | TR, BA | Treble above bass |
 | TSG | 4/4 | Use COMMON for the common-time symbol |
-| BRK | A, B, BRACE | Group the two staves |
+| BRK | A, B, BRC | Group the two staves |
 | BAR | 2 | Set the bar count |
 | INP | | Start entering music |
 
 Defaults are one treble staff, zero margins, one bar of 4/4 and no key signature.
 KSG accepts -7 through 7, with negative numbers for flats. BRK also accepts
-BRACKET as the type or NONE at the top-staff prompt to remove the group.
-Setup supports 1-26 staves, margins of 0-12 sp, 1-6 bars,
+BRC1 through BRC4 for specific brace glyphs and SBK for a sub-bracket. BRACKET, BRACE and BRACE1 through BRACE4 still work. Use NONE at the top-staff prompt to remove the groups.
+Setup supports 1-52 staves, margins of 0-12 sp, 1-6 bars,
 a single meter (1-16 over powers of two through 32) and up to eight whole
 notes of total time per staff. Coordinates count denominator units.
 

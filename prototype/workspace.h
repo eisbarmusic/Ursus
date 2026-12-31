@@ -2,8 +2,10 @@
 #define STRIP 40
 #define TOPBAR 30
 static int showPalette=1;
-#define DOCK (showPalette?160:0)
-#define LEFT_PANEL (assembly?154:0)
+#define DOCK (showPalette?172:0)
+#define LEFT_PANEL DOCK
+static int inspectorWidth;
+#define RIGHT_PANEL (assembly?154:inspectorWidth)
 static HWND zoomTools[3];
 static int zoomFit;
 #define BLUE RGB(35,87,137)
@@ -19,7 +21,7 @@ static int rangeSlice=-1,pagePast,pageFuture;
 static int canDistribute(void){
     return assembly&&pageOf[sliceIndex]==assemblyPage&&rangeSlice>=0&&rangeSlice<sliceCount&&pageOf[rangeSlice]==pageOf[sliceIndex]&&magnitude(rangeSlice-sliceIndex)>1;
 }
-typedef struct {int id;const char *name,*caption,*shortcut;HWND control;int visible;} ToolButton;
+typedef struct {int id;const char *name,*caption,*shortcut;HWND control;int visible,checked;} ToolButton;
 static ToolButton buttons[]={
     {510,"open","Open project","Ctrl+O"},
     {511,"save","Save project","Ctrl+S"},
@@ -95,14 +97,17 @@ static ToolButton buttons[]={
     {619,"page","Page size","PAG"},
     {517,"hidden-rest","Hidden rest","HR"},
     {518,"hide","Hide / show","HID"},
+    {519,"neglect","Hide and Neglect","HNG"},
     {766,"extensions","Guides","EXT"},
     {616,"rule","Barline type","BLN"},
     {617,"visibility","Visibility","VIS"},
+    {982,"tape","Tape","TAPE"},
     {830,"properties","Properties","PRP"},
     {831,"align","Align text","ALN"},
     {832,"passage","Repeat range","RPT"},
     {833,"group","Beam groups","GRP"},
     {850,"bar-rest","Bar rest","MBR"},
+    {983,"columns","Columns","COL"},
     {851,"respace","Respace","RSP"},
     {852,"arpeggio","Arpeggio","ARP"},
     {853,"gliss","Glissando","GLI"},
@@ -138,7 +143,7 @@ static const ToolGroup groups[]={
     {"Rests",2,{517,850}},
     {"Clef changes",2,{705,706,707}},
     {"Grace and cue entry",2,{520,521,522,523,525,526}},
-    {"Selection",6,{910,911,830,723,518,524}},
+    {"Selection",6,{910,911,830,723,518,519,524}},
     {"Passage",2,{832,32}},
     {"Beams and stems",6,{700,701,833,702,703,704,940,941}},
     {"Cross-staff",6,{951,952,953}},
@@ -147,12 +152,12 @@ static const ToolGroup groups[]={
     {"Expression",4,{811,730,731}},
     {"Lines",6,{852,853,854,855,856}},
     {"Text",6,{724}},
-    {"Mark editing",4,{831,725}},
+    {"Mark editing",4,{831,725,982}},
     {"Sequence",8,{913,914,919,912}},
     {"Placement",8,{DISTRIBUTE,920,921,619}},
     {"Page text",8,{922,916,917,918}},
     {"Output",8,{870,872}},
-    {"Spacing",4,{851,923,608,609,620}},
+    {"Spacing",4,{983,851,923,608,609,620}},
     {"Guides",4,{765,766}},
     {"Preferences",6,{513,925}},
 };
@@ -189,9 +194,14 @@ static int groupY[COUNT_OF(groups)],folded[COUNT_OF(groups)];
 #define ROW 20
 static HWND paletteScroll;
 static int firstRow[9],shownHeight,shownRow,scrollWidth;
-static void paletteLabel(char *out,ToolButton *b){
+static int paletteLabel(char *out,ToolButton *b){
     const char *name=b->caption,*code=b->shortcut;
     switch(b->id){
+    case 519:name="Neglect";break;
+    case 933:name="Strings";break;
+    case 951:name="Above";break;
+    case 952:name="Below";break;
+    case 953:name="Home";break;
     case 600:name="System";break;
     case 606:name="Bars";break;
     case 604:name="Meter";break;
@@ -216,8 +226,9 @@ static void paletteLabel(char *out,ToolButton *b){
     }
     lstrcpyA(out,name);
     int i=lstrlenA(name);
+    if(*code)out[i++]=' ';
     while(i<17-lstrlenA(code))out[i++]=' ';
-    lstrcpyA(out+i,code);
+    lstrcpyA(out+i,code);return i;
 }
 static int createControls(HWND win,HINSTANCE inst){
     paletteScroll=CreateWindowA("SCROLLBAR","",WS_CHILD|SBS_VERT,0,0,1,1,win,NULL,inst,NULL);
@@ -236,12 +247,10 @@ static int createControls(HWND win,HINSTANCE inst){
     for(int i=0;i<COUNT_OF(buttons);i++){
         ToolButton *b=buttons+i;
         int id=b->id;
-        int check=id==9||id==82||id==766||id==765||id==700||id==520||id==521||id==525;
         char caption[64];
         if(i<4){caption[0]="OSUR"[i];caption[1]=0;}
         else paletteLabel(caption,b);
-        b->control=CreateWindowA("BUTTON",caption,WS_CHILD|(i<4?BS_CENTER:BS_LEFT)|
-            (check?BS_PUSHLIKE|BS_CHECKBOX:BS_PUSHBUTTON),0,0,BUTTON_SIZE,BUTTON_SIZE,
+        b->control=CreateWindowA("BUTTON",caption,WS_CHILD|(i<4?BS_PUSHBUTTON|BS_CENTER:BS_OWNERDRAW),0,0,BUTTON_SIZE,BUTTON_SIZE,
             win,(HMENU)(UINT_PTR)(TOOL_BASE+id),inst,NULL);
         if(!b->control)return 0;
         SendMessageA(b->control,WM_SETFONT,(WPARAM)(i<4?ui:paletteFont),FALSE);
@@ -256,15 +265,47 @@ static int createControls(HWND win,HINSTANCE inst){
 }
 static void placeTool(int id,int x,int y){
     ToolButton *b=findButton(id);
-    SetWindowPos(b->control,NULL,x,y,y<TOPBAR?BUTTON_SIZE:DOCK-scrollWidth-8,y<TOPBAR?BUTTON_SIZE:ROW-1,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    SetWindowPos(b->control,NULL,x,y,y<TOPBAR?BUTTON_SIZE:DOCK-scrollWidth-19,y<TOPBAR?BUTTON_SIZE:ROW-1,SWP_NOCOPYBITS|SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    /* A row may occupy another button's previous rectangle. Never blit its pixels. */
+    InvalidateRect(b->control,NULL,TRUE);
     b->visible=1;
 }
+/* Retain native focus, enable state, accessibility names and BN_CLICKED.
+   Each command owns its row, including the complete background. */
+static int drawCommandRow(const DRAWITEMSTRUCT *d){
+    if(!d||d->CtlType!=ODT_BUTTON)return 0;
+    ToolButton *b=findButton((int)d->CtlID-TOOL_BASE);
+    if(!b||b->control!=d->hwndItem)return 0;
+    int st=SaveDC(d->hDC),active=b->checked||(d->itemState&ODS_SELECTED);
+    int disabled=d->itemState&ODS_DISABLED;
+    int bg=active?COLOR_HIGHLIGHT:hot==b->id?COLOR_WINDOW:COLOR_BTNFACE;
+    int fg=disabled?COLOR_GRAYTEXT:active?COLOR_HIGHLIGHTTEXT:COLOR_BTNTEXT;
+    FillRect(d->hDC,&d->rcItem,GetSysColorBrush(bg));
+    SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,GetSysColor(fg));
+    char title[64];int split=paletteLabel(title,b);
+    RECT r=d->rcItem;r.left+=3;r.right-=2;
+    SelectObject(d->hDC,paletteFont);
+    if(split&&title[split]){
+        SIZE extent;GetTextExtentPoint32A(d->hDC,title+split,lstrlenA(title+split),&extent);
+        DrawTextA(d->hDC,title+split,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_RIGHT|DT_NOPREFIX);
+        title[split-1]=0;r.right-=extent.cx+5;
+    }
+    DrawTextA(d->hDC,title,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
+    if(d->itemState&ODS_FOCUS)DrawFocusRect(d->hDC,&d->rcItem);
+    RestoreDC(d->hDC,st);return 1;
+}
 static void setChecked(HWND control,int on){
+    ToolButton *b=findButton(GetDlgCtrlID(control)-TOOL_BASE);
+    if(b&&b->control==control){
+        if(b->checked!=!!on){b->checked=!!on;InvalidateRect(control,NULL,FALSE);}
+        return;
+    }
     if(SendMessageA(control,BM_GETCHECK,0,0)!=(UINT)on)SendMessageA(control,BM_SETCHECK,on,0);
 }
 static void syncControls(HWND win,int w){
     int mode=workspace(),tab=mode==1?0:mode==2?1:mode==4?2:3;
     RECT r;GetClientRect(win,&r);
+    inspectorWidth=!assembly&&(setup?setup!=ENGRAVE_LAYOUT:s.preview)&&w-DOCK>=440?204:0;
     int height=r.bottom-TOPBAR-STRIP-6,page=max(1,height/ROW);
     if(pathChanged||mode!=shownMode){
         const WCHAR *leaf=projectPath;
@@ -282,7 +323,7 @@ static void syncControls(HWND win,int w){
             MoveWindow(modes[i],121+i*tabWidth,3,tabWidth-1,24,TRUE);
         }
         for(int i=0;i<3;i++)MoveWindow(zoomTools[i],trail+(i==2?81:i*25),3,i==1?55:24,24,TRUE);
-        if(assembly)SetWindowPos(sliceList,NULL,4,TOPBAR+25,LEFT_PANEL-8,max(30,height-26),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+        if(assembly)SetWindowPos(sliceList,NULL,w-RIGHT_PANEL+4,TOPBAR+25,RIGHT_PANEL-8,max(30,height-26),SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
         else ShowWindow(sliceList,SW_HIDE);
         int rows=0;
         for(int i=1;i<COUNT_OF(groups);i++)if(groups[i].modes&mode){
@@ -294,7 +335,7 @@ static void syncControls(HWND win,int w){
         if(scrollWidth){
             SCROLLINFO info={sizeof info,SIF_RANGE|SIF_PAGE|SIF_POS,0,rows-1,page,shownRow};
             SetScrollInfo(paletteScroll,SB_CTL,&info,TRUE);
-            SetWindowPos(paletteScroll,NULL,w-scrollWidth,TOPBAR+3,scrollWidth,height,SWP_NOZORDER|SWP_SHOWWINDOW|SWP_NOACTIVATE);
+            SetWindowPos(paletteScroll,NULL,DOCK-scrollWidth,TOPBAR+3,scrollWidth,height,SWP_NOZORDER|SWP_SHOWWINDOW|SWP_NOACTIVATE);
         }else ShowWindow(paletteScroll,SW_HIDE);
         shownPalette=showPalette;
         hot=-1;
@@ -308,7 +349,7 @@ static void syncControls(HWND win,int w){
             groupY[i]=row>=0&&row<page?TOPBAR+6+row*ROW:-1;
             row++;if(folded[i])continue;
             for(int j=0;g->ids[j];j++,row++)
-                if(row>=0&&row<page)placeTool(g->ids[j],w-DOCK+5,TOPBAR+3+row*ROW);
+                if(row>=0&&row<page)placeTool(g->ids[j],15,TOPBAR+3+row*ROW);
         }
         for(int i=0;i<COUNT_OF(buttons);i++)
             if(!buttons[i].visible)ShowWindow(buttons[i].control,SW_HIDE);
@@ -322,6 +363,7 @@ static void syncControls(HWND win,int w){
     setChecked(findButton(82)->control,!!s.rest);
     setChecked(findButton(700)->control,selecting==1);
     setChecked(findButton(766)->control,extensions);
+    setChecked(findButton(983)->control,columnMode);
     setChecked(findButton(765)->control,!!guides);
     if(assembly)EnableWindow(findButton(DISTRIBUTE)->control,canDistribute());
     EnableWindow(findButton(801)->control,assembly?pageFuture>0:!setup&&future>0);
@@ -350,8 +392,11 @@ static void toolHover(HWND win,MSG *m){
     int id=m->message==WM_MOUSEMOVE?GetDlgCtrlID(m->hwnd)-TOOL_BASE:-1;
     if(!findButton(id))id=-1;
     if(id==hot)return;
+    ToolButton *old=findButton(hot);
+    if(old)InvalidateRect(old->control,NULL,FALSE);
     hot=id;
     if(id>=0){
+        InvalidateRect(findButton(id)->control,NULL,FALSE);
         TRACKMOUSEEVENT watch={sizeof watch,TME_LEAVE,m->hwnd,0};
         TrackMouseEvent(&watch);
     }
@@ -359,9 +404,9 @@ static void toolHover(HWND win,MSG *m){
     InvalidateRect(win,&status,FALSE);
 }
 static void chrome(int w,int h){
-    int mode=workspace(),x=w-DOCK;
+    int mode=workspace(),x=0;
     COLORREF text=GetSysColor(COLOR_BTNTEXT);
-    RECT toolbar={0,0,w,TOPBAR},palette={x,TOPBAR,w,h-STRIP};
+    RECT toolbar={0,0,w,TOPBAR},palette={x,TOPBAR,DOCK,h-STRIP};
     FillRect(dc,&toolbar,GetSysColorBrush(COLOR_BTNFACE));
     DrawEdge(dc,&toolbar,EDGE_RAISED,BF_BOTTOM|BF_TOP);
     for(int i=0;i<2;i++){
@@ -377,29 +422,29 @@ static void chrome(int w,int h){
     static int shownZoom;
     if(shownZoom!=zoom){char z[16];wsprintfA(z,"%d%%",zoom*10);SetWindowTextA(zoomTools[1],z);shownZoom=zoom;}
     FillRect(dc,&palette,GetSysColorBrush(COLOR_BTNFACE));
-    DrawEdge(dc,&palette,EDGE_RAISED,BF_LEFT);
+    DrawEdge(dc,&palette,EDGE_RAISED,BF_RIGHT);
     if(assembly){
-        RECT panel={0,TOPBAR,LEFT_PANEL,h-STRIP};
+        RECT panel={w-RIGHT_PANEL,TOPBAR,w,h-STRIP};
         FillRect(dc,&panel,GetSysColorBrush(COLOR_BTNFACE));DrawEdge(dc,&panel,EDGE_RAISED,BF_RIGHT);
         wsprintfA(summary,"Slices    Page %d/%d",assemblyPage+1,pageCount);
-        label(6,TOPBAR+5,ui,text,summary);
+        label(w-RIGHT_PANEL+6,TOPBAR+5,ui,text,summary);
     }
     for(int i=1;showPalette&&i<COUNT_OF(groups);i++){
         const ToolGroup *g=groups+i;
         if(!(g->modes&mode))continue;
-        int y=groupY[i];if(y<0)continue;SIZE sz;
+        int y=groupY[i];if(y<0)continue;
         label(x+5,y,ui,text,folded[i]?"+":"-");label(x+17,y,ui,text,g->title);
-        GetTextExtentPoint32A(dc,g->title,lstrlenA(g->title),&sz);
-        RECT line={x+21+sz.cx,y+6,w-scrollWidth-5,y+8};DrawEdge(dc,&line,EDGE_ETCHED,BF_TOP);
     }
 }
 static void switchWorkspace(HWND win,int k){
+    if(columnDrag&&GetCapture()==win)ReleaseCapture();
+    columnMode=columnDrag=0;
     if(k==VK_F5)k=VK_F11;
     if(assembly){
         if(k==VK_F11)return;
         assemblyMode(win,0);
     }
-    signStaff=-1;
+    dotA=signStaff=-1;
     int mode=workspace();
     if(setup&&stage!=COMMAND){lstrcpyA(feedback,"Finish the current prompt or press Esc first.");SetFocus(entry);InvalidateRect(win,NULL,FALSE);return;}
     if(k==VK_F2&&mode==1){SetFocus(entry);return;}

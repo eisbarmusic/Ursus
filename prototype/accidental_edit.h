@@ -35,7 +35,7 @@ static void signHandles(int w,int h){
     }
 }
 static void selectAccidental(int a,int t,int j){
-    selected=editA=-1;noteFocus=0;cancelSpan();
+    dotA=selected=editA=-1;noteFocus=0;cancelSpan();
     s.staff=signStaff=a;s.t=signTimeIndex=t;signMember=j;
     focusAt(j>=MAXNOTES?1+j-MAXNOTES:0);
     if(j<MAXNOTES)s.pitch=s.notes[a][t].p[j];
@@ -87,11 +87,95 @@ static int signKey(int k,int shift){
     }
     if(signStaff<0)return 0;
     if(k==VK_LEFT||k==VK_RIGHT){
-        int step=grid?grid:4;
-        storeSign(signOffset(signStaff,signTimeIndex,signMember)+(k==VK_LEFT?-step:step));
+        storeSign(gridArrow(signOffset(signStaff,signTimeIndex,signMember),k==VK_LEFT?-1:1,4));
     }else if(k==VK_HOME)storeSign(0);
     else if(k==VK_ESCAPE||k==VK_RETURN){signStaff=-1;noteFocus=1;notice="";}
     else if(k==VK_UP||k==VK_DOWN)return 1;
     else return 0;
     return 1;
+}
+
+/* One horizontal adjustment per attack keeps every row and every
+   successive augmentation dot in the same column pattern. */
+typedef struct {int a,t,g;POINT center;int radius;} DotHit;
+static DotHit dotHits[8192];
+static int dotCount,dotT,dotG,dotDragging,dotStart,dotOrigin,dotPreview;
+static int dotActive(int a,int t,int g){
+    return dotA==a&&dotT==t&&dotG==g&&s.staff==a&&s.t==t&&graceAt()==g&&s.preview&&!setup;
+}
+static int setDotOffset(int a,int t,int g,int value){
+    if(!s.preview||setup||a<0||a>=cfg.count||t<0||t>=endOf(a)||value<-3200||value>3200)return 0;
+    Event *e=s.notes[a]+t;
+    if(g<0||g>e->countGrace||!(g?e->small[g-1].dots:e->dots))return 0;
+    if(e->dotX[g]==value)return 1;
+    if(!saveBatch(a))return 0;
+    e->dotX[g]=draft.notes[a][t].dotX[g]=value;
+    return 1;
+}
+static void selectDots(int a,int t,int g){
+    Event *e=s.notes[a]+t;
+    if(!(g?e->small[g-1].dots:e->dots)){notice="Choose a dotted note or rest.";return;}
+    signStaff=-1;selectMark(-1);tupleStaff=-1;noteFocus=1;
+    s.staff=dotA=a;s.t=dotT=t;focusAt(dotG=g);
+    notice="Augmentation dots    Drag or Left/Right    Home resets    Esc exits";
+}
+/* Traverse only the parts present at this attack. Tab alone still
+   cycles accidentals or beam handles within their existing editors. */
+static void cycleNoteParts(int reverse){
+    int a=s.staff,t=s.t,g=graceAt();
+    Event *e=s.notes[a]+t;
+    if(t>=endOf(a)||(!g&&!e->dur)){notice="Choose an entered note or rest.";return;}
+    enum { WHOLE_EVENT=-1, DOT_GROUP=-2, SIGN_BASE=MAXNOTES };
+    int parts[2*MAXNOTES+2]={WHOLE_EVENT},n=1,index=0;
+    if(g){
+        if(e->grace[g-1].sign)parts[n++]=SIGN_BASE+MAXNOTES+g-1;
+    }else{
+        int order[MAXNOTES];
+        for(int j=0;j<e->n;j++){
+            int i=j;
+            while(i&&e->p[order[i-1]]>e->p[j]){order[i]=order[i-1];i--;}
+            order[i]=j;
+        }
+        if(e->n>1)for(int i=0;i<e->n;i++)parts[n++]=order[i];
+        for(int i=0;i<e->n;i++)if(e->accidental[order[i]])parts[n++]=SIGN_BASE+order[i];
+    }
+    if(g?e->small[g-1].dots:e->dots)parts[n++]=DOT_GROUP;
+    int active=WHOLE_EVENT;
+    if(dotActive(a,t,g))active=DOT_GROUP;
+    else if(signStaff==a&&signTimeIndex==t)active=SIGN_BASE+signMember;
+    else if(!g)for(int j=0;j<e->n;j++)if(selectedMembers(a,t)==(1u<<j))active=j;
+    for(int i=0;i<n;i++)if(parts[i]==active)index=i;
+    int part=parts[(index+(reverse?n-1:1))%n];
+    dotA=signStaff=-1;tupleStaff=-1;selectMark(-1);focusAt(g);noteFocus=1;
+    if(part==DOT_GROUP)selectDots(a,t,g);
+    else if(part==WHOLE_EVENT)notice="Whole event    Ctrl+arrows adjust onset or stem tip";
+    else if(part>=SIGN_BASE)selectAccidental(a,t,part-SIGN_BASE);
+    else{selectMembers(a,t,1u<<part);notice="Notehead    Ctrl+Tab cycles    Alt+Up/Down moves display staff";}
+}
+static int hitDots(int x,int y){
+    if(!s.preview||setup)return 0;
+    int best=-1,cost=0;
+    for(int i=0;i<dotCount;i++){
+        DotHit *q=dotHits+i;
+        int dx=magnitude(x-q->center.x),dy=magnitude(y-q->center.y);
+        if(dx<=q->radius&&dy<=q->radius&&(best<0||dx+dy<cost)){best=i;cost=dx+dy;}
+    }
+    if(best<0)return 0;
+    DotHit q=dotHits[best];
+    selectDots(q.a,q.t,q.g);
+    dotStart=x;dotPreview=dotOrigin=s.notes[q.a][q.t].dotX[q.g];dotDragging=1;
+    return 1;
+}
+static int dotKey(int k){
+    if(dotA<0)return 0;
+    if(dotActive(dotA,dotT,dotG)){
+        if(k==VK_LEFT||k==VK_RIGHT||k==VK_HOME){
+            int x=s.notes[dotA][dotT].dotX[dotG];
+            setDotOffset(dotA,dotT,dotG,k==VK_HOME?0:limitSign(gridArrow(x,k==VK_LEFT?-1:1,4)));
+            return 1;
+        }
+        if(k==VK_ESCAPE||k==VK_RETURN){dotA=-1;notice="";return 1;}
+        if(k==VK_CONTROL||k==VK_SHIFT||k==VK_SPACE)return 0;
+    }
+    dotA=-1;return 0;
 }

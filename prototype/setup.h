@@ -387,10 +387,11 @@ static const char *answer(HWND win,char *v){
     }else if(stage==BOTTOM){
         if(staff<=topIndex||staff>=cfg.count)return "Choose a lower staff.";
         target=staff;
-        ask(TYPE,changeBrace?"AUTO / 1 small / 2 regular / 3 large / 4 largest":"Enter: bracket / BRC: brace / SBK: subbracket");return NULL;
+        ask(TYPE,changeBrace?"AUTO / 1 small / 2 regular / 3 large / 4 largest":"BRK / BRC / BRC1-4 / SBK");return NULL;
     }else if(stage==TYPE){
         if(changeBrace){
-            int kind=!lstrcmpA(v,"AUTO")?1:n>=1&&n<=4?n+2:0;
+            int kind=!lstrcmpA(v,"AUTO")?1:n>=1&&n<=4?n+2:ursusGroupKind(v);
+            if(kind==2||kind==SUBBRACKET)kind=0;
             if(!kind)return "Enter AUTO or 1 to 4.";
             int i=pending.group;
             while(i>0){Group *g=pending.layers+ --i;
@@ -398,11 +399,8 @@ static const char *answer(HWND win,char *v){
             }
             if(kind)return "No brace on this span. Create one with BRK.";
         }else{
-            const char *names[]={"BRACE","BRACKET","BRACE1","BRACE2","BRACE3","BRACE4","SBK"};
-            int j=0;while(j<7&&lstrcmpA(v,names[j]))j++;
-            if(!*v)j=1;
-            if(!lstrcmpA(v,"BRC"))j=0;
-            if(j==7)return "Enter BRC, SBK or leave blank for a bracket.";
+            int j=ursusGroupKind(v)-1;
+            if(j<0)return "Use BRK, BRC, BRC1 to BRC4 or SBK.";
             if(j+1==SUBBRACKET&&bracketParent(&pending,pending.group,topIndex,target)<0)
                 return "Add a regular bracket spanning these staves first.";
             pending.layers[pending.group++]=(Group){topIndex,target,j+1};
@@ -512,11 +510,8 @@ static void executeLine(HWND win){
         if(!lstrcmpA(value,"HIS")||!lstrcmpA(value,"HISTORY")){
             SetWindowTextA(entry,"");SendMessageA(win,WM_COMMAND,VK_F12,0);return;
         }
-        int k=0;
-        if(!lstrcmpA(value,"SETUP")||(!setup&&!lstrcmpA(value,"SET")))k=VK_F2;
-        if(!lstrcmpA(value,"INPUT")||!lstrcmpA(value,"INP")||(!setup&&!lstrcmpA(value,"IN")))k=VK_F3;
-        if(!lstrcmpA(value,"ENGRAVE")||!lstrcmpA(value,"ENG"))k=VK_F4;
-        if(!lstrcmpA(value,"LAYOUT")||!lstrcmpA(value,"LAY")||!lstrcmpA(value,"ASM"))k=VK_F5;
+        static const int workspaceKeys[]={0,VK_F2,VK_F3,VK_F4,VK_F5};
+        int k=workspaceKeys[ursusWorkspace(value,setup)];
         if(k){SetWindowTextA(entry,"");switchWorkspace(win,k);if(!setup)SetFocus(win);return;}
     }
     if(stage==COMMAND&&!lstrcmpA(value,"KBD")){keyMonitor=!keyMonitor;lstrcpyA(keyReport,"KBD monitor enabled: press a key combination on the score.");SetWindowTextA(entry,"");if(!setup)SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}

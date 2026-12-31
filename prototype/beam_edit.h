@@ -1,6 +1,10 @@
 typedef struct {int a,t,left,right,g;POINT p[2];} BeamHit;
 static BeamHit hits[512];
-static int hitCount,dragging,originY,originL,originR;
+static int hitCount,dragging,originY,originL,originR,beamMouseX,beamDragX;
+static int virtualHandle(void){
+    if(editA<0||editGrace||!editSide)return 0;
+    return s.notes[editA][editT].beamEdge==(editSide==1?-1:1);
+}
 static int autoL,autoR,baseL,baseR;
 static void rememberBeam(int a,int t,int l,int r){
     baseL=l;baseR=r;
@@ -54,15 +58,19 @@ static int hitBeam(int x,int y){
         int at=p[0].y+MulDiv(x-p[0].x,p[1].y-p[0].y,max(1,p[1].x-p[0].x));
         if(magnitude(y-at)>9)continue;
         chooseBeam(i,magnitude(x-p[0].x)<8?1:magnitude(x-p[1].x)<8?2:0);
-        originY=y;originL=editL;originR=editR;
+        beamMouseX=x;beamDragX=s.notes[editA][editT].beamReach;originY=y;originL=editL;originR=editR;
         return 1;
     }
     return 0;
 }
 static void adjustBeam(int left,int right,int delta){
 
-    if(editSide!=2)editL=max(-80,min(80,left+delta));
-    if(editSide!=1)editR=max(-80,min(80,right+delta));
+    /* Beam endpoints are stored in twentieths. Use the nearest
+       representable multiple of the grid for the finer eighth-space step. */
+    int step=grid%2?grid:grid/2;
+    if(!delta)return;
+    if(editSide!=2)editL=max(-80,min(80,snapUnit(left+delta,step)));
+    if(editSide!=1)editR=max(-80,min(80,snapUnit(right+delta,step)));
 }
 static void commitBeamPosition(void){
     if(editA<0||!s.preview)return;
@@ -78,14 +86,25 @@ static void commitBeamPosition(void){
     }
     if(editL!=e->adjustL)editL=snapOffset(editL,autoL,0);
     if(editR!=e->adjustR)editR=snapOffset(editR,autoR,0);
-    if(editL==e->adjustL&&editR==e->adjustR)return;
+    int reach=dragging&&virtualHandle()?beamDragX:e->beamReach;
+    if(editL==e->adjustL&&editR==e->adjustR&&reach==e->beamReach)return;
     if(!saveBatch(editA)){editL=e->adjustL;editR=e->adjustR;return;}
-    e->adjustL=editL;e->adjustR=editR;
+    e->adjustL=editL;e->adjustR=editR;e->beamReach=reach;
     draft.notes[editA][editT]=*e;
     notice="Beam moved    Ctrl+Z to undo";
 }
 static int editBeamKey(int k,int shift){
     if(!s.preview||setup)return 0;
+    if(editA>=0&&!editGrace&&(k==VK_LEFT||k==VK_RIGHT)){
+        Event *owner=&s.notes[editA][editT];
+        if(owner->beamEdge&&editSide==(owner->beamEdge<0?1:2)){
+            if(saveBatch(editA)){
+                owner->beamReach=max(-120,min(120,gridMove(owner->beamReach,(k==VK_LEFT?-1:1)*(shift?40:grid?grid:10))));
+                draft.notes[editA][editT]=*owner;
+            }
+            return 1;
+        }
+    }
     if((k==VK_LEFT||k==VK_RIGHT)&&hitCount){
         int i=0;
         while(i<hitCount&&(hits[i].a!=editA||hits[i].t!=editT||hits[i].g!=editGrace))i++;
@@ -96,7 +115,7 @@ static int editBeamKey(int k,int shift){
     if(k==VK_TAB)editSide=(editSide+(shift?2:1))%3;
     else if(k==VK_UP||k==VK_DOWN){
         int step=k==VK_UP?-1:1;
-        adjustBeam(editL,editR,step*(shift?10:grid?(grid+1)/2:2));
+        adjustBeam(editL,editR,step*(grid?max(shift?10:0,grid%2?grid:grid/2):shift?10:2));
         if(editSide!=2)editL=snapOffset(editL,autoL,step);
         if(editSide!=1)editR=snapOffset(editR,autoR,step);
         commitBeamPosition();

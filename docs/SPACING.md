@@ -45,6 +45,12 @@ Status: owner-described workflow and preliminary design, 11 December 2026. This 
 
 Do not adopt or implement a conventional spacing algorithm as a substitute for this workflow.
 
+## Engrave spacing ruler
+
+The [spacing ruler](COMMAND_INDEX.md#spacing-ruler) operates on the final automatic fit. After the rhythmic springs and optical corrections settle, a shared offset at time *t* moves the column for all staves in the slice. Time-anchored marks follow it. Automatic voice displacements and the individual event offset then determine the note position. Manual changes do not rewrite durations, alter membership in a voice or change the barline coordinates. A centered full-bar rest retains its own placement rule.
+
+A column edit is an override keyed by local tick. Inserting different music at that time reuses the adjustment. Reset it with Home on the tick or `COL 0`. RSP can recalculate clearance for individual event edits. It preserves the independent column adjustment.
+
 ## Workflow update, 11 December 2026
 
 The owner proposes calculating spacing by default when Input is committed and the user proceeds to Engrave, and making the same operation available as an explicit respacing command in Engrave. Individual cosmetic offsets should survive respacing separately from nominal spacing positions. The spacing workflow above remains authoritative; timing does not settle its open algorithmic questions. See [WORKFLOW_AND_INPUT.md](WORKFLOW_AND_INPUT.md) for system setup, input, editing and assembly details.
