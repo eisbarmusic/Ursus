@@ -1930,6 +1930,9 @@ static int testDotEditing(HWND win){
     result=testLabelZoom();if(result)return result;
     result=testRuler(win);if(result)return result;
     result=testStudy(win);if(result)return result;
+    for(int split=0;split<=1;split++){
+        result=testArrivals(win,split);if(result)return result;
+    }
     return testPrelude(win);
 }
 static int testChordSelection(HWND win){

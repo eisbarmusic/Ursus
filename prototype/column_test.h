@@ -1,3 +1,38 @@
+/* Simultaneous native and incoming voices, including an arrival via
+   each member of the destination pair. Alternate whole and split chords. */
+static int testArrivals(HWND win,int split){
+    clearSlices();cfg=initial;cfg.count=4;cfg.bars=2;cfg.gap=140;
+    cfg.pair[0]=cfg.pair[2]=1;cfg.bass[2]=cfg.bass[3]=C_BA;
+    cfg.line=1;cfg.group=1;cfg.layers[0]=(Group){0,3,1};
+    cfg.join[0]=cfg.join[1]=cfg.join[2]=1;reset();
+    for(int i=0;i<8;i++){
+        int t=i*512;
+        Event *top=&s.notes[0][t],*low=&s.notes[1][t],*incoming=&s.notes[2][t],*bass=&s.notes[3][t];
+        top->dur=low->dur=incoming->dur=bass->dur=512;
+        top->n=low->n=incoming->n=bass->n=1;
+        top->stem=1;low->stem=i<4?1:-1;incoming->stem=i&1?1:-1;bass->stem=-1;
+        top->p[0]=36-i%3;low->p[0]=i<4?29+i:35-i%2;bass->p[0]=19+i%4;
+        incoming->p[0]=33+i%4;incoming->display[0]=-2+i%2;
+        if(split){
+            incoming->n=2;incoming->p[1]=24+i%3;
+            if(i%3==0){top->n=2;top->p[1]=top->p[0]+1;top->accidental[1]=0xe262;}
+        }
+        if(i%2==0){low->accidental[0]=0xe260;incoming->accidental[0]=0xe261;}
+        if(i%4==2)top->cue=1;
+    }
+    preview();s.staff=s.t=0;focusAt(0);zoom=10;panX=scrollY=follow=0;
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(!glyphErrors&&merged(1)&&merged(3));
+    for(int t=0;t<4096;t+=512){
+        CHECK(memberStaff(2,s.notes[2]+t,0)==0);
+        CHECK(rhythmX[0][t]==rhythmX[2][t]&&rhythmX[1][t]==rhythmX[3][t]);
+        for(int a=0;a<3;a++)for(int b=0;b<a;b++){
+            int distance=stemDistance(a,b,t,stemPointsUp(a,t),stemPointsUp(b,t));
+            CHECK(magnitude(xpos[a][t]-xpos[b][t])>=magnitude(distance));
+        }
+    }
+    return 0;
+}
 /* Exercise mouse, keyboard, command entry, history and slice persistence
    against simultaneous attacks. Test offsets relative to the automatic fit. */
 static int testRuler(HWND win){

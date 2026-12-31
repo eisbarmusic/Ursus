@@ -22,6 +22,7 @@ static int testCapacity(void){
     clearSlices();return 0;
 }
 /* Temporary monochrome proof from the Windows print path for review. */
+static int testArrivals(HWND win,int split);
 static void studyProof(HWND win){
     static char row[600000];
     const char *alphabet="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -47,6 +48,10 @@ static void studyProof(HWND win){
             MapWindowPoints(NULL,win,(POINT *)&q.rcItem,2);drawCommandRow(&q);
         }
         dc=oldDC;
+        for(int split=0;split<=1;split++){
+            if(testArrivals(win,split))break;
+            outputMusic(dest,1,1,110,900+split*420);
+        }
         GdiFlush();
         int n=0;
         for(int y=0;y<1700;y++){
@@ -54,7 +59,7 @@ static void studyProof(HWND win){
             row[n++]=alphabet[y>>6];row[n++]=alphabet[y&63];
             int dark=0;
             for(int x=0;x<=1200;x++){
-                int ink=x<1200&&(pixels[1200*y+x]&255)<160;
+                int ink=x<1200&&((pixels[1200*y+x]>>8)&255)<178;
                 if(ink!=dark){row[n++]=alphabet[x>>6];row[n++]=alphabet[x&63];dark=ink;}
             }
             if(n==start+3)n=start;

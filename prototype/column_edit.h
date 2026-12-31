@@ -112,7 +112,7 @@ static void drawColumns(int right,int bottom){
        disambiguate coincident and routed voices. */
     for(int a=0;a<cfg.count;a++)if(columnEvent(a,s.t)&&draft.notes[a][s.t].dur){
         int x=scoreX(xpos[a][s.t]);
-        int y=hitY[a]+(merged(a)?1:-1)*(scorePixels(scaled(a,25))+9);
+        int y=hitY[a]+(merged(a)?1:-1)*(scorePixels(scaled(a,45))+9);
         int active=columnPart&&s.staff==a;
         if(x<LEFT_PANEL-10||x>right+10||y<top+25||y>=bottom)continue;
         columnHits[columnCount++]=(ColumnGrip){x,y,a,s.t,1};

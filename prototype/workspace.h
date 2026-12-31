@@ -194,9 +194,14 @@ static int groupY[COUNT_OF(groups)],folded[COUNT_OF(groups)];
 #define ROW 20
 static HWND paletteScroll;
 static int firstRow[9],shownHeight,shownRow,scrollWidth;
-static void paletteLabel(char *out,ToolButton *b){
+static int paletteLabel(char *out,ToolButton *b){
     const char *name=b->caption,*code=b->shortcut;
     switch(b->id){
+    case 519:name="Neglect";break;
+    case 933:name="Strings";break;
+    case 951:name="Above";break;
+    case 952:name="Below";break;
+    case 953:name="Home";break;
     case 600:name="System";break;
     case 606:name="Bars";break;
     case 604:name="Meter";break;
@@ -223,7 +228,7 @@ static void paletteLabel(char *out,ToolButton *b){
     int i=lstrlenA(name);
     if(*code)out[i++]=' ';
     while(i<17-lstrlenA(code))out[i++]=' ';
-    lstrcpyA(out+i,code);
+    lstrcpyA(out+i,code);return i;
 }
 static int createControls(HWND win,HINSTANCE inst){
     paletteScroll=CreateWindowA("SCROLLBAR","",WS_CHILD|SBS_VERT,0,0,1,1,win,NULL,inst,NULL);
@@ -277,12 +282,10 @@ static int drawCommandRow(const DRAWITEMSTRUCT *d){
     int fg=disabled?COLOR_GRAYTEXT:active?COLOR_HIGHLIGHTTEXT:COLOR_BTNTEXT;
     FillRect(d->hDC,&d->rcItem,GetSysColorBrush(bg));
     SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,GetSysColor(fg));
-    char title[64];paletteLabel(title,b);
+    char title[64];int split=paletteLabel(title,b);
     RECT r=d->rcItem;r.left+=3;r.right-=2;
     SelectObject(d->hDC,paletteFont);
-    int split=lstrlenA(title);
-    while(split&&title[split-1]!=' ')split--;
-    if(split&&title[split]&&*b->shortcut){
+    if(split&&title[split]){
         SIZE extent;GetTextExtentPoint32A(d->hDC,title+split,lstrlenA(title+split),&extent);
         DrawTextA(d->hDC,title+split,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_RIGHT|DT_NOPREFIX);
         title[split-1]=0;r.right-=extent.cx+5;
