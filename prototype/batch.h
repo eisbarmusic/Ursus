@@ -1,6 +1,6 @@
 /* A single history slot swaps all changes made by one range command.
    Store just the active staff, and the marks needed on either side. */
-typedef struct {int a,count,len,clef,ras,gap;StaffEdits edits;Event events[1];} Batch;
+typedef struct {int a,count,len,clef,ras,gap,positionOnly;StaffEdits edits;Event events[1];} Batch;
 /* The key handler enables merging only for repeated nudges of one target. */
 static int mergeNudge;
 static int saveBatch(int a){
@@ -13,6 +13,13 @@ static int saveBatch(int a){
     CopyMemory(b->events,(s.preview?draft.notes[a]:s.notes[a]),len*sizeof(Event));
     CopyMemory(b->events+len,marks,nmarks*sizeof(Mark));
     int slot=head;saveAt(a,s.t);batchHistory[slot]=b;
+    return 1;
+}
+/* Dragging an onset is a graphical edit. Undoing it must not also
+   respace all the other manual edits in the system. */
+static int savePositionBatch(int a){
+    if(!saveBatch(a))return 0;
+    if(!mergeNudge)batchHistory[(head+63)%64]->positionOnly=1;
     return 1;
 }
 static void swapBatch(int slot){
@@ -30,7 +37,7 @@ static void swapBatch(int slot){
     for(int i=0;i<max(b->count,nmarks);i++){tmp=marks[i];marks[i]=stored[i];stored[i]=tmp;}
     int n=nmarks;nmarks=b->count;b->count=n;
     selected=editA=-1;noteFocus=1;cancelSpan();
-    if(s.preview){CopyMemory(&s,&draft,sizeof s);preview();}
+    if(s.preview){CopyMemory(&s,&draft,sizeof s);fillPreview(!b->positionOnly);}
 }
 static void mirrorMark(Mark *m){
     m->side*=-1;

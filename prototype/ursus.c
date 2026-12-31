@@ -1701,7 +1701,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 if(e->dur&&draft.notes[s.staff][s.t].dur){
                     int step=grid?grid:4;
                     int x=wp==VK_HOME?0:e->xOffset+(wp==VK_LEFT?-step:step);
-                    if(x!=e->xOffset&&magnitude(x)<=3200&&saveBatch(s.staff)){
+                    if(x!=e->xOffset&&magnitude(x)<=3200&&savePositionBatch(s.staff)){
                         e->xOffset=x;draft.notes[s.staff][s.t].xOffset=x;
                         notice="Onset shifted   RSP to respace   Home to reset";
                     }

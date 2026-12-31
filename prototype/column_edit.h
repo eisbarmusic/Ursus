@@ -14,7 +14,7 @@ static int setSpacingX(int a,int t,int part,int value){
         Event *src=draft.notes[a]+t;
         if(!src->dur)return 0;
         if(src->xOffset==value)return 1;
-        if(!saveBatch(a))return 0;
+        if(!savePositionBatch(a))return 0;
         src->xOffset=s.notes[a][t].xOffset=value;
     }else{
         StaffRef ref={t,0,SC_COLUMN,0};
@@ -23,7 +23,7 @@ static int setSpacingX(int a,int t,int part,int value){
         if(i<0&&staffEdits.count>=COUNT_OF(staffEdits.item)){
             notice="Staff and column edit limit reached.";return 0;
         }
-        if(!saveBatch(a))return 0;
+        if(!savePositionBatch(a))return 0;
         if(!value)staffEdits.item[i]=staffEdits.item[--staffEdits.count];
         else{
             if(i<0)i=staffEdits.count++;

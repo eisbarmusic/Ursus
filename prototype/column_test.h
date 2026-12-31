@@ -33,7 +33,8 @@ static int testRuler(HWND win){
     SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(columnOffset(0)==40);
     SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(columnOffset(0)==20);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
-    CHECK(rhythmX[1][0]==base+5&&xpos[1][0]==base&&xpos[0][0]==base+5);
+    CHECK(rhythmX[1][0]==base+5);
+    CHECK(xpos[1][0]==base&&xpos[0][0]==base+5);
     CHECK(adjacentColumn(0,1)&&s.t==512&&adjacentColumn(s.t,-1)&&!s.t);
     CHECK(!setSpacingX(0,0,0,3201)&&!setSpacingX(0,45,0,80));
     switchWorkspace(win,VK_F3);CHECK(!columnMode&&columnOffset(0)==20);
