@@ -458,17 +458,9 @@ static void nudgeMark(int dx,int dy,int mirror){
 }
 static void moveOnGrid(int dx,int dy,int mirror){
     Mark *m=marks+selected;
-    int j=handle==5?1:!handle&&m->kind<=TIE?2:!handle&&(wedge(m->kind)||linear(m->kind))?1:handle;
-    POINT pos=bases[selected][j];
-    if(m->kind==STAFFLABEL)pos=(POINT){0,0};
-    pos.x+=m->delta[0].x;pos.y+=m->delta[0].y;
-    if(ottava(m)&&j<3){pos.x+=m->delta[4].x;pos.y+=m->delta[4].y;}
-    if(j){pos.x+=m->delta[j].x;pos.y+=m->delta[j].y;}
-    if(grid&&(dx||dy)){
-        if(dx||m->kind!=STAFFLABEL)dx=snapUnit(pos.x+dx,grid)-pos.x;
-        if(dy||m->kind!=STAFFLABEL)dy=snapUnit(pos.y+dy,grid)-pos.y;
-    }
-    nudgeMark(dx,dy,mirror);
+    int j=handle==5?0:!handle&&m->kind<=TIE?2:handle;
+    POINT pos=m->delta[j];
+    nudgeMark(gridMove(pos.x,dx)-pos.x,gridMove(pos.y,dy)-pos.y,mirror);
 }
 static int markKey(int k,int shift){
     if(selected<0||setup)return 0;

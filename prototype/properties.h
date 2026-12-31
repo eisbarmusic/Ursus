@@ -5,6 +5,7 @@ static int textInRange(Mark *m){
 }
 static int moveLabels(int align,int dx,int dy){
     if(!ranged()||!s.preview){notice="Select a text range in Engrave.";return 0;}
+    dx=snapUnit(dx,grid);dy=snapUnit(dy,grid);
     int first=-1;
     for(int i=0;i<nmarks;i++)if(textInRange(marks+i)&&(first<0||marks[i].t<marks[first].t))first=i;
     if(first<0){notice="No text in range.";return 0;}
@@ -104,6 +105,13 @@ static int readTarget(Properties *p){
     char *q=p->desc;while(*q&&*q!='|')q++;*q=0;return 1;
 }
 static int applyTarget(Properties p,int x,int y,int side,int cue,int kind,int opening,int mirror,Properties *edit){
+    int unit=grid;
+    if(unit&&p.type==PT_BEAM&&unit%2)unit*=2;
+    if(x!=p.x)x=snapUnit(x,unit);
+    if(y!=p.y){
+        if(unit&&p.type==PT_NOTE&&!p.g&&!s.notes[p.a][p.t].n)unit=max(unit,20);
+        y=snapUnit(y,unit);
+    }
     if(p.g){
         Event *host=&s.notes[p.a][p.t];int j=p.g-1,owner=graceOwner(host,j);
         if(j>=host->countGrace||magnitude(x)>120||magnitude(y)>120)return 0;

@@ -858,6 +858,7 @@ static void restEdit(int step,int mode){
     }
     Event *e=&s.notes[s.staff][s.t];
     if(!e->dur||(e->n&&step)||editA>=0||signStaff>=0){notice="Select an event or mark.";return;}
+    if(step&&grid==40)step=gridArrow(e->restSteps*20,step,20)/20-e->restSteps;
     if(step&&(!s.preview||magnitude(e->restSteps+step)>64))return;
     if(!saveBatch(s.staff))return;
     if(step)e->restSteps+=step;
@@ -1312,12 +1313,12 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         return 0;
     case WM_MOUSEMOVE:
         if(dotDragging){
-            dotPreview=limitSign(dotOrigin+dragDelta(dotA,(short)LOWORD(lp)-dotStart));
+            dotPreview=limitSign(gridMove(dotOrigin,dragUnits(dotA,(short)LOWORD(lp)-dotStart)));
             InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(staffDrag){staffMotion((short)LOWORD(lp),(short)HIWORD(lp),0);InvalidateRect(win,NULL,FALSE);return 0;}
         if(signDragging&&signStaff>=0){
-            signPreview=limitSign(signOrigin+dragDelta(signStaff,(short)LOWORD(lp)-signStart));
+            signPreview=limitSign(gridMove(signOrigin,dragUnits(signStaff,(short)LOWORD(lp)-signStart)));
             InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(panning){
@@ -1335,7 +1336,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 dragUnits(mouseMark.a,(short)HIWORD(lp)-mouseStart.y),wp&MK_SHIFT);
             InvalidateRect(win,NULL,FALSE);
         }else if(dragging&&s.preview&&editA>=0){
-            if(virtualHandle())beamDragX=max(-120,min(120,s.notes[editA][editT].beamReach+dragDelta(editA,(short)LOWORD(lp)-beamMouseX)));
+            if(virtualHandle())beamDragX=max(-120,min(120,gridMove(s.notes[editA][editT].beamReach,dragUnits(editA,(short)LOWORD(lp)-beamMouseX))));
             adjustBeam(originL,originR,MulDiv(dragDelta(editA,(short)HIWORD(lp)-originY),1,2));
             InvalidateRect(win,NULL,FALSE);
         }
@@ -1343,17 +1344,17 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     case WM_LBUTTONUP:
         if(dotDragging){
             dotDragging=0;
-            setDotOffset(dotA,dotT,dotG,limitSign(dotOrigin+dragDelta(dotA,(short)LOWORD(lp)-dotStart)));
+            setDotOffset(dotA,dotT,dotG,limitSign(gridMove(dotOrigin,dragUnits(dotA,(short)LOWORD(lp)-dotStart))));
             ReleaseCapture();InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(staffDrag){staffMotion((short)LOWORD(lp),(short)HIWORD(lp),1);ReleaseCapture();InvalidateRect(win,NULL,FALSE);return 0;}
         if(signDragging&&signStaff>=0){
             signDragging=0;
-            storeSign(signOrigin+dragDelta(signStaff,(short)LOWORD(lp)-signStart));
+            storeSign(gridMove(signOrigin,dragUnits(signStaff,(short)LOWORD(lp)-signStart)));
             ReleaseCapture();InvalidateRect(win,NULL,FALSE);return 0;
         }
         if(dragging&&s.preview&&editA>=0){
-            if(virtualHandle())beamDragX=max(-120,min(120,s.notes[editA][editT].beamReach+dragDelta(editA,(short)LOWORD(lp)-beamMouseX)));
+            if(virtualHandle())beamDragX=max(-120,min(120,gridMove(s.notes[editA][editT].beamReach,dragUnits(editA,(short)LOWORD(lp)-beamMouseX))));
             adjustBeam(originL,originR,MulDiv(dragDelta(editA,(short)HIWORD(lp)-originY),1,2));
             commitBeamPosition();dragging=0;ReleaseCapture();InvalidateRect(win,NULL,FALSE);return 0;
         }
@@ -1684,7 +1685,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                     Event *e=&s.notes[s.staff][s.t];int j=graceAt()-1;
                     int stem=wp==VK_UP||wp==VK_DOWN||(wp==VK_HOME&&GetKeyState(VK_CONTROL)<0);
                     signed char *v=stem?&e->small[j].tip:&e->small[j].x;
-                    int d=wp==VK_HOME?0:*v+(wp==VK_UP||wp==VK_LEFT?-1:1)*(grid?grid:4);
+                    int d=wp==VK_HOME?0:gridArrow(*v,wp==VK_UP||wp==VK_LEFT?-1:1,4);
                     int owner=graceOwner(e,j);
                     if(stem&&owner>=0&&j!=owner&&j!=e->small[owner].end)notice="Move the beam at either end.";
                     else if(d>=-120&&d<=120&&saveBatch(s.staff)){*v=d;syncGrace();}
@@ -1699,8 +1700,7 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                (wp==VK_HOME||((wp==VK_LEFT||wp==VK_RIGHT)&&GetKeyState(VK_CONTROL)<0))){
                 Event *e=&s.notes[s.staff][s.t];
                 if(e->dur&&draft.notes[s.staff][s.t].dur){
-                    int step=grid?grid:4;
-                    int x=wp==VK_HOME?0:e->xOffset+(wp==VK_LEFT?-step:step);
+                    int x=wp==VK_HOME?0:gridArrow(e->xOffset,wp==VK_LEFT?-1:1,4);
                     if(x!=e->xOffset&&magnitude(x)<=3200&&savePositionBatch(s.staff)){
                         e->xOffset=x;draft.notes[s.staff][s.t].xOffset=x;
                         notice="Onset shifted   RSP to respace   Home to reset";
@@ -2630,7 +2630,7 @@ static int test(HWND win){
         CHECK(!(bases[j][k].x%10)&&!(bases[j][k].y%10));
     grid=0;moveOnGrid(3,-7,0);CHECK(marks[5].delta[0].y==-7);
     grid=10;moveOnGrid(10,0,0);
-    CHECK(marks[5].delta[0].x==10&&marks[5].delta[0].y==-10);
+    CHECK(marks[5].delta[0].x==10&&marks[5].delta[0].y==-7);
     cfg=initial;reset();s.staff=0;
     for(int i=0;i<2;i++){
         key(VK_TAB,0);
@@ -2728,7 +2728,7 @@ static int test(HWND win){
     }
     line(win,"ACC");CHECK(marks[nmarks-1].startGrace==2);selectMark(-1);
     focusAt(2);static Properties gp;CHECK(readTarget(&gp)&&gp.g==2&&gp.pitch==30);
-    CHECK(applyTarget(gp,8,0,1,1,0,0,0,&gp)&&a->small[1].x==8&&a->grace[1].cue&&!a->cue);
+    CHECK(applyTarget(gp,8,0,1,1,0,0,0,&gp)&&a->small[1].x==10&&a->grace[1].cue&&!a->cue);
     CHECK(readTarget(&gp)&&gp.slash);
     static Properties noSlash;noSlash=gp;noSlash.slash=0;
     CHECK(applyTarget(gp,8,0,1,1,0,0,0,&noSlash)&&!a->grace[0].slash&&!a->grace[2].slash);
@@ -2842,7 +2842,7 @@ static int test(HWND win){
     CHECK(applyTarget(props17,5,-10,props17.side,1,FLAT,48,0,&changed17));
     CHECK(marks[0].hidden&&marks[0].kind==FLAT&&marks[0].delta[0].y==-10);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path));
-    CHECK(openProject(path)&&DeleteFileW(path)&&marks[0].hidden&&marks[0].cue&&marks[0].delta[0].x==5);
+    CHECK(openProject(path)&&DeleteFileW(path)&&marks[0].hidden&&marks[0].cue&&marks[0].delta[0].x==10);
     key(VK_SPACE,0);CHECK(a[0].beamEnd==512&&marks[0].end==512&&marks[0].delta[0].y==-10);
     cfg=initial;reset();beginSetup(win);
     SendMessageA(cmdLog,LB_RESETCONTENT,0,0);
@@ -3809,7 +3809,7 @@ static int test(HWND win){
     gridFocus=0;
     CHECK(setCell(P_WIDTH,212)&&setCell(P_TARGET+6,0)&&!(marks->targets&MASK_BEAM));
     CHECK(setCell(P_WIDTH,0)&&tapeSize(marks).x==4*tapeWidth);
-    CHECK(setCell(P_WIDTH,212)&&tapeSize(marks).x==212);
+    CHECK(setCell(P_WIDTH,212)&&tapeSize(marks).x==210);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
     int heightCell=0;while(heightCell<cellCount&&cells[heightCell].id!=P_HEIGHT)heightCell++;
     CHECK(heightCell<cellCount);openCell(win,heightCell);SetWindowTextA(cellText,"1.75");closeCell(win,1);
@@ -3817,10 +3817,10 @@ static int test(HWND win){
     {
         static Mark sample;sample=*marks;POINT origin=sample.delta[0];
         resizeBox(&sample,BOX_LEFT,12,8);resizeBox(&sample,BOX_TOP,12,8);
-        CHECK(sample.delta[0].x==origin.x+12&&sample.delta[0].y==origin.y+8);
-        CHECK(tapeSize(&sample).x==200&&tapeSize(&sample).y==62);
+        CHECK(sample.delta[0].x==origin.x+10&&sample.delta[0].y==origin.y+10);
+        CHECK(tapeSize(&sample).x==200&&tapeSize(&sample).y==60);
         resizeBox(&sample,BOX_RIGHT,12,8);resizeBox(&sample,BOX_BOTTOM,12,8);
-        CHECK(tapeSize(&sample).x==212&&tapeSize(&sample).y==70);
+        CHECK(tapeSize(&sample).x==210&&tapeSize(&sample).y==70);
     }
     HWND choices=CreateWindowA("LISTBOX","",WS_CHILD|LBS_MULTIPLESEL,0,0,1,1,win,NULL,GetModuleHandleA(NULL),NULL);
     CHECK(choices);listTargets(choices,3);CHECK(SendMessageA(choices,LB_GETCOUNT,0,0)==4);DestroyWindow(choices);
@@ -3846,7 +3846,7 @@ static int test(HWND win){
         CHECK(!ghost&&!tapeCount&&markVisible[0]);
     }
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&openProject(path)&&DeleteFileW(path));
-    CHECK(nmarks==1&&marks->kind==TAPE&&!covers(marks,picked)&&marks->delta[1].x==212&&a->hidden&&a->beamHidden&&a->weightOverride==6);
+    CHECK(nmarks==1&&marks->kind==TAPE&&!covers(marks,picked)&&marks->delta[1].x==210&&a->hidden&&a->beamHidden&&a->weightOverride==6);
     for(int i=0;i<3;i++){
         int formats[]={OUT_PDF,OUT_SVG,OUT_EPS};
         CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,formats[i],1)&&DeleteFileW(path));

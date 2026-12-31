@@ -114,8 +114,8 @@ static int storeStaff(int x,int y,int hide){
     return storeComponent(x,y,hide,staffValue(&staffEdits,staffChoice).exempt);
 }
 static void staffMotion(int x,int y,int commit){
-    staffPreview.x=limitSign(staffOrigin.x+dragDelta(staffChoice.a,x-staffDown.x));
-    staffPreview.y=limitSign(staffOrigin.y+dragDelta(staffChoice.a,y-staffDown.y));
+    staffPreview.x=limitSign(gridMove(staffOrigin.x,dragUnits(staffChoice.a,x-staffDown.x)));
+    staffPreview.y=limitSign(gridMove(staffOrigin.y,dragUnits(staffChoice.a,y-staffDown.y)));
     if(commit){
         staffDrag=0;
         storeStaff(staffPreview.x,staffPreview.y,staffOrigin.hidden);
@@ -124,7 +124,7 @@ static void staffMotion(int x,int y,int commit){
 static int staffKey(int k,int shift){
     if(!staffActive())return 0;
     StaffOffset q=staffLive(staffChoice);
-    int step=grid?grid:4;
+
     if(k==VK_TAB){
         StaffRef group=wholeStaffRef(staffChoice),parts[17];parts[0]=group;
         int n=1,j=0;
@@ -139,10 +139,10 @@ static int staffKey(int k,int shift){
     if(k==VK_ESCAPE||k==VK_RETURN){dropStaffChoice();noteFocus=1;notice="";return 1;}
     if((staffChoice.kind==SC_LINES||staffChoice.kind==SC_SYSTEM)&&k!='H'&&k!=VK_DELETE)return 0;
     if(k==VK_HOME)q.x=q.y=0;
-    else if(k==VK_LEFT)q.x-=step;
-    else if(k==VK_RIGHT)q.x+=step;
-    else if(k==VK_UP)q.y-=step;
-    else if(k==VK_DOWN)q.y+=step;
+    else if(k==VK_LEFT)q.x=gridArrow(q.x,-1,4);
+    else if(k==VK_RIGHT)q.x=gridArrow(q.x,+1,4);
+    else if(k==VK_UP)q.y=gridArrow(q.y,-1,4);
+    else if(k==VK_DOWN)q.y=gridArrow(q.y,+1,4);
     else if(k==VK_DELETE)q.hidden=1;
     else if(k=='H')q.hidden=!q.hidden;
     else return 0;

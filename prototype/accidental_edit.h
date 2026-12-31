@@ -87,8 +87,7 @@ static int signKey(int k,int shift){
     }
     if(signStaff<0)return 0;
     if(k==VK_LEFT||k==VK_RIGHT){
-        int step=grid?grid:4;
-        storeSign(signOffset(signStaff,signTimeIndex,signMember)+(k==VK_LEFT?-step:step));
+        storeSign(gridArrow(signOffset(signStaff,signTimeIndex,signMember),k==VK_LEFT?-1:1,4));
     }else if(k==VK_HOME)storeSign(0);
     else if(k==VK_ESCAPE||k==VK_RETURN){signStaff=-1;noteFocus=1;notice="";}
     else if(k==VK_UP||k==VK_DOWN)return 1;
@@ -171,8 +170,8 @@ static int dotKey(int k){
     if(dotA<0)return 0;
     if(dotActive(dotA,dotT,dotG)){
         if(k==VK_LEFT||k==VK_RIGHT||k==VK_HOME){
-            int step=grid?grid:4,x=s.notes[dotA][dotT].dotX[dotG];
-            setDotOffset(dotA,dotT,dotG,k==VK_HOME?0:limitSign(x+(k==VK_LEFT?-step:step)));
+            int x=s.notes[dotA][dotT].dotX[dotG];
+            setDotOffset(dotA,dotT,dotG,k==VK_HOME?0:limitSign(gridArrow(x,k==VK_LEFT?-1:1,4)));
             return 1;
         }
         if(k==VK_ESCAPE||k==VK_RETURN){dotA=-1;notice="";return 1;}

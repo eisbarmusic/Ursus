@@ -65,8 +65,12 @@ static int hitBeam(int x,int y){
 }
 static void adjustBeam(int left,int right,int delta){
 
-    if(editSide!=2)editL=max(-80,min(80,left+delta));
-    if(editSide!=1)editR=max(-80,min(80,right+delta));
+    /* Beam endpoints are stored in twentieths. Use the nearest
+       representable multiple of the grid for the finer eighth-space step. */
+    int step=grid%2?grid:grid/2;
+    if(!delta)return;
+    if(editSide!=2)editL=max(-80,min(80,snapUnit(left+delta,step)));
+    if(editSide!=1)editR=max(-80,min(80,snapUnit(right+delta,step)));
 }
 static void commitBeamPosition(void){
     if(editA<0||!s.preview)return;
@@ -95,7 +99,7 @@ static int editBeamKey(int k,int shift){
         Event *owner=&s.notes[editA][editT];
         if(owner->beamEdge&&editSide==(owner->beamEdge<0?1:2)){
             if(saveBatch(editA)){
-                owner->beamReach=max(-120,min(120,owner->beamReach+(k==VK_LEFT?-1:1)*(shift?40:10)));
+                owner->beamReach=max(-120,min(120,gridMove(owner->beamReach,(k==VK_LEFT?-1:1)*(shift?40:grid?grid:10))));
                 draft.notes[editA][editT]=*owner;
             }
             return 1;
@@ -111,7 +115,7 @@ static int editBeamKey(int k,int shift){
     if(k==VK_TAB)editSide=(editSide+(shift?2:1))%3;
     else if(k==VK_UP||k==VK_DOWN){
         int step=k==VK_UP?-1:1;
-        adjustBeam(editL,editR,step*(shift?10:grid?(grid+1)/2:2));
+        adjustBeam(editL,editR,step*(grid?max(shift?10:0,grid%2?grid:grid/2):shift?10:2));
         if(editSide!=2)editL=snapOffset(editL,autoL,step);
         if(editSide!=1)editR=snapOffset(editR,autoR,step);
         commitBeamPosition();

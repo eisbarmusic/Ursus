@@ -174,6 +174,7 @@ static int setCell(int id,int v){
        !s.notes[current.a][current.t].barRest&&s.notes[current.a][current.t].hidden!=NEGLECT)
         return setSpacingX(current.a,current.t,1,v);
     if(id==P_COLUMN)return current.type==PT_NOTE&&setSpacingX(current.a,current.t,0,v);
+    if(id==P_DOT_X||id==P_REACH||id==P_SHIFT_X||id==P_SHIFT_Y)v=snapUnit(v,grid);
     if(id==P_DOT_X)return current.type==PT_NOTE&&setDotOffset(current.a,current.t,current.g,v);
     if(id==P_PICKED)return chordStaff==s.staff&&v>=0&&v<cfg.count&&routeSelection(v,0);
     if(id==P_PICKED_SIGN){
@@ -206,7 +207,7 @@ static int setCell(int id,int v){
         if(id==P_TUPLE_X||id==P_TUPLE_Y){
             Event orig=*e;
             int d=v-tupleOffset(e,tupleInner,2*tuplePart+(id==P_TUPLE_Y));
-            tupleMove(e,&orig,id==P_TUPLE_X?d:0,id==P_TUPLE_Y?d:0,0,0);
+            tupleMove(e,&orig,id==P_TUPLE_X?d:0,id==P_TUPLE_Y?d:0,1,0);
         }else if(id==P_TUPLE_FREE)e->tupleExempt=(e->tupleExempt&~(1<<tupleInner))|(v<<tupleInner);
         else e->tupletHidden=(e->tupletHidden&~(1<<tupleInner))|(v<<tupleInner);
         draft.notes[tupleStaff][tupleTick]=*e;return 1;
@@ -249,6 +250,7 @@ static int setCell(int id,int v){
         if(!saveBatch(p.a))return 0;
         Mark *m=marks+selected;unsigned bit=id==P_WIDTH||id==P_DASH?AUTO_FIRST:AUTO_SECOND;
         if(!v){m->inherit|=bit;return 1;}
+        if(grid&&(id==P_WIDTH||id==P_HEIGHT))v=max(grid,snapUnit(v,grid));
         m->inherit&=~bit;
         if(id==P_WIDTH)m->delta[1].x=v;else if(id==P_HEIGHT)m->delta[1].y=v;
         else if(id==P_DASH)m->line.dash=v;else m->line.gap=v;

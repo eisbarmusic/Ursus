@@ -71,8 +71,11 @@ static int testRuler(HWND win){
     SendMessageA(win,WM_KEYDOWN,VK_RIGHT,0);CHECK(s.notes[0]->xOffset==10&&!s.notes[1]->xOffset);
     SendMessageA(win,WM_KEYDOWN,VK_HOME,0);CHECK(columnOffset(0)==40&&!s.notes[0]->xOffset);
     SendMessageA(win,WM_KEYDOWN,VK_TAB,0);CHECK(columnPart&&s.staff==1);
+    grid=0;line(win,"XOF -0.425");CHECK(draft.notes[1]->xOffset==-17);
+    grid=10;line(win,"XOF -0.425");CHECK(draft.notes[1]->xOffset==-17);
+    line(win,"XOF -0.475");CHECK(draft.notes[1]->xOffset==-20);
     line(win,"XOF -0.5");CHECK(draft.notes[1]->xOffset==-20);
-    line(win,"COL 0.5");CHECK(columnOffset(0)==20&&!columnPart);
+    line(win,"COL 0.525");CHECK(columnOffset(0)==20&&!columnPart);
     SendMessageA(win,WM_COMMAND,UNDO_EDIT,0);CHECK(columnOffset(0)==40);
     SendMessageA(win,WM_COMMAND,REDO_EDIT,0);CHECK(columnOffset(0)==20);
     InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);

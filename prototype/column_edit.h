@@ -19,6 +19,9 @@ static int columnEvent(int a,int t){
 }
 static int setSpacingX(int a,int t,int part,int value){
     if(!s.preview||setup||assembly||!columnEvent(a,t)||value< -3200||value>3200)return 0;
+    int prior=part?s.notes[a][t].xOffset:columnOffset(t);
+    if(prior==value)return 1;
+    value=snapUnit(value,grid);
     if(part){
         Event *src=draft.notes[a]+t;
         if(!src->dur)return 0;
@@ -147,7 +150,7 @@ static int columnInput(HWND win,UINT msg,WPARAM wp,LPARAM lp){
         }else if(msg==WM_LBUTTONUP||msg==WM_MOUSEMOVE){
             int dx=(short)LOWORD(lp)-columnStart;
             int d=MulDiv(dx,40*deviceRef(),zoom*(columnPart?staffSpace(s.staff):sliceSpace()));
-            if(grid)d=MulDiv(d,1,grid)*grid;
+            d=gridMove(columnBase,d)-columnBase;
             columnDelta=max(-3200,min(3200,columnBase+d))-columnBase;
             if(msg==WM_LBUTTONUP){
                 columnDrag=0;ReleaseCapture();
@@ -198,7 +201,7 @@ static int columnInput(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             else{
                 int event=columnPart||GetKeyState(VK_CONTROL)<0;
                 int pos=event?s.notes[s.staff][s.t].xOffset:columnOffset(s.t);
-                if(setSpacingX(s.staff,s.t,event,wp==VK_HOME?0:pos+d*(grid?grid:4)))
+                if(setSpacingX(s.staff,s.t,event,wp==VK_HOME?0:gridArrow(pos,d,4)))
                     focusColumn(s.staff,s.t,event);
             }
         }else return 0;

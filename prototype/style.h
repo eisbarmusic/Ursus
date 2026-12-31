@@ -28,6 +28,16 @@ static int runBalance=67,crossGap=6,interlockSigns=1;
 static WCHAR textFamily[LF_FACESIZE]=L"Times New Roman";
 static int textSize=10,tempoSize=12,expressionSize=10;
 static int snapUnit(int v,int step){return step?MulDiv(v,1,step)*step:v;}
+/* Snap the edited offset, never an untouched coordinate or a loaded score. */
+static int gridMove(int origin,int delta){
+    return delta?snapUnit(origin+delta,grid):origin;
+}
+static int gridArrow(int origin,int dir,int fallback){
+    if(!grid)return origin+dir*fallback;
+    int next=snapUnit(origin,grid);
+    return (next-origin)*dir>0?next:next+dir*grid;
+}
+static int gridFloor(int n){return grid?n-((n%grid+grid)%grid):n;}
 enum {HS_CHECK=-1,HS_RAS=-2,HS_INT=0,HS_SP=1,HS_FINE=2};
 typedef struct {
     int page;const WCHAR *key,*label;int kind,minVal,maxVal,initial,*live;

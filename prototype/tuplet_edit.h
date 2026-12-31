@@ -148,7 +148,7 @@ static int tupleInput(HWND win,UINT msg,WPARAM wp,LPARAM lp){
                 }else{
                 unsigned char *mode=tupleInner?(tuplePart?&e->innerMode:&e->innerHide):(tuplePart?&e->bracketMode:&e->hideNumber);
                 *mode=(*mode&TUP_FLIP)|(((*mode&3)==1)?(tuplePart?2:0):1); }}
-            }else tupleMove(e,e,d*((wp==VK_RIGHT)-(wp==VK_LEFT)),d*((wp==VK_DOWN)-(wp==VK_UP)),0,GetKeyState(VK_SHIFT)<0);
+            }else tupleMove(e,e,d*((wp==VK_RIGHT)-(wp==VK_LEFT)),d*((wp==VK_DOWN)-(wp==VK_UP)),1,GetKeyState(VK_SHIFT)<0);
             draft.notes[a][t]=*e;
         }else{tupleStaff=-1;return 0;}
     }

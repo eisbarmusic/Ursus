@@ -66,6 +66,12 @@ static void createTape(HWND win){
         m->delta[1]=(POINT){min(50000,max(1,boxUnits(r.right-r.left))),min(50000,max(1,boxUnits(r.bottom-r.top)))};
         m->inherit=0;
     }
+    if(grid){
+        POINT p=m->delta[0],size=tapeSize(m);
+        int x=gridFloor(p.x),y=gridFloor(p.y);
+        m->delta[0]=(POINT){x,y};
+        if(!m->inherit)m->delta[1]=(POINT){min(50000,-gridFloor(-p.x-size.x)-x),min(50000,-gridFloor(-p.y-size.y)-y)};
+    }
     boxEdge=0;tupleStaff=signStaff=-1;selectMark(nmarks++);
     notice="Tape   Drag green edges or interior   Tab selects edge   Arrows adjust";
 }
@@ -82,13 +88,16 @@ static int pickBoxEdge(RECT r,int x,int y){
 }
 static void resizeBox(Mark *m,int edge,int dx,int dy){
     POINT size=tapeSize(m);
+    int x=m->delta[0].x+(edge==BOX_RIGHT?size.x:0);
+    int y=m->delta[0].y+(edge==BOX_BOTTOM?size.y:0);
+    dx=gridMove(x,dx)-x;dy=gridMove(y,dy)-y;
     if(!edge){m->delta[0].x=boxLimit(m->delta[0].x+dx);m->delta[0].y=boxLimit(m->delta[0].y+dy);return;}
     int vert=edge<=BOX_RIGHT,d=vert?dx:dy,n=vert?size.x:size.y;
     if(!d)return;
     LONG *origin=vert?&m->delta[0].x:&m->delta[0].y;
     if(edge==BOX_LEFT||edge==BOX_TOP){
-        d=max(n-50000,min(n-1,d));d=boxLimit(*origin+d)-*origin;*origin+=d;n-=d;
-    }else n=max(1,min(50000,n+d));
+        d=max(n-50000,min(n-(grid?grid:1),d));d=boxLimit(*origin+d)-*origin;*origin+=d;n-=d;
+    }else n=max(grid?grid:1,min(50000,n+d));
     if(vert){m->delta[1].x=n;m->inherit&=~AUTO_FIRST;}
     else{m->delta[1].y=n;m->inherit&=~AUTO_SECOND;}
 }
@@ -131,7 +140,7 @@ static int boxMessage(HWND win,UINT msg,WPARAM wp,LPARAM lp){
     if(wp==VK_TAB)boxEdge=(boxEdge+(GetKeyState(VK_SHIFT)<0?4:1))%5;
     else if(wp==VK_ESCAPE&&boxEdge)boxEdge=0;
     else if(wp>=VK_LEFT&&wp<=VK_DOWN){
-        int step=GetKeyState(VK_SHIFT)<0?10:1;
+        int step=grid?grid*(GetKeyState(VK_SHIFT)<0?4:1):GetKeyState(VK_SHIFT)<0?10:1;
         Mark next=marks[selected];
         resizeBox(&next,boxEdge,step*((wp==VK_RIGHT)-(wp==VK_LEFT)),step*((wp==VK_DOWN)-(wp==VK_UP)));
         placeBox(marks+selected,next);

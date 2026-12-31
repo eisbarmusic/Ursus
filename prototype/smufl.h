@@ -435,8 +435,8 @@ static int nudgeStem(int key){
         notice="Select an unbeamed stem. Use F6 to adjust beams.";return 0;
     }
     Event *e=&s.notes[a][t];
-    int delta=(grid?grid:4)*(key==VK_UP?-1:1);
-    int v=key==VK_HOME?0:stemOffset(stemLength(e),stemPointsUp(a,t),e->stemY+delta);
+    int next=gridArrow(e->stemY,key==VK_UP?-1:1,4);
+    int v=key==VK_HOME?0:stemOffset(stemLength(e),stemPointsUp(a,t),next);
     if(v==e->stemY||magnitude(v)>320||!saveBatch(a))return 0;
     draft.notes[a][t].stemY=e->stemY=v;
     notice="Stem tip   Ctrl+Home to reset";return 1;
