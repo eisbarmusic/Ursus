@@ -102,13 +102,16 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     static SystemSpec spec;SystemSpec *c=&spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>24)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>25)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
        size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
        checksum(p,size)!=p->checksum)return 0;
     readSpec(p,c);
     if(p->version<12&&(c->count>LEGACY_STAVES||c->group>LEGACY_GROUPS))return 0;
-    if(p->version>=9&&!validStaffEdits((StaffEdits *)((BYTE *)p+size-sizeof(StaffEdits))))return 0;
+    if(p->version>=9){
+        StaffEdits *set=(StaffEdits *)((BYTE *)p+size-sizeof(StaffEdits));
+        if(!validStaffEdits(set)||(p->version<25&&hasColumnEdits(set)))return 0;
+    }
     if(c->count<1||c->count>STAVES||c->bars<1||c->bars>6||
        !validMeter(c->num,c->den)||c->group<0||c->group>GROUPS||
        c->keySig < -7||c->keySig>7||(unsigned)c->plate>5000||
@@ -271,6 +274,7 @@ static Project *packSlice(DWORD *bytes){
     if(neglect)version=22;
     if(routing)version=23;
     if(shiftedDots)version=24;
+    if(hasColumnEdits(&staffEdits))version=25;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;writeSpec(p,&cfg);

@@ -727,6 +727,14 @@ static void fitMusic(int left,int right,int openingFlex){
                 }
                 t=u;
             }
+        /* Keep manual column positions out of the automatic spacing pass.
+           Time anchors take this offset. Voice and event shifts come later. */
+        if(s.preview&&setup!=NEW_SYSTEM)for(int j=0;j<staffEdits.count;j++){
+            StaffOffset *q=staffEdits.item+j;
+            if(q->ref.kind!=SC_COLUMN)continue;
+            int t=q->ref.at;
+            for(int k=a;k<=last;k++)if(t<endOf(k))xpos[k][t]+=MulDiv(q->x,1,4);
+        }
         for(int k=a;k<=last;k++)CopyMemory(rhythmX[k],xpos[k],(limit+1)*sizeof(int));
         for(int k=a;k<=last;k++)
             for(int i=0;i<endOf(k);i++)if(s.notes[k][i].n)

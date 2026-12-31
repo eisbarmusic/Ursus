@@ -1,7 +1,7 @@
 /* A part of zero addresses the whole glyph group. Keys and meters use
    bar indices, small clefs use ticks. Courtesy items use a fixed slot
    so changing the number of real bars never changes their identity. */
-enum {SC_HEAD=1,SC_CLEF,SC_KEY,SC_TIME,SC_LAST,SC_BAR,SC_LINES,SC_BRACE,SC_SYSTEM,SC_NEXT=6};
+enum {SC_HEAD=1,SC_CLEF,SC_KEY,SC_TIME,SC_LAST,SC_BAR,SC_LINES,SC_BRACE,SC_SYSTEM,SC_COLUMN,SC_NEXT=6};
 typedef struct {unsigned short at;BYTE a,kind,part;} StaffRef;
 typedef struct {StaffRef ref;short x,y;BYTE hidden,exempt;} StaffOffset;
 typedef struct {int count;StaffOffset item[512];} StaffEdits;
@@ -21,14 +21,20 @@ static StaffOffset staffValue(const StaffEdits *set,StaffRef ref){
     if(i>=0)return set->item[i];
     StaffOffset zero={0};zero.ref=ref;return zero;
 }
+static int hasColumnEdits(const StaffEdits *set){
+    for(int i=0;i<set->count;i++)if(set->item[i].ref.kind==SC_COLUMN)return 1;
+    return 0;
+}
+static int columnOffset(int t){return staffValue(&staffEdits,(StaffRef){t,0,SC_COLUMN,0}).x;}
 static int validStaffEdits(const StaffEdits *set){
     if((unsigned)set->count>512)return 0;
     for(int i=0;i<set->count;i++){
         const StaffOffset *q=set->item+i;
         StaffRef r=q->ref;
-        if(r.kind<SC_HEAD||r.kind>SC_SYSTEM||r.a>=STAVES||q->hidden>NEGLECT||
+        if(r.kind<SC_HEAD||r.kind>SC_COLUMN||
+           (r.kind==SC_COLUMN&&(r.a||r.part||q->y||q->hidden||q->exempt||!q->x))||r.a>=STAVES||q->hidden>NEGLECT||
            r.part>(r.kind==SC_KEY?14:r.kind==SC_TIME?2:0)||
-           r.at>(r.kind==SC_BAR?6:r.kind==SC_BRACE?GROUPS-1:r.kind==SC_CLEF?LIMIT-1:r.kind==SC_KEY||r.kind==SC_TIME?SC_NEXT:0)||
+           r.at>(r.kind==SC_BAR?6:r.kind==SC_BRACE?GROUPS-1:(r.kind==SC_CLEF||r.kind==SC_COLUMN)?LIMIT-1:r.kind==SC_KEY||r.kind==SC_TIME?SC_NEXT:0)||
            q->x < -3200||q->x>3200||q->y < -3200||q->y>3200||staffIndex(set,r)!=i)return 0;
     }
     return 1;

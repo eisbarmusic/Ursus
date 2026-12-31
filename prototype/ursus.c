@@ -543,8 +543,9 @@ static void paintSystem(int origin,int topLine,int h){
             box(min(x1,x2)-pad,top,magnitude(x2-x1)+2*pad,bottom-top+1,RGB(195,220,255));
         }
     }
+    if(vectorMode)testStep(92001);
     prepareTapes(x,posY);
-    staffFrame(x,right,posY,cfg.line&&span);
+    staffFrame(x,right,posY,cfg.line&&span);if(vectorMode)testStep(92002);
     for(int i=0;i<cfg.group;i++){
         Group g=cfg.layers[i];
         int top=posY[g.top]-scaled(g.top,20),bottom=posY[g.bottom]+scaled(g.bottom,20),edge=x-offset[i];
@@ -575,6 +576,7 @@ static void paintSystem(int origin,int topLine,int h){
         staffEnd(groupDC);
     }
     for(int i=0;i<(setup?setupCount:nmarks);i++){
+        if(vectorMode)testStep(92003);
         Mark *m=setup?setupMarks+i:marks+i;if(m->kind!=STAFFLABEL||(m->hidden&&!shadows())||!m->rich.count||m->code>=cfg.count)continue;
         int a=m->a,b=m->code,edge=x+cfg.leftInset[a]-depth[a]-labelGap;
         for(int j=a+1;j<=b;j++)edge=min(edge,x+cfg.leftInset[j]-depth[j]-labelGap);
@@ -591,6 +593,7 @@ static void paintSystem(int origin,int topLine,int h){
         measureMark=i;ghost=m->hidden;WITH_INK(markKeyId(m),m->exempt)drawRichCentered(&m->rich,a,0,0,bounds+i,1);ghost=0;RestoreDC(dc,st);
         markVisible[i]=1;
     }
+    if(vectorMode)testStep(92004);
     for(int a=0;a<cfg.count;a++)hitY[a]=scoreY(posY[a]);
     for(int a=0;a<cfg.count;a++)if(assembly||routedStaff[a]||(posY[a]>-400&&posY[a]<h+400))
         drawStaff(a,x+cfg.leftInset[a],posY[a],right-cfg.rightInset[a]);
