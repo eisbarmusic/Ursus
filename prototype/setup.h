@@ -510,11 +510,8 @@ static void executeLine(HWND win){
         if(!lstrcmpA(value,"HIS")||!lstrcmpA(value,"HISTORY")){
             SetWindowTextA(entry,"");SendMessageA(win,WM_COMMAND,VK_F12,0);return;
         }
-        int k=0;
-        if(!lstrcmpA(value,"SETUP")||(!setup&&!lstrcmpA(value,"SET")))k=VK_F2;
-        if(!lstrcmpA(value,"INPUT")||!lstrcmpA(value,"INP")||(!setup&&!lstrcmpA(value,"IN")))k=VK_F3;
-        if(!lstrcmpA(value,"ENGRAVE")||!lstrcmpA(value,"ENG"))k=VK_F4;
-        if(!lstrcmpA(value,"LAYOUT")||!lstrcmpA(value,"LAY")||!lstrcmpA(value,"ASM"))k=VK_F5;
+        static const int workspaceKeys[]={0,VK_F2,VK_F3,VK_F4,VK_F5};
+        int k=workspaceKeys[ursusWorkspace(value,setup)];
         if(k){SetWindowTextA(entry,"");switchWorkspace(win,k);if(!setup)SetFocus(win);return;}
     }
     if(stage==COMMAND&&!lstrcmpA(value,"KBD")){keyMonitor=!keyMonitor;lstrcpyA(keyReport,"KBD monitor enabled: press a key combination on the score.");SetWindowTextA(entry,"");if(!setup)SetFocus(win);InvalidateRect(win,NULL,FALSE);return;}

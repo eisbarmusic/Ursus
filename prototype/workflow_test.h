@@ -66,7 +66,6 @@ static void studyProof(HWND win){
     }
     DeleteDC(dest);ReleaseDC(win,screen);zoom=saveZoom;
 }
-#include "column_test.h"
 /* Original two-staff study. Use the editor's duration, command and
    selection paths, then exercise the packed score, not just the canvas. */
 static void studyKey(int pitch,int duration){
@@ -75,6 +74,7 @@ static void studyKey(int pitch,int duration){
 static void studyRange(HWND win,int l,int r,const char *cmd){
     selectMark(-1);focusAt(0);anchor=l;s.t=r;line(win,cmd);
 }
+#include "column_test.h"
 static int testStudy(HWND win){
     static WCHAR folder[MAX_PATH],file[MAX_PATH];
     static const int figure[]={0,2,4,3,1,5,4,2};

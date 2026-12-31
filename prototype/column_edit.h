@@ -74,13 +74,15 @@ static void toggleColumns(HWND win){
     SetFocus(win);InvalidateRect(win,NULL,FALSE);
 }
 static int spacingCommand(HWND win,const char *v){
-    if(!lstrcmpA(v,"COL")){toggleColumns(win);return 1;}
-    int event=v[0]=='X'&&v[1]=='O'&&v[2]=='F';
-    if(!(event||(v[0]=='C'&&v[1]=='O'&&v[2]=='L'))||v[3]!=' ')return 0;
-    int x;
-    if(!readOffset(v+4,&x)||!setSpacingX(s.staff,s.t,event,x))
-        notice="Select a timed event in Engrave and enter -80 to 80 sp.";
-    else focusColumn(s.staff,s.t,event);
+    UrsusSpacingCommand c=ursusSpacingCommand(v);
+    if(c.op==URSUS_OTHER)return 0;
+    if(c.op==URSUS_RULER){toggleColumns(win);return 1;}
+    int event=c.op==URSUS_EVENT_X;
+    if(c.op==URSUS_BAD_OFFSET)notice="Enter a signed offset from -80 to 80 sp.";
+    else if(!columnEvent(s.staff,s.t)||!s.preview||setup||assembly||
+            (event&&!draft.notes[s.staff][s.t].dur))
+        notice="Select a timed event in Engrave.";
+    else if(setSpacingX(s.staff,s.t,event,c.value))focusColumn(s.staff,s.t,event);
     return 1;
 }
 static void drawColumns(int right,int bottom){

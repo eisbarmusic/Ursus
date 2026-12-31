@@ -64,6 +64,14 @@ static void springs(void){
 
 int main(void){
     int x;
+    assert(ursusWorkspace("SET",0)==URSUS_SETUP&&ursusWorkspace("SET",1)==URSUS_STAY);
+    assert(ursusWorkspace("ASM",0)==ursusWorkspace("LAY",1));
+    assert(ursusWorkspace("ENGRAVE",1)==URSUS_ENGRAVE&&ursusWorkspace("INP",1)==URSUS_INPUT);
+    assert(ursusSpacingCommand("COL").op==URSUS_RULER);
+    assert(ursusSpacingCommand("COL -0.125").value==-5);
+    assert(ursusSpacingCommand("XOF 80").op==URSUS_EVENT_X);
+    assert(ursusSpacingCommand("XOF -80.025").op==URSUS_BAD_OFFSET);
+    assert(ursusSpacingCommand("COLOR").op==URSUS_OTHER);
     assert(ursusGroupKind("BRC3")==ursusGroupKind("BRACE3"));
     assert(ursusGroupKind("BRK")==2&&ursusGroupKind("SBK")==7);
     assert(readOffset("-.025",&x)&&x==-1);

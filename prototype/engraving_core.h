@@ -125,4 +125,27 @@ static int readOffset(const char *v,int *out){
     if(!k||*v||n>1000000||n*unit%25)return 0;
     *out=sign*n*unit/25;return *out>=-50000&&*out<=50000;
 }
+/* Host-neutral command layer. Callers supply the normalized command line
+   (uppercase verb, single separator). Keep window IDs out of this API. */
+enum UrsusWorkspace { URSUS_STAY,URSUS_SETUP,URSUS_INPUT,URSUS_ENGRAVE,URSUS_LAYOUT };
+static enum UrsusWorkspace ursusWorkspace(const char *v,int inSetup){
+    if(ursusEquals(v,"SETUP")||(!inSetup&&ursusEquals(v,"SET")))return URSUS_SETUP;
+    if(ursusEquals(v,"INPUT")||ursusEquals(v,"INP")||(!inSetup&&ursusEquals(v,"IN")))return URSUS_INPUT;
+    if(ursusEquals(v,"ENGRAVE")||ursusEquals(v,"ENG"))return URSUS_ENGRAVE;
+    if(ursusEquals(v,"LAYOUT")||ursusEquals(v,"LAY")||ursusEquals(v,"ASM"))return URSUS_LAYOUT;
+    return URSUS_STAY;
+}
+enum UrsusSpacingOp { URSUS_OTHER,URSUS_RULER,URSUS_COLUMN_X,URSUS_EVENT_X,URSUS_BAD_OFFSET };
+typedef struct {enum UrsusSpacingOp op;int value;} UrsusSpacingCommand;
+static UrsusSpacingCommand ursusSpacingCommand(const char *v){
+    UrsusSpacingCommand c={URSUS_OTHER,0};
+    int event=v[0]=='X'&&v[1]=='O'&&v[2]=='F';
+    if(!event&&!(v[0]=='C'&&v[1]=='O'&&v[2]=='L'))return c;
+    if(!v[3])c.op=event?URSUS_BAD_OFFSET:URSUS_RULER;
+    else if(v[3]==' '){
+        if(!readOffset(v+4,&c.value)||c.value< -3200||c.value>3200)c.op=URSUS_BAD_OFFSET;
+        else c.op=event?URSUS_EVENT_X:URSUS_COLUMN_X;
+    }
+    return c;
+}
 #endif
