@@ -8,6 +8,8 @@ Each Windows archive includes this file and BUILD.txt. The latter identifies the
 
 ## Preview after 0.3.0 Beta 1
 
+[Spacing comparison](examples/Ursus-Spacing-Comparison.pdf) pairs seven synthetic studies exported by Beta 1 and preview 115. The later packaging build includes the same engine.
+
 - Setup gains **Staff lines** (0–5) without changing pitch positions (#15). Automatic braces keep one profile across heights (#23). Manual brace variants remain available.
 - Free automatic stems extend to the middle line when needed (#26). Beams can pass through thin barlines without forcing longer stems (#22).
 - Inline clefs use existing rhythmic space when they fit. Accidental stacks get more clearance after barlines under compression (#20).

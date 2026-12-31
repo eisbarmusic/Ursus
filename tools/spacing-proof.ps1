@@ -29,18 +29,6 @@ foreach ($pair in @(@('before',$Reference),@('after','HEAD'))) {
         $bytes = [IO.File]::ReadAllBytes($file)
         if ($bytes.Length -lt 1000) { throw "Empty proof $i" }
         Move-Item $file "$dest\spacing-$i.pdf" -Force
-        if ($env:GITHUB_ACTIONS) {
-            # Emit just the synthetic, font-outlined pages for comparison.
-            $buf = New-Object IO.MemoryStream
-            $stream = New-Object IO.Compression.DeflateStream($buf,[IO.Compression.CompressionMode]::Compress,$true)
-            $stream.Write($bytes,0,$bytes.Length)
-            $stream.Dispose()
-            $data = [Convert]::ToBase64String($buf.ToArray())
-            $buf.Dispose()
-            for ($n=0; $n -lt $data.Length; $n+=3000) {
-                $chunk = $data.Substring($n,[Math]::Min(3000,$data.Length-$n))
-                Write-Output "PROOF $tag $i $n $chunk"
-            }
-        }
+        Write-Output "$dest\spacing-$i.pdf"
     }
 }
