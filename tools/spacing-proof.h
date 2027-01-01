@@ -1,14 +1,29 @@
 /* Shared test-only entry point, compiled once per revision. All rhythms
    and pitches here are synthetic. No engraving offsets or manual spacing. */
 static int spacingProof(void){
-    static const int widths[]={720,720,790,580,460,675,675,720,780};
+    static const int widths[]={720,720,790,580,460,675,675,720,780,780};
     static const int pattern[]={-3,-1,2,1,0,-2,1,3};
-    for(int id=0;id<9;id++){
+    for(int id=0;id<10;id++){
         clearSlices();paper=defaultPaper;cfg=initial;cfg.plate=widths[id];
         cfg.count=id==1?2:1;cfg.bars=(id>=2&&id<=5)||id==7?2:1;cfg.gap=64;
         if(id==1)cfg.bass[1]=1;
         reset();
-        if(id==8){
+        if(id==9){
+#ifdef BAR_CAPACITY
+            cfg.bars=12;cfg.rule[0][12]=BL_FINAL;
+            for(int j=0;j<12;j++){
+                Event *e=s.notes[0]+j*WHOLE;
+                e->dur=WHOLE;e->n=1;e->p[0]=pitchCenter(0,0)+pattern[j%8];
+            }
+            addMark(STIMME,0,0,2*WHOLE,HAUPT,NULL);
+            addMark(STIMME,0,3*WHOLE,6*WHOLE,NEBEN,NULL);
+            addMark(STIMME,0,7*WHOLE,7*WHOLE,HAUPT,NULL);
+            addMark(STIMME,0,9*WHOLE,9*WHOLE,NEBEN,NULL);
+            addMark(STIMME,0,11*WHOLE,11*WHOLE,STIMME_END,NULL);
+#else
+            continue;
+#endif
+        }else if(id==8){
             /* Exercise the native line renderer with stems, chords, a
                label gap, both slopes and a reduced-size extension. */
             static const int pitches[]={0,-1,-3,3,2,-4,-2,1};

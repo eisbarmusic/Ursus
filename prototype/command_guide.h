@@ -19,7 +19,7 @@ static const GuideItem guide[]={
     {15,"PRE","Previous slice","Ctrl+PgUp"},
     {15,"NXS","Next slice","Ctrl+PgDn"},
     {1,"SYS <staves> <left margin> <right margin>","System staves and margins","Count, left and right in spaces"},
-    {1,"BAR <bar count>","Bar count","1 to 6"},
+    {1,"BAR <bar count>","Bar count","Up to 16 whole notes, or 8 above 26 staves"},
     {1,"CLF <clefs in staff order>","Initial clefs","One per staff. TR BA AL TE PE"},
     {1,"KSG <signed accidental count>","Key signature","Flats negative, sharps positive"},
     {1,"TSG <meter>","Time signature","Meter or COMMON"},
@@ -192,7 +192,8 @@ static GuideItem guideItem(int i){
     if(i>=FIRST_GESTURE)return gestures[i-FIRST_GESTURE];
     if(i<COUNT_OF(guide))return guide[i];
     i-=COUNT_OF(guide);
-    return (GuideItem){6,symbols[i].name,pointNames[i],"Point mark"};
+    return (GuideItem){6,symbols[i].name,pointNames[i],symbols[i].kind!=STIMME?"Point mark":
+        symbols[i].code==STIMME_END?"Closing bracket at last onset":"One onset or a range with closing bracket"};
 }
 static const char *guideMode(int modes){
     switch(modes){

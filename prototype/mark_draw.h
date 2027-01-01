@@ -2,8 +2,9 @@ static POINT grips[MAXMARK][6],mouseStart;
 static Mark mouseMark;
 static POINT trace[MAXMARK][41];
 static int markVisible[MAXMARK];
-static RECT bounds[MAXMARK];
+static RECT bounds[MAXMARK],closingBounds[MAXMARK];
 static int lastGrip(int kind){return kind<=TIE?5:(wedge(kind)||linear(kind))?2:0;}
+static int finalHandle(const Mark *m){return stimmePair(m)?2:lastGrip(m->kind);}
 enum {BOX_LEFT=1,BOX_RIGHT,BOX_TOP,BOX_BOTTOM};
 static int boxEdge;
 static void guideLine(int vertical,int at,int w,int h,COLORREF color){
@@ -191,6 +192,32 @@ static int pointGlyph(int code,int side){
     if((code>=0xe4a0&&code<=0xe4cc&&!(code&1))||code==0xe5f0||code==0xe5f2||code==0xe620)return code+1;
     return code;
 }
+/* The SMuFL H, N and closing corner share a baseline. Center the
+   letter over the start and finish the closing hook on the last head.
+   Hit-test the two pieces independently, leaving the gap unpainted. */
+static void drawStimme(int i,int x,int end,int origin){
+    Mark *m=marks+i;POINT *p=grips[i];
+    int pair=stimmePair(m),y=4*trillHeight(m);
+    int state=SaveDC(dc);
+    ScaleWindowExtEx(dc,4,1,4,1,NULL);
+    if(pair){
+        p[1]=placed(i,1,4*x,y,origin);p[2]=placed(i,2,4*end,y,origin);
+        bases[i][0]=bases[i][1];
+        p[0]=(POINT){(p[1].x+p[2].x)/2,(p[1].y+p[2].y)/2};
+    }else p[0]=placed(i,0,4*x,y,origin);
+    LPtoDP(dc,p,pair?3:1);RestoreDC(dc,state);
+    for(int j=pair;j<=(pair?2:0);j++){
+        int code=j==2?STIMME_END:m->code;
+        state=SaveDC(dc);SetViewportOrgEx(dc,p[j].x,p[j].y,NULL);
+        if(m->cue)ScaleViewportExtEx(dc,cuePercent,100,cuePercent,100,NULL);
+        int w=advance(code),left=code==STIMME_END?-w/2:-(w*3/8);
+        glyph(left,11,code,INK);
+        RECT *box=j==2?closingBounds+i:bounds+i;
+        SetRect(box,left-1,-12,left+w+1,code==STIMME_END?0:12);
+        LPtoDP(dc,(POINT *)box,2);
+        RestoreDC(dc,state);
+    }
+}
 static void renderMarks(int a,int staffLeft){
     int origin=staffLeft*4;
     for(int i=0;i<nmarks;i++){
@@ -214,7 +241,8 @@ static void renderMarks(int a,int staffLeft){
         int y=m->startGrace?graceBaseline(a,m->t,m->startGrace)+(pitchCenter(a,m->t)-pitch)*5:l->n?outerY(a,m->t,side<0):0;
         SetRectEmpty(&bounds[i]);
         if(linear(m->kind)){drawLinear(i,x,end,origin);continue;}
-        if(wedge(m->kind)){
+        if(m->kind==STIMME)drawStimme(i,x,end,origin);
+        else if(wedge(m->kind)){
             int state=SaveDC(dc);
             ScaleWindowExtEx(dc,4,1,4,1,NULL);
             for(int j=1;j<=2;j++)p[j]=placed(i,j,4*(j==1?x:end),side*200,origin);
@@ -336,7 +364,7 @@ static void markHandles(void){
     }
     if(!markVisible[selected]||marks[selected].kind==TAPE)return;
     int oct=ottava(marks+selected);
-    for(int j=0;j<=(s.preview?(oct?4:lastGrip(marks[selected].kind)):0);j++){
+    for(int j=0;j<=(s.preview?(oct?4:finalHandle(marks+selected)):0);j++){
         if(oct&&((j==4&&handle!=4)||(!j&&handle==4)))continue;
         POINT p=grips[selected][j];
         if(j==5){
@@ -353,7 +381,14 @@ static int hitMark(int x,int y){
         int i=cycleHit&&selected>=0?(selected+1+rank)%nmarks:nmarks-1-rank;
         if(!markVisible[i])continue;
         if(cycleHit&&best>=0)break;
-        for(int j=0;j<=lastGrip(marks[i].kind);j++){
+        int pair=stimmePair(marks+i);
+        if(pair){
+            POINT pt={x,y};
+            int part=PtInRect(bounds+i,pt)?1:PtInRect(closingBounds+i,pt)?2:0;
+            if(part&&cost>0){best=i;grip=i==selected?part:0;cost=0;}
+        }
+        for(int j=0;j<=finalHandle(marks+i);j++){
+            if(pair&&!j&&i!=selected)continue;
             if(i!=selected&&j>0)break;
             POINT p=grips[i][j];
             if((magnitude(x-p.x)<=7&&magnitude(y-p.y)<=7)||(!j&&PtInRect(&bounds[i],(POINT){x,y}))){
@@ -472,7 +507,7 @@ static int markKey(int k,int shift){
         selected=-1;return 0;
     }
     Mark prior=*m;
-    int count=ottava(m)?5:lastGrip(m->kind)+1,step=grid?grid:4;
+    int count=ottava(m)?5:finalHandle(m)+1,step=grid?grid:4;
     if(k==VK_TAB)handle=(handle+(shift?count-1:1))%count;
     else if(k>=VK_LEFT&&k<=VK_DOWN)moveOnGrid(step*((k==VK_RIGHT)-(k==VK_LEFT)),step*((k==VK_DOWN)-(k==VK_UP)),shift);
     else if(k==VK_ESCAPE){

@@ -1,5 +1,6 @@
 #define MAXMARK 512
-enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN,ARP,GLI,POR,LIN,SPACER,STAFFLABEL,TAPE};
+enum {SLUR=1,FLAT,TIE,ART,DYNAMIC,WORDS,ORNAMENT,CRESC,DIMIN,ARP,GLI,POR,LIN,SPACER,STAFFLABEL,TAPE,STIMME};
+enum {HAUPT=0xe860,NEBEN=0xe861,STIMME_END=0xe863};
 enum {SOLID,DASHED,DOTTED,WAVY,TRILL_LINE};
 typedef struct {int pattern,dash,gap,startHook,endHook;} LineStyle;
 static int linear(int kind){return kind>=ARP&&kind<=LIN;}
@@ -49,6 +50,9 @@ typedef struct {
     /* Per-tape exceptions to category choices. A key names a concrete item. */
     unsigned exceptions[64];
 } Mark;
+static int stimmePair(const Mark *m){
+    return m->kind==STIMME&&(m->t!=m->end||m->startGrace!=m->endGrace);
+}
 enum { MASK_STAFF=1,MASK_BAR=2,MASK_SIGNATURE=4,MASK_NOTE=8,MASK_REST=16,MASK_SIGN=32,
     MASK_BEAM=64,MASK_TUPLET=128,MASK_CURVE=256,MASK_LINE=512,MASK_SYMBOL=1024,MASK_TEXT=2048,MASK_ALL=4095 };
 static int markMask(int k){
@@ -139,7 +143,7 @@ static void captureSpacing(void){
         /* Text and spans follow their anchors. Their graphical offsets
            never feed back into spacing. Arpeggios need local clearance. */
         if(m->hidden==NEGLECT||m->kind==TAPE||m->kind==SPACER||m->kind==STAFFLABEL||m->kind==DYNAMIC||m->kind==WORDS||m->kind<=TIE||wedge(m->kind)||m->kind==GLI||
-           m->kind==POR||m->kind==LIN)continue;
+           m->kind==POR||m->kind==LIN||m->kind==STIMME)continue;
         int t=m->t;
         Event *e=&s.notes[m->a][t];
         if(!e->dur)continue;
@@ -741,7 +745,8 @@ static const Symbol symbols[]={
  {"M648",ART,0xE648},
  {"M649",ART,0xE649},
  {"M64A",ART,0xE64A},
- {"M64B",ART,0xE64B}
+ {"M64B",ART,0xE64B},
+ {"HPT",STIMME,HAUPT},{"NBN",STIMME,NEBEN},{"STE",STIMME,STIMME_END}
 };
 static void removeMark(void){
     if(selected<0){notice="Click a mark or press F7 first.";return;}
@@ -1161,6 +1166,26 @@ static int markCommand(const char *v,const char *original){
         }
     }
     if(!kind)return 0;
+    if(kind==STIMME){
+        startFromTail();
+        int a=s.staff,l=s.t,r=s.t,gl=graceAt(),gr=gl;
+        if(spanEdge){notice="Use individual signs on each side of a system break.";return 1;}
+        if(hasSpan()){
+            if(graceFirst()){l=anchor;gl=anchorGrace;}
+            else{r=anchor;gr=anchorGrace;}
+        }
+        if(code==STIMME_END){l=r;gl=gr;}
+        if(l<0||r>=endOf(a)||!s.notes[a][l].dur||!s.notes[a][r].dur){
+            notice="Choose a written onset or range.";return 1;
+        }
+        if(nmarks>=MAXMARK){notice="No room for another mark.";return 1;}
+        if(saveBatch(a)){
+            int i=addMark(kind,a,l,r,code,NULL);
+            marks[i].startGrace=gl;marks[i].endGrace=gr;
+            selectMark(i);
+        }
+        return 1;
+    }
     int first=anchor<0?s.t:min(anchor,s.t),last=anchor<0?s.t:max(anchor,s.t),old=nmarks;
     if(!saveBatch(s.staff))return 1;
     if(graceRange()&&first==last){

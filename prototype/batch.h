@@ -37,7 +37,7 @@ static void swapBatch(int slot){
     for(int i=0;i<max(b->count,nmarks);i++){tmp=marks[i];marks[i]=stored[i];stored[i]=tmp;}
     int n=nmarks;nmarks=b->count;b->count=n;
     selected=editA=-1;noteFocus=1;cancelSpan();
-    if(s.preview){CopyMemory(&s,&draft,sizeof s);fillPreview(!b->positionOnly);}
+    if(s.preview){copyScore(&s,&draft);fillPreview(!b->positionOnly);}
 }
 static void mirrorMark(Mark *m){
     m->side*=-1;

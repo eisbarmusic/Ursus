@@ -1,6 +1,6 @@
 /* Align events within connected groups, or across the system after Space. */
 static int rhythmX[STAVES][LIMIT+1];
-static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][7],signGap[STAVES];
+static int xpos[STAVES][LIMIT+1],barX[STAVES],lines[STAVES][BAR_CAPACITY+1],signGap[STAVES];
 #define URSUS_RATIO MulDiv
 #include "engraving_core.h"
 /* Measured at a fixed em, in twentieths of a staff space. Never use
@@ -79,7 +79,7 @@ static int changeWidth(int a,int b,Signature q){
     KeyPlan k=keyPlan(a,b,q);
     int count=k.naturals+k.signs;
     int width=count?KEY_STEP*count+8+(k.naturals&&k.signs?CANCEL_STEP-KEY_STEP:0):0;
-    int at=b;
+    int at=signatureSlot(b);
     if(staffNeglected(a,SC_KEY,at))width=0;
     if(staffNeglected(a,SC_TIME,at))q.num=0;
     int extra=width&&reserves(q,2)?staffExtra(a,SC_KEY,at,1):0;

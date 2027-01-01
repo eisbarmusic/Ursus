@@ -95,7 +95,8 @@ static const char *pointNames[]={"Accent","Staccato","Tenuto","Staccatissimo","M
     "Tongue Click Stockhausen",
     "Finger Click Stockhausen",
     "Tongue Finger Click Stockhausen",
-    "Halb Gesungen"};
+    "Halb Gesungen",
+    "Hauptstimme","Nebenstimme","End of Stimme"};
 static int pointGroup(int j){
     int c=symbols[j].code;
     if(symbols[j].kind==ORNAMENT)return 2;

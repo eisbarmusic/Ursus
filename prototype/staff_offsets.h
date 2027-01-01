@@ -2,6 +2,8 @@
    bar indices, small clefs use ticks. Courtesy items use a fixed slot
    so changing the number of real bars never changes their identity. */
 enum {SC_HEAD=1,SC_CLEF,SC_KEY,SC_TIME,SC_LAST,SC_BAR,SC_LINES,SC_BRACE,SC_SYSTEM,SC_COLUMN,SC_NEXT=6};
+/* Leave the serialized courtesy slot in place, even on long systems. */
+static int signatureSlot(int b){return b<SC_NEXT?b:b+1;}
 typedef struct {unsigned short at;BYTE a,kind,part;} StaffRef;
 typedef struct {StaffRef ref;short x,y;BYTE hidden,exempt;} StaffOffset;
 typedef struct {int count;StaffOffset item[512];} StaffEdits;
@@ -36,7 +38,7 @@ static int validStaffEdits(const StaffEdits *set){
         if(r.kind<SC_HEAD||r.kind>SC_COLUMN||
            (r.kind==SC_COLUMN&&(r.a||r.part||q->y||q->hidden||q->exempt||!q->x))||r.a>=STAVES||q->hidden>NEGLECT||
            r.part>(r.kind==SC_KEY?14:r.kind==SC_TIME?2:0)||
-           r.at>(r.kind==SC_BAR?6:r.kind==SC_BRACE?GROUPS-1:(r.kind==SC_CLEF||r.kind==SC_COLUMN)?LIMIT-1:r.kind==SC_KEY||r.kind==SC_TIME?SC_NEXT:0)||
+           r.at>(r.kind==SC_BAR?BAR_CAPACITY:r.kind==SC_BRACE?GROUPS-1:(r.kind==SC_CLEF||r.kind==SC_COLUMN)?LIMIT-1:r.kind==SC_KEY||r.kind==SC_TIME?BAR_CAPACITY:0)||
            q->x < -3200||q->x>3200||q->y < -3200||q->y>3200||staffIndex(set,r)!=i)return 0;
     }
     return 1;

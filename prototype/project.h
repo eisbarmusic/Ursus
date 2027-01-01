@@ -20,16 +20,55 @@ typedef struct {
     int count,markCount,aligned;
     LegacySystemSpec spec;
 } LegacyProject;
+/* Keep all offsets through v26 fixed. From v27 only the extra bars
+   on active staves follow this header, before the sparse onset list. */
+typedef struct {
+    int count,left,right,bars,num,den,common,keySig,bass[STAVES];
+    int line,group,gap;
+    Group layers[GROUPS];
+    int gaps[STAVES],leftInset[STAVES],rightInset[STAVES];
+    int join[STAVES],plate;
+    int ras[STAVES];
+    Signature change[STAVES][6];
+    /* Project v5 appends the opening boundary and the right edge of each bar. */
+    unsigned char rule[STAVES][7];
+    int pageHeight,pageTop;
+    int pair[STAVES]; /* true on the upper row of a two-row pair */
+    Courtesy next[STAVES]; /* virtual bar n+1, never counted by barStart */
+    unsigned char omittedLines[STAVES]; /* v26. Zero retains the five-line staff. */
+} DiskSpec;
 typedef struct {
     DWORD magic,version,checksum;
     int count,markCount,aligned;
-    SystemSpec spec;
+    DiskSpec spec;
 } Project;
 #define LEGACY_HEADER ((unsigned)FIELD_OFFSET(LegacyProject,spec.rule))
 static unsigned headerSize(unsigned v){return v<5?LEGACY_HEADER:v==5?FIELD_OFFSET(LegacyProject,spec.pageHeight):v<8?FIELD_OFFSET(LegacyProject,spec.next):v<12?sizeof(LegacyProject):v<26?FIELD_OFFSET(Project,spec.omittedLines):sizeof(Project);}
+static unsigned payloadStart(unsigned v,int count,int bars){
+    unsigned extra=v>=27&&bars>OLD_BARS?count*(bars-OLD_BARS)*(sizeof(Signature)+1):0;
+    return headerSize(v)+((extra+3)&~3u);
+}
+static unsigned onsetStart(Project *p){
+    return payloadStart(p->version,p->spec.count,p->spec.bars);
+}
 static void readSpec(Project *p,SystemSpec *c){
     ZeroMemory(c,sizeof *c);
-    if(p->version>=12){CopyMemory(c,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));return;}
+    if(p->version>=12){
+        DiskSpec *d=&p->spec;
+        CopyMemory(c,d,FIELD_OFFSET(DiskSpec,change));
+        CopyMemory(&c->pageHeight,&d->pageHeight,headerSize(p->version)-FIELD_OFFSET(Project,spec.pageHeight));
+        BYTE *extra=(BYTE *)(p+1);
+        for(int a=0;a<STAVES;a++){
+            CopyMemory(c->change[a],d->change[a],sizeof d->change[a]);
+            CopyMemory(c->rule[a],d->rule[a],sizeof d->rule[a]);
+            if(p->version>=27&&a<c->count&&c->bars>OLD_BARS){
+                unsigned n=c->bars-OLD_BARS;
+                CopyMemory(c->change[a]+OLD_BARS,extra,n*sizeof(Signature));extra+=n*sizeof(Signature);
+                CopyMemory(c->rule[a]+OLD_BARS+1,extra,n);extra+=n;
+            }
+        }
+        return;
+    }
     static LegacySystemSpec old;ZeroMemory(&old,sizeof old);CopyMemory(&old,&p->spec,headerSize(p->version)-FIELD_OFFSET(Project,spec));
     (*c).count=old.count;
     (*c).left=old.left;
@@ -52,13 +91,30 @@ static void readSpec(Project *p,SystemSpec *c){
     CopyMemory((*c).rightInset,old.rightInset,sizeof old.rightInset);
     CopyMemory((*c).join,old.join,sizeof old.join);
     CopyMemory((*c).ras,old.ras,sizeof old.ras);
-    CopyMemory((*c).change,old.change,sizeof old.change);
-    CopyMemory((*c).rule,old.rule,sizeof old.rule);
+    for(int a=0;a<LEGACY_STAVES;a++){
+        CopyMemory(c->change[a],old.change[a],sizeof old.change[a]);
+        CopyMemory(c->rule[a],old.rule[a],sizeof old.rule[a]);
+    }
     CopyMemory((*c).pair,old.pair,sizeof old.pair);
     CopyMemory((*c).next,old.next,sizeof old.next);
 }
 static void writeSpec(Project *p,const SystemSpec *c){
-    if(p->version>=12){CopyMemory(&p->spec,c,headerSize(p->version)-FIELD_OFFSET(Project,spec));return;}
+    if(p->version>=12){
+        DiskSpec *d=&p->spec;
+        CopyMemory(d,c,FIELD_OFFSET(DiskSpec,change));
+        CopyMemory(&d->pageHeight,&c->pageHeight,headerSize(p->version)-FIELD_OFFSET(Project,spec.pageHeight));
+        BYTE *extra=(BYTE *)(p+1);
+        for(int a=0;a<STAVES;a++){
+            CopyMemory(d->change[a],c->change[a],sizeof d->change[a]);
+            CopyMemory(d->rule[a],c->rule[a],sizeof d->rule[a]);
+            if(p->version>=27&&a<c->count&&c->bars>OLD_BARS){
+                unsigned n=c->bars-OLD_BARS;
+                CopyMemory(extra,c->change[a]+OLD_BARS,n*sizeof(Signature));extra+=n*sizeof(Signature);
+                CopyMemory(extra,c->rule[a]+OLD_BARS+1,n);extra+=n;
+            }
+        }
+        return;
+    }
     static LegacySystemSpec old;ZeroMemory(&old,sizeof old);
     old.count=(*c).count;
     old.left=(*c).left;
@@ -81,8 +137,10 @@ static void writeSpec(Project *p,const SystemSpec *c){
     CopyMemory(old.rightInset,(*c).rightInset,sizeof old.rightInset);
     CopyMemory(old.join,(*c).join,sizeof old.join);
     CopyMemory(old.ras,(*c).ras,sizeof old.ras);
-    CopyMemory(old.change,(*c).change,sizeof old.change);
-    CopyMemory(old.rule,(*c).rule,sizeof old.rule);
+    for(int a=0;a<LEGACY_STAVES;a++){
+        CopyMemory(old.change[a],c->change[a],sizeof old.change[a]);
+        CopyMemory(old.rule[a],c->rule[a],sizeof old.rule[a]);
+    }
     CopyMemory(old.pair,(*c).pair,sizeof old.pair);
     CopyMemory(old.next,(*c).next,sizeof old.next);
     CopyMemory(&p->spec,&old,headerSize(p->version)-FIELD_OFFSET(Project,spec));
@@ -102,9 +160,10 @@ static int validMeter(int n,int d){return n>=1&&n<=16&&d>=1&&d<=32&&!(d&(d-1));}
 static int validProject(Project *p,DWORD size){
     if(size<LEGACY_HEADER||size<headerSize(p->version))return 0;
     static SystemSpec spec;SystemSpec *c=&spec;
-    if(p->magic!=0x31535255||(p->version<1||p->version>26)||p->count<0||p->count>STAVES*LIMIT||
+    if(p->magic!=0x31535255||(p->version<1||p->version>27)||p->count<0||p->count>STAVES*LIMIT||
        p->markCount<0||p->markCount>MAXMARK||
-       size!=headerSize(p->version)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
+       (p->version>=27&&(p->spec.count<1||p->spec.count>STAVES||p->spec.bars<1||p->spec.bars>BAR_CAPACITY))||
+       size!=onsetStart(p)+p->count*onsetSize(p->version)+p->markCount*markSize(p->version)+(p->version>=9?sizeof(StaffEdits):0)||
        checksum(p,size)!=p->checksum)return 0;
     readSpec(p,c);
     if(p->version<12&&(c->count>LEGACY_STAVES||c->group>LEGACY_GROUPS))return 0;
@@ -112,7 +171,7 @@ static int validProject(Project *p,DWORD size){
         StaffEdits *set=(StaffEdits *)((BYTE *)p+size-sizeof(StaffEdits));
         if(!validStaffEdits(set)||(p->version<25&&hasColumnEdits(set)))return 0;
     }
-    if(c->count<1||c->count>STAVES||c->bars<1||c->bars>6||
+    if(c->count<1||c->count>STAVES||c->bars<1||c->bars>(p->version<27?OLD_BARS:BAR_CAPACITY)||
        !validMeter(c->num,c->den)||c->group<0||c->group>GROUPS||
        c->keySig < -7||c->keySig>7||(unsigned)c->plate>5000||
        (unsigned)c->left>20000||(unsigned)c->right>20000||(unsigned)c->gap>5000)return 0;
@@ -129,16 +188,16 @@ static int validProject(Project *p,DWORD size){
             Signature q=c->next[a].sig;
             if(c->next[a].clef>C_COUNT||q.key>15||(q.num&&!validMeter(q.num,q.den)))return 0;
         }
-        if(p->version>=5)for(int b=0;b<=6;b++)if(c->rule[a][b]>=BL_TYPES)return 0;
+        if(p->version>=5)for(int b=0;b<=max(c->bars,OLD_BARS);b++)if(c->rule[a][b]>=BL_TYPES)return 0;
         if((unsigned)c->gaps[a]>5000||(unsigned)c->leftInset[a]>20000||
            (unsigned)c->rightInset[a]>20000||(c->ras[a]&&(c->ras[a]<100||c->ras[a]>10000)))return 0;
-        for(int j=0;j<6;j++){
+        for(int j=0;j<max(c->bars,OLD_BARS);j++){
             Signature q=c->change[a][j];
             if(q.key>15||(q.num&&!validMeter(q.num,q.den)))return 0;
         }
-        if(a<c->count&&barStart(c,a,c->bars)>LIMIT)return 0;
+        if(a<c->count&&barStart(c,a,c->bars)>(p->version<27?LIMIT/2:tickLimit(c)))return 0;
     }
-    BYTE *o=(BYTE *)p+headerSize(p->version);
+    BYTE *o=(BYTE *)p+onsetStart(p);
     int prev=-1,next=0;
     for(int i=0;i<p->count;i++){
         Onset record={0};unsigned bytes=onsetSize(p->version);
@@ -187,6 +246,8 @@ static int validProject(Project *p,DWORD size){
         Mark *m=(Mark *)((o+p->count*onsetSize(p->version))+i*markSize(p->version));
         if(p->version>=21&&(m->inkId>0x7ffffff||m->inherit>3||m->exempt>1||(m->targets&~MASK_ALL)||
            (m->kind==TAPE&&(m->delta[1].x<1||m->delta[1].y<1))))return 0;
+        if(m->kind==STIMME&&(m->code!=HAUPT&&m->code!=NEBEN&&
+            (m->code!=STIMME_END||stimmePair(m))))return 0;
         if(p->version>=20&&m->lineFlags&&(!linear(m->kind)||
             (m->lineFlags&~(OTTAVA|DASH_HOOKS|FIXED_GAP))||
             ((m->lineFlags&OTTAVA)&&m->kind!=LIN)))return 0;
@@ -211,7 +272,7 @@ static int validProject(Project *p,DWORD size){
             }
         }
         if(m->a<0||m->a>=c->count||m->t<0||m->end<m->t||
-           m->end>=barStart(c,m->a,c->bars)||m->kind<SLUR||m->kind>(p->version==1?ORNAMENT:p->version<7?DIMIN:p->version<11?LIN:p->version<12?SPACER:p->version<21?STAFFLABEL:TAPE)||
+           m->end>=barStart(c,m->a,c->bars)||m->kind<SLUR||m->kind>(p->version==1?ORNAMENT:p->version<7?DIMIN:p->version<11?LIN:p->version<12?SPACER:p->version<21?STAFFLABEL:p->version<27?TAPE:STIMME)||
            (m->side!=1&&m->side!=-1)||m->text[sizeof m->text-1])return 0;
         for(int j=0;j<=4;j++)if(m->delta[j].x < -50000||m->delta[j].x>50000||
             m->delta[j].y < -50000||m->delta[j].y>50000)return 0;
@@ -278,11 +339,14 @@ static Project *packSlice(DWORD *bytes){
     if(hasColumnEdits(&staffEdits))version=25;
     for(int a=0;a<cfg.count;a++)if(cfg.omittedLines[a])version=26;
     for(int j=0;j<nmarks;j++)if(linear(marks[j].kind)&&marks[j].line.pattern==TRILL_LINE)version=26;
-    DWORD size=(version>=9?sizeof(StaffEdits):0)+headerSize(version)+count*onsetSize(version)+nmarks*markSize(version);
+    if(cfg.bars>OLD_BARS)version=27;
+    for(int a=0;a<cfg.count;a++)if(endOf(a)>LIMIT/2)version=27;
+    for(int j=0;j<nmarks;j++)if(marks[j].kind==STIMME)version=27;
+    DWORD size=(version>=9?sizeof(StaffEdits):0)+payloadStart(version,cfg.count,cfg.bars)+count*onsetSize(version)+nmarks*markSize(version);
     Project *p=GlobalAlloc(GPTR,size);if(!p)return 0;
     p->magic=0x31535255;p->version=version;p->count=count;writeSpec(p,&cfg);
     p->aligned=src->aligned;p->markCount=nmarks;
-    BYTE *o=(BYTE *)p+headerSize(p->version);
+    BYTE *o=(BYTE *)p+onsetStart(p);
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
         Event *e=&src->notes[a][t];
         if(e->dur||e->clef||e->countGrace){Onset item={a,t,*e};CopyMemory(o,&item,onsetSize(version));o+=onsetSize(version);}
@@ -303,7 +367,7 @@ static void unpackSlice(Project *p){
             focusGrace=anchorGrace=s.staff=s.t=s.preview=0;selected=editA=anchor=-1;noteFocus=0;
         }else reset();
         dotStaff=-1;s.aligned=p->aligned;
-        BYTE *o=(BYTE *)p+headerSize(p->version);
+        BYTE *o=(BYTE *)p+onsetStart(p);
         for(int i=0;i<p->count;i++){
             Onset item={0};unsigned bytes=onsetSize(p->version);
             CopyMemory(&item,o+i*bytes,bytes);
@@ -332,7 +396,7 @@ static void unpackSlice(Project *p){
    boundaries. Slot replacement invalidates it, and it never goes on disk. */
 typedef struct {int x;unsigned short tick;BYTE staff,gap;} PlacedOnset;
 typedef struct {
-    int width,reference,extra,shortage,count,bar[STAVES][7],last[STAVES],gap[STAVES];
+    int width,reference,extra,shortage,count,bar[STAVES][BAR_CAPACITY+1],last[STAVES],gap[STAVES];
     PlacedOnset onset[];
 } Positions;
 static int systemHeadWidth(void);

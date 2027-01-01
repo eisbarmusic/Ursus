@@ -269,7 +269,7 @@ static void drawStaff(int a,int x,int y,int right){
     incomingX[a]=headInk+MulDiv(incomingGap,40,100);
     if(voice(a)>0&&merged(a+1))incomingX[a+1]=incomingX[a];
     for(int b=1;b<=cfg.bars;b++){
-        int final=b==cfg.bars,t=barStart(&cfg,a,b),slot=final?SC_NEXT:b;
+        int final=b==cfg.bars,t=barStart(&cfg,a,b),slot=final?SC_NEXT:signatureSlot(b);
         Signature q=final?cfg.next[a].sig:cfg.change[a][b];
         int clef=clefAt(a,final?t-1:t);
         if(final&&cfg.next[a].clef){
@@ -1038,6 +1038,9 @@ static HMENU menus(void){
     AppendMenuA(curves,MF_STRING,930,"Add point mark...\tMRK");
     for(int j=1;j<=4;j++)AppendMenuA(curves,MF_STRING,930+j,pointGroups[j]);
     AppendMenuA(curves,MF_SEPARATOR,0,NULL);
+    AppendMenuA(curves,MF_STRING,984,"Hauptstimme\tHPT");
+    AppendMenuA(curves,MF_STRING,985,"Nebenstimme\tNBN");
+    AppendMenuA(curves,MF_STRING,986,"End of Stimme\tSTE");
     AppendMenuA(curves,MF_STRING,720,"&Slur (SLR)\tShift+S");
     AppendMenuA(curves,MF_STRING,721,"&Flat slur (FSL)");
     AppendMenuA(curves,MF_STRING,722,"&Tie (TIE)\tShift+T");
@@ -1535,6 +1538,13 @@ static LRESULT processWindow(HWND win,UINT msg,WPARAM wp,LPARAM lp){
             }
             return 0;
         }
+        if(wp>=984&&wp<=986){
+            if(!setup&&!assembly){
+                const char *cmd=findButton(wp)->shortcut;
+                markCommand(cmd,cmd);SetFocus(win);InvalidateRect(win,NULL,FALSE);
+            }
+            return 0;
+        }
         if(wp>=930&&wp<=934){
             if(!setup&&!assembly)pointDialog(win,wp-930);
             return 0;
@@ -1887,7 +1897,49 @@ static int testSmallStrokes(void){
     return ok;
 }
 #include "workflow_test.h"
+static int testVoicesAndBars(HWND win){
+    clearSlices();cfg=initial;reset();editSetup(win);
+    line(win,"BAR 16");CHECK(cfg.bars==16&&endOf(0)==LIMIT);
+    line(win,"BAR 17");CHECK(*feedback&&cfg.bars==16);
+    ready();line(win,"KSC A7 -2");line(win,"KSC ANEXT 3");
+    line(win,"BLN A10 DOUBLE");line(win,"BLN LAST FINAL");line(win,"INP");
+    CHECK(!setup&&cfg.rule[0][10]==BL_DOUBLE&&cfg.rule[0][16]==BL_FINAL);
+    CHECK(cfg.change[0][6].key==6&&cfg.next[0].sig.key==11&&signatureSlot(6)!=SC_NEXT);
+    for(int b=0;b<16;b++){
+        Event *e=s.notes[0]+b*WHOLE;e->n=1;e->p[0]=34;e->dur=WHOLE;
+    }
+    s.t=0;line(win,"HPT");s.t=WHOLE;line(win,"NBN");s.t=2*WHOLE;line(win,"STE");
+    CHECK(nmarks==3&&marks[0].code==HAUPT&&marks[1].code==NEBEN&&marks[2].code==STIMME_END);
+    CHECK(!stimmePair(marks)&&!stimmePair(marks+1)&&!stimmePair(marks+2));
+    anchor=7*WHOLE;s.t=4*WHOLE;line(win,"HPT");
+    CHECK(nmarks==4&&stimmePair(marks+3)&&marks[3].t==4*WHOLE&&marks[3].end==7*WHOLE);
+    preview();CHECK(s.notes[0]!=draft.notes[0]&&draft.notes[0][15*WHOLE].n);
+    anchor=11*WHOLE;s.t=15*WHOLE;line(win,"NBN");
+    CHECK(nmarks==5&&selected==4&&stimmePair(marks+4)&&marks[4].code==NEBEN);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(markVisible[4]&&grips[4][1].x<grips[4][2].x&&grips[4][1].y==grips[4][2].y);
+    selectMark(-1);
+    RECT b=closingBounds[4];
+    CHECK(hitMark((b.left+b.right)/2,(b.top+b.bottom)/2)&&selected==4&&!handle);
+    CHECK(markKey(VK_TAB,0)&&markKey(VK_TAB,0)&&handle==2);
+    CHECK(markKey(VK_RIGHT,0)&&marks[4].delta[2].x>0&&!marks[4].delta[1].x);
+    DWORD size;Project *p=packSlice(&size);
+    CHECK(p&&p->version==27&&validProject(p,size)&&!validProject(p,size-1));
+    unpackSlice(p);GlobalFree(p);
+    CHECK(nmarks==5&&stimmePair(marks+4)&&marks[4].delta[2].x>0&&tail(0)==LIMIT);
+    CHECK(cfg.change[0][6].key==6&&cfg.next[0].sig.key==11&&cfg.rule[0][10]==BL_DOUBLE);
+    CHECK(cfg.rule[0][16]==BL_FINAL&&s.notes[0][15*WHOLE].n==1);
+    clearSlices();cfg=initial;cfg.count=STAVES;cfg.bars=8;reset();
+    CHECK(endOf(0)==tickLimit(&cfg)&&s.notes[0]+endOf(0)<s.notes[STAVES/2]);
+    cfg.count=1;cfg.num=1;cfg.den=32;cfg.bars=BAR_CAPACITY;
+    CHECK(endOf(0)==LIMIT&&barAt(&cfg,0,LIMIT-1)==BAR_CAPACITY-1);
+    cfg.rule[0][BAR_CAPACITY]=BL_FINAL;p=packSlice(&size);
+    CHECK(p&&validProject(p,size));unpackSlice(p);GlobalFree(p);
+    CHECK(cfg.rule[0][BAR_CAPACITY]==BL_FINAL);
+    clearSlices();cfg=initial;reset();return 0;
+}
 static int testWaves(HWND win){
+    int result=testVoicesAndBars(win);if(result)return result;
     CHECK(waveKind(ARP,WAVY)==W_ARP&&waveKind(GLI,WAVY)==W_GLISS);
     CHECK(waveKind(LIN,TRILL_LINE)==W_TRILL&&waveKind(LIN,WAVY)==W_PLAIN);
     /* The bundled face supplies all five outlines, including overhangs. */

@@ -1,6 +1,9 @@
 /* Sixteen ticks per 128th keep four dots exact. */
 #define WHOLE 2048
-#define LIMIT (8*WHOLE)
+/* Ticks fit the 15-bit ink identity. The shortest supported bar is 1/32. */
+#define LIMIT (16*WHOLE)
+#define BAR_CAPACITY (LIMIT/(WHOLE/32))
+#define OLD_BARS 6
 #define SP(n) ((int)((n)*10+0.5))
 #define STAVES 52
 #define GROUPS 104
@@ -40,9 +43,9 @@ typedef struct {
     int gaps[STAVES],leftInset[STAVES],rightInset[STAVES];
     int join[STAVES],plate;
     int ras[STAVES];
-    Signature change[STAVES][6];
+    Signature change[STAVES][BAR_CAPACITY];
     /* Project v5 appends the opening boundary and the right edge of each bar. */
-    unsigned char rule[STAVES][7];
+    unsigned char rule[STAVES][BAR_CAPACITY+1];
     int pageHeight,pageTop;
     int pair[STAVES]; /* true on the upper row of a two-row pair */
     Courtesy next[STAVES]; /* virtual bar n+1, never counted by barStart */
@@ -99,9 +102,14 @@ static int barStart(const SystemSpec *c,int a,int b){
     return total;
 }
 static int barAt(const SystemSpec *c,int a,int t){
-    int i=1;
-    while(i<c->bars&&barStart(c,a,i)<=t)i++;
-    return i-1;
+    int start=0,len=c->num*(WHOLE/c->den);
+    for(int b=0;b<c->bars-1;b++){
+        Signature sig=c->change[a][b];
+        if(sig.num)len=sig.num*(WHOLE/sig.den);
+        start+=len;
+        if(t<start)return b;
+    }
+    return c->bars-1;
 }
 static int endOf(int a){return barStart(&cfg,a,cfg.bars);}
 #define END endOf(s.staff)
@@ -161,11 +169,25 @@ typedef struct {
     short dotX[1+MAX_GRACE];
 } Event;
 typedef struct {
-    Event notes[STAVES][LIMIT+1];
+    /* A pair of short rows (including both end sentinels) can instead
+       store one long row. Inactive rows are never written. */
+    Event storage[STAVES/2][LIMIT+2];
+    Event *notes[STAVES];
     int staff,t,pitch,chord,rest,aligned,preview;
     WCHAR pendingSign;int dots;
 } Score;
 static Score s,draft;
+static int tickLimit(const SystemSpec *c){return c->count>STAVES/2?LIMIT/2:LIMIT;}
+static void bindRows(Score *p){
+    for(int a=0;a<STAVES/2;a++){
+        p->notes[a]=p->storage[a];
+        p->notes[a+STAVES/2]=p->storage[a]+LIMIT/2+1;
+    }
+}
+static void copyScore(Score *dst,const Score *src){
+    CopyMemory(dst,src,sizeof *dst);
+    bindRows(dst);
+}
 static int focusGrace,focusStaff,focusTick,anchorGrace;
 static int graceAt(void){
     return focusStaff==s.staff&&focusTick==s.t&&focusGrace<=s.notes[s.staff][s.t].countGrace?focusGrace:0;
@@ -289,7 +311,7 @@ static void reset(void){
     for(int i=0;i<64;i++)freeBatch(i);
     columnMode=columnDrag=columnPart=0;
     staffEdits.count=staffFrozen.count=0;dropStaffChoice();
-    focusGrace=anchorGrace=graceMode=cueMode=0;resetMarks();ZeroMemory(&s,sizeof s);
+    focusGrace=anchorGrace=graceMode=cueMode=0;resetMarks();ZeroMemory(&s,sizeof s);bindRows(&s);bindRows(&draft);
     clearEdits();anchor=dotStaff=dotA=-1;selecting=spanEdge=stemMode=0;s.pitch=center(0);
     past=future=0;scrollY=0;follow=1;
     notice="Ready   /   Enter a pitch, then a duration";
@@ -509,7 +531,7 @@ static void moveMember(int delta){
 }
 static void fillPreview(int space){
     graceMode=cueMode=0;
-    if(!assembly)CopyMemory(&draft,&s,sizeof s);
+    if(!assembly)copyScore(&draft,&s);
     for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);){
         Event *e=&s.notes[a][t];
         if(!e->dur){
@@ -554,7 +576,7 @@ static void key(int k,int shift){
             /* Return to the edited source attack, not the old input caret.
                Pending entry modifiers belong only to their original slot. */
             columnMode=columnDrag=0;
-            int pitch=s.pitch;dropStaffChoice();CopyMemory(&s,&draft,sizeof s);
+            int pitch=s.pitch;dropStaffChoice();copyScore(&s,&draft);
             if(a!=s.staff||t!=s.t)s.chord=s.rest=s.pendingSign=s.dots=0;
             s.staff=a;s.t=t;s.pitch=pitch;
         }

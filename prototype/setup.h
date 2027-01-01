@@ -93,7 +93,7 @@ static void nextSystem(HWND win){
         if(q.num==cfg.num&&q.den==cfg.den&&q.common==cfg.common)q.num=q.den=q.common=0;
         cfg.change[a][0]=q;
     }
-    if(barStart(&cfg,0,cfg.bars)>LIMIT)cfg.bars=1;
+    for(int a=0;a<cfg.count;a++)if(barStart(&cfg,a,cfg.bars)>tickLimit(&cfg))cfg.bars=1;
     InvalidateRect(win,NULL,FALSE);
 }
 static int hasMusic(void){
@@ -220,7 +220,7 @@ static const char *answer(HWND win,char *v){
         else if(!lstrcmpA(v,"TSG")){ask(METER,"Meter or COMMON");return NULL;}
         else if(!lstrcmpA(v,"GAP")){ask(GAP,"Staff or gap sp");return NULL;}
         else if(!lstrcmpA(v,"EDGE")){ask(EDGE,"Staff or ALL");return NULL;}
-        else if(!lstrcmpA(v,"BAR")){ask(BARS,"Bars 1-6");return NULL;}
+        else if(!lstrcmpA(v,"BAR")){ask(BARS,"Bar count");return NULL;}
         else if(!lstrcmpA(v,"BRK")||!lstrcmpA(v,"BRC")){
             changeBrace=v[2]=='C';
             if(cfg.count<2)return "Define at least two staves with SYS first.";
@@ -428,19 +428,25 @@ static const char *answer(HWND win,char *v){
             pending.gap=n;ZeroMemory(pending.gaps,sizeof pending.gaps);
         }else pending.gaps[target]=n;
     }else if(stage==BARS){
-        if(n<1||n>6)return "Enter 1 to 6 bars.";
+        if(n<1||n>BAR_CAPACITY)return "Enter a positive bar count within the system duration.";
         pending.bars=n;
-        for(int i=0;i<cfg.count;i++)for(int b=n+1;b<=6;b++)pending.rule[i][b]=0;
+        for(int i=0;i<STAVES;i++)for(int b=n;b<cfg.bars;b++){
+            pending.rule[i][b+1]=0;
+            pending.change[i][b]=(Signature){0};
+        }
     }
-    for(int a=0;a<pending.count;a++)if(barStart(&pending,a,pending.bars)>LIMIT)
-        return "System exceeds eight whole notes. Reduce bars or meter.";
+    for(int a=0;a<pending.count;a++)if(barStart(&pending,a,pending.bars)>tickLimit(&pending))
+        return pending.count>STAVES/2?"Over 26 staves, use up to eight whole notes per system.":
+            "System exceeds sixteen whole notes. Reduce bars or meter.";
     for(int a=0;a<pending.count;a++)if(pending.left+pending.right+pending.leftInset[a]+pending.rightInset[a]>=
         (pending.plate?min(pending.plate,sheetWidth(&pending)):sheetWidth(&pending)))return "Margins must leave a positive staff width.";
     for(int i=0;i<setupCount;i++)if(setupMarks[i].a>=pending.count||(setupMarks[i].kind==STAFFLABEL&&setupMarks[i].code>=pending.count))return "Remove affected marks or labels before removing their staves.";
     if(setup==EDIT_SYSTEM){
-        for(int a=0;a<saved.count;a++)for(int i=0;i<barStart(&saved,a,saved.bars);i++){
+        for(int a=0;a<saved.count;a++){
+          int stop=barStart(&saved,a,saved.bars);
+          for(int i=0;i<stop;i++){
             int d=s.notes[a][i].dur;
-            if(!d&&s.notes[a][i].countGrace)d=1;
+            if(!d&&(s.notes[a][i].countGrace||s.notes[a][i].clef))d=1;
             if(s.notes[a][i].slot.unit&&a<pending.count&&slotStop(i,&s.notes[a][i])>barStart(&pending,a,barAt(&pending,a,i)+1))
                 return "That change would split a tuplet.";
             if(s.notes[a][i].barRest&&a<pending.count&&
@@ -448,6 +454,11 @@ static const char *answer(HWND win,char *v){
                 return "Remove centered rests before changing their bar boundaries.";
             if(d&&(a>=pending.count||i+d>barStart(&pending,a,barAt(&pending,a,i)+1)))
                 return "That change would remove music or split an event.";
+          }
+        }
+        for(int i=0;i<setupCount;i++){
+            Mark *m=setupMarks+i;
+            if(m->end>=barStart(&pending,m->a,pending.bars))return "That change would remove a mark.";
         }
     }
     if(!validPairs(&pending))return "Pairs must be disjoint and share key and meter changes. Use * for all staves.";

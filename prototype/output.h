@@ -23,7 +23,7 @@ static int outputMusic(HDC dest,int single,int printing,int dx,int dy){
     }
     if(!printing)finishVector();
     RestoreDC(dest,state);dc=oldDC;printingScore=0;zoom=oldZoom;assembly=wasAssembly;
-    if(!wasAssembly&&!wasPreview)CopyMemory(&s,&draft,sizeof s);
+    if(!wasAssembly&&!wasPreview)copyScore(&s,&draft);
     signStaff=oldSign;editA=oldEdit;noteFocus=oldFocus;graceMode=oldGrace;cueMode=oldCue;notice=oldNotice;
     return printing||!vectorError;
 }
