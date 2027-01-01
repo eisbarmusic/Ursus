@@ -159,6 +159,7 @@ Open Lines.urs and press F4 for the 3/4 example. The upper staff has an explicit
 | Arpeggio | Select a chord and enter ARP. Tab cycles through the whole line and both endpoints. |
 | Glissando or portamento | Select two pitched onsets in either order, then GLI or POR. GLI slide supplies a custom label. GLI - suppresses the label. |
 | Generic line | Select a range of onsets, then LIN or LIN 8va. Alternatively start the command at one endpoint and confirm the other with Enter or a double-click. |
+| Trill | Select a range and use LIN tr. To extend a separate trill, use LIN and choose Trill in Pattern. GLI and ARP use their respective SMuFL segments automatically. |
 | Line appearance | Alt+Enter opens Properties. Choose solid, dashed, dotted, wavy or trill. Edit the label, dash length, gap and either hook. Hook values are in sp. Positive values point down on a left-to-right horizontal line, negative values point up. Zero omits that hook. |
 | Edit a line | Drag the midpoint or an endpoint in Engrave, or Tab to a handle and use the arrows. Home resets the selected offset. H hides the mark. Delete removes it. |
 
@@ -582,4 +583,4 @@ renames work. Both use the experiment's CRT-free startup.
 
 The portable preview includes `examples/Ursus-Spacing-Comparison.pdf`. The two rows of each study come from Ursus's PDF exporter. Distances use the edges of the exported paths. The samples use the same fonts and House Style.
 
-For the individual exports, build normally in a Windows checkout with the Beta 1 commit available. From `prototype`, run `..\tools\spacing-proof.ps1` in PowerShell. It compiles the same test fixture against Beta 1 and HEAD. Look in `cache-local\proof-before` and `cache-local\proof-after` for the eight pairs of PDF files. The regular build does not run this optional step.
+For the individual exports, build normally in a Windows checkout with the Beta 1 commit available. From `prototype`, run `..\tools\spacing-proof.ps1` in PowerShell. It compiles the same test fixture against Beta 1 and HEAD. Look in `cache-local\proof-before` and `cache-local\proof-after` for the eight spacing studies and a ninth example of repeated music glyphs. The regular build does not run this optional step.

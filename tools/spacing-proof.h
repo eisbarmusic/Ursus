@@ -1,14 +1,33 @@
 /* Shared test-only entry point, compiled once per revision. All rhythms
    and pitches here are synthetic. No engraving offsets or manual spacing. */
 static int spacingProof(void){
-    static const int widths[]={720,720,790,580,460,675,675,720};
+    static const int widths[]={720,720,790,580,460,675,675,720,780};
     static const int pattern[]={-3,-1,2,1,0,-2,1,3};
-    for(int id=0;id<8;id++){
+    for(int id=0;id<9;id++){
         clearSlices();paper=defaultPaper;cfg=initial;cfg.plate=widths[id];
         cfg.count=id==1?2:1;cfg.bars=(id>=2&&id<=5)||id==7?2:1;cfg.gap=64;
         if(id==1)cfg.bass[1]=1;
         reset();
-        for(int a=0;a<cfg.count;a++){
+        if(id==8){
+            /* Exercise the native line renderer with stems, chords, a
+               label gap, both slopes and a reduced-size extension. */
+            static const int pitches[]={0,-1,-3,3,2,-4,-2,1};
+            for(int j=0;j<8;j++){
+                Event *e=s.notes[0]+j*256;
+                e->dur=256;e->n=1;e->p[0]=pitchCenter(0,0)+pitches[j];
+                if(j==0||j==7){
+                    e->n=4;
+                    for(int k=0;k<4;k++)e->p[k]=pitchCenter(0,0)-5+3*k;
+                }
+            }
+            addMark(ARP,0,0,0,0,NULL);
+            addMark(LIN,0,0,768,0,"tr");
+            addMark(GLI,0,256,512,0,NULL);
+            addMark(GLI,0,512,768,0,"gliss.");
+            addMark(GLI,0,1024,1280,0,NULL);
+            addMark(ARP,0,1792,1792,0,NULL);
+            addMark(LIN,0,1024,1792,0,"tr");marks[nmarks-1].cue=1;
+        }else for(int a=0;a<cfg.count;a++){
             int d=a?128:id<=1?512:id>=6?512:256;
             for(int i=0;i<endOf(a)/d;i++){
                 int t=i*d;

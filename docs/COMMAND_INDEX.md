@@ -38,7 +38,7 @@ The letter names the source voice, even after moving a note to another staff. Th
 - In **Setup**, select a staff and set **Staff lines** to 0–5. Pitch positions remain available. Paired voices use the upper staff's lines when combined.
 - Use **TXT** for attached text, **LBL** for staff labels and **PTX** for page text. In the editor press Enter for a new line and Ctrl+Enter to apply. Choose Left, Center or Right to align the lines. Auto aligns staff labels to the right and centered page titles to the center.
 - In **HST**, Apply or OK attaches the settings. Save the project to keep them. Save As in the style dialog writes a reusable INI. Applying an unmodified file keeps it linked.
-- To draw a trill extension, select a range, enter `LIN tr` and choose **Trill** under Pattern. The same pattern is available on **GLI**, **POR** and **ARP**. **Wavy** keeps the regular wave.
+- Select a range and enter `LIN tr` for a trill sign and extension. Choose **Trill** on an unlabeled line for just the extension. **GLI** draws a wavy glissando, **GLI -** omits the label and **ARP** draws an arpeggio beside the chord. Drag either endpoint to change the length or angle. The music font supplies the repeated segments.
 - Drag either end of **CRE** or **DIM** to rotate the hairpin. The opening remains perpendicular to the edited axis.
 
 ## Brackets and braces

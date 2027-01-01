@@ -503,6 +503,7 @@ static int addMark(int kind,int a,int t,int end,int code,const char *text){
     if(linear(kind)){m->line=lineDefaults(kind);m->inherit=AUTO_FIRST|AUTO_SECOND;}
     freezeLineHeight(m);
     if(text)lstrcpynA(m->text,text,sizeof m->text);
+    if(kind==LIN&&text&&(!lstrcmpiA(text,"tr")||!lstrcmpiA(text,"tr.")))m->line.pattern=TRILL_LINE;
     if(kind==LIN&&text&&octaveSide&&octaveIndex(text)>=0)setOctave(m,octaveSide);
     if(kind==WORDS&&text&&*text){
         RichLabel *q=&m->rich;

@@ -1887,7 +1887,57 @@ static int testSmallStrokes(void){
     return ok;
 }
 #include "workflow_test.h"
+static int testWaves(HWND win){
+    CHECK(waveKind(ARP,WAVY)==W_ARP&&waveKind(GLI,WAVY)==W_GLISS);
+    CHECK(waveKind(LIN,TRILL_LINE)==W_TRILL&&waveKind(LIN,WAVY)==W_PLAIN);
+    /* The bundled face supplies all five outlines, including overhangs. */
+    if(!lstrcmpiA(face,"EB-Vivace Ursus")){
+        for(int i=0;i<W_COUNT;i++){
+            WaveGlyph *g=waveGlyph(i);
+            CHECK(g&&g->count>3&&g->step>0);
+            CHECK(waveCount(g,0,100)==0&&waveCount(g,2,100)==1);
+            CHECK(waveCount(g,960,70)>waveCount(g,960,100));
+            if(i<=W_ARP)CHECK(g->left<0&&g->right>g->step);
+        }
+    }
+    HDC prior=dc;dc=CreateCompatibleDC(NULL);CHECK(dc);
+    HBITMAP bitmap=CreateBitmap(512,320,1,1,NULL);CHECK(bitmap);
+    HGDIOBJ old=SelectObject(dc,bitmap);
+    PatBlt(dc,0,0,512,320,WHITENESS);
+    Axis h={{30,60},420,0,420},v={{475,20},0,270,270};
+    ghost=0;waveRun(&h,0,180,100,W_GLISS);waveRun(&h,240,420,100,W_GLISS);
+    waveRun(&v,0,270,100,W_ARP);
+    for(int x=35;x<445;x++){
+        int ink=0;
+        for(int y=30;y<90;y++)if(GetPixel(dc,x,y)==RGB(0,0,0)){ink=1;break;}
+        if(x>215&&x<265)CHECK(!ink);
+        if(x<205||x>275)CHECK(ink);
+    }
+    for(int y=25;y<285;y++){
+        int ink=0;
+        for(int x=450;x<500;x++)if(GetPixel(dc,x,y)==RGB(0,0,0)){ink=1;break;}
+        CHECK(ink);
+    }
+    SelectObject(dc,old);DeleteObject(bitmap);DeleteDC(dc);dc=prior;
+    clearSlices();cfg=initial;reset();
+    for(int j=0;j<4;j++){
+        Event *q=s.notes[0]+j*512;q->dur=512;q->n=1;q->p[0]=30+j*2;
+    }
+    preview();s.staff=0;s.t=1536;anchor=0;line(win,"LIN tr");
+    CHECK(nmarks==1&&marks[0].kind==LIN&&marks[0].line.pattern==TRILL_LINE);
+    s.t=512;anchor=0;line(win,"GLI -");
+    CHECK(nmarks==2&&marks[1].kind==GLI&&!marks[1].text[0]);
+    marks[1].cue=1;marks[1].delta[2].y=280;
+    s.t=1024;line(win,"ARP");CHECK(nmarks==3&&marks[2].line.pattern==WAVY);
+    static WCHAR folder[MAX_PATH],file[MAX_PATH];
+    CHECK(GetTempPathW(MAX_PATH,folder));
+    for(int format=OUT_PDF;format<=OUT_EPS;format++){
+        CHECK(GetTempFileNameW(folder,L"urs",0,file)&&exportScore(file,format,1)&&DeleteFileW(file));
+    }
+    return 0;
+}
 static int testBetaFeedback(HWND win){
+    int result=testWaves(win);if(result)return result;
     POINT path[3];
     wedgePath((POINT){0,0},(POINT){0,120},24,path);
     CHECK(path[0].x==24&&path[2].x==-24&&path[0].y==120&&path[2].y==120);

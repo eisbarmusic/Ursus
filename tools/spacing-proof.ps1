@@ -24,7 +24,7 @@ foreach ($pair in @(@('before',$Reference),@('after','HEAD'))) {
     if ($LASTEXITCODE) { throw 'Cannot compile proof' }
     & ".\proof-$tag.exe" --test | Select-Object -Last 1
     if ($LASTEXITCODE) { throw "Export failed at $LASTEXITCODE" }
-    foreach ($i in 0..7) {
+    foreach ($i in 0..8) {
         $file = Join-Path $root "spacing-$i.pdf"
         $bytes = [IO.File]::ReadAllBytes($file)
         if ($bytes.Length -lt 1000) { throw "Empty proof $i" }

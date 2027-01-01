@@ -20,25 +20,7 @@ static void wedgePath(POINT tip,POINT mouth,int half,POINT *path){
     axis.length=axisLength(axis.dx,axis.dy);
     path[0]=along(&axis,0,-half);path[1]=tip;path[2]=along(&axis,0,half);
 }
-/* A continuous ribbon with a heavy downstroke and a light return.
-   Fit whole periods to the visible line on either side of a label. */
-static void trillRun(Axis *a,int lo,int hi,int scale){
-    static const int wave[]={0,-4,-8,-10,-10,-8,-5,0,5,8,10,10,8,4,0};
-    static const int weight[]={2,2,3,4,5,6,7,8,7,6,5,4,3,2,2};
-    if(hi<=lo)return;
-    int cycles=min(2048,max(1,MulDiv(hi-lo,100,42*scale)));
-    HGDIOBJ pen=SelectObject(dc,GetStockObject(NULL_PEN));
-    for(int i=0;i<cycles;i++){
-        POINT ribbon[30];
-        for(int j=0;j<=14;j++){
-            int d=lo+MulDiv(hi-lo,14*i+j,14*cycles);
-            ribbon[j]=along(a,d,MulDiv(wave[j]-weight[j],scale,100));
-            ribbon[29-j]=along(a,d,MulDiv(wave[j]+weight[j],scale,100));
-        }
-        Polygon(dc,ribbon,30);
-    }
-    SelectObject(dc,pen);
-}
+#include "wave.h"
 /* With n gaps the pitch is (length - dash) / n. It decreases
    monotonically, so compare the two neighbours of the ideal count.
    Keep the pitch rational until positioning each dash to avoid drift. */
@@ -135,6 +117,9 @@ static void drawLinear(int i,int x,int end,int origin){
         p[4]=p[0]=(POINT){(p[1].x+p[2].x)/2,(p[1].y+p[2].y)/2};
         axis=(Axis){p[1],p[2].x-p[1].x,p[2].y-p[1].y};
         len=axis.length=axisLength(axis.dx,axis.dy);
+    }else if(q.pattern==TRILL_LINE&&m->kind==LIN&&!lstrcmpiA(m->text,"tr")&&
+             (prefix=trillPrefix(&axis,scale,&bounds[i]))!=0){
+        /* ornamentTrill occupies the start of this run. */
     }else if(*m->text){
         int ax=magnitude(axis.dx),ay=magnitude(axis.dy);
         int t=MulDiv(min(ax,ay),1000,max(1,max(ax,ay)));
@@ -172,16 +157,8 @@ static void drawLinear(int i,int x,int end,int origin){
             int width=max(2,MulDiv(4,scale,100));
             if(!vectorMode&&!printingScore)width=max(width,MulDiv(40,sliceSpace(),zoom*staffSpace(a)));
             dashedRun(&axis,lo,hi,j?0:q.startHook,hi==len?q.endHook:0,q,m->lineFlags,width);
-        }else if(q.pattern==TRILL_LINE)trillRun(&axis,lo,hi,scale);
-        else if(q.pattern==WAVY){
-            static const int wave[]={0,4,7,8,7,4,0,-4,-7,-8,-7,-4};
-            int cycles=max(1,MulDiv(hi-lo,100,40*scale));
-            int steps=min(24000,cycles*12);
-            MoveToEx(dc,p[1].x,p[1].y,NULL);
-            for(int k=0;k<=steps;k++){
-                POINT v=along(&axis,lo+MulDiv(hi-lo,k,steps),MulDiv(wave[k%12],scale,100));
-                if(k)LineTo(dc,v.x,v.y);else MoveToEx(dc,v.x,v.y,NULL);
-            }
+        }else if(q.pattern==TRILL_LINE||q.pattern==WAVY){
+            waveRun(&axis,lo,hi,scale,waveKind(m->kind,q.pattern));
         }else{
             int dash=q.pattern==SOLID?len:q.pattern==DOTTED?6:q.dash;
             for(int d=lo;d<hi;d+=dash+q.gap){
