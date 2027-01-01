@@ -1,5 +1,7 @@
 # Ursus 0.3.0 Beta 1 command index
 
+For the current preview, see the [0.3.0 manual](manuals/Ursus-0.3.0.md), [command matrix](manuals/Ursus-0.3.0.md#a1-workspaces-and-projects) or [printable PDF](manuals/Ursus-0.3.0.pdf). The guide below covers Beta 1.
+
 ## Find an action
 
 Press **F1** in Setup, Input, Engrave or Layout. You can also use Help > Command index, or type `HELP` or `?` in the command field. Try *beam*, *slashed grace*, *fermata*, *page margins* or *Ctrl+S*. Search accepts several words in any order.

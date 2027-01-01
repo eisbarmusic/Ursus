@@ -8,10 +8,16 @@ Install in a new folder and work on copies. Column offsets require slice format 
 
 Press **Ctrl+J** in Engrave to adjust spacing. Drag a ruler tick for all voices or a lettered tab for one event. Choose Grid → Off for fine edits. See the [command guide](docs/COMMAND_INDEX.md) and [engraving proofs](docs/ENGRAVING_PROOF.svg). [Report issues](https://github.com/eisbarmusic/Ursus/issues) with the build number from Help → About, Windows version and steps to reproduce.
 
+## 0.3.0 preview manual
+
+[Read online](docs/manuals/Ursus-0.3.0.md) · [PDF for reading and printing](docs/manuals/Ursus-0.3.0.pdf) · [Command matrix](docs/manuals/Ursus-0.3.0.md#a1-workspaces-and-projects) · [Alphabetical index](docs/manuals/Ursus-0.3.0.md#d1-index-from-symbols-to-diminuendo)
+
+This edition covers the commands in previews 125 and 126 and includes changes since Beta 1. Download the PDF to use its bookmarks and internal links in a PDF reader.
+
 ## Latest preview build
 
 <!-- preview:start -->
-**[Download Windows preview 110 (portable ZIP)](https://github.com/eisbarmusic/Ursus/actions/runs/52929604318/artifacts/18315561047)** · [Build and test results](https://github.com/eisbarmusic/Ursus/actions/runs/52929604318)
+**[Download Windows preview 126 (portable ZIP)](https://github.com/eisbarmusic/Ursus/actions/runs/53104343812/artifacts/18386429183)** · [Build and test results](https://github.com/eisbarmusic/Ursus/actions/runs/53104343812)
 <!-- preview:end -->
 
 Sign in to GitHub to download. Preview downloads expire after seven days. [Engraving changes](https://github.com/eisbarmusic/Ursus/pull/13).
@@ -44,7 +50,7 @@ Run Setup and choose a new, writable folder, or extract the entire Windows ZIP. 
 
 F2 opens Setup, F3 Input, F4 Engrave and F5 Layout. Shift+F5 edits the system or layout. Ctrl+S updates the active project. Use Ctrl+Shift+S for a separate copy. Keep originals when testing, especially if you use older versions.
 
-See the [English reference](docs/manuals/Ursus-R0-English.md), [中文操作手册](docs/manuals/Ursus-R0-Chinese.md), [Windows notes](prototype/README.md), [build history](CHANGELOG.md) and [backlog](docs/TODO.md). Include the build number from Help > About in bug reports.
+For earlier builds, see the [R0 English reference](docs/manuals/Ursus-R0-English.md), [中文操作手册](docs/manuals/Ursus-R0-Chinese.md), [Windows notes](prototype/README.md), [build history](CHANGELOG.md) and [backlog](docs/TODO.md). Include the build number from Help > About in bug reports.
 
 ## Building
 
