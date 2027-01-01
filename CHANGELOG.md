@@ -6,6 +6,10 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
+## Tuplet commands and the command index
+
+- Input and Engrave now both accept `TUN` and `TUB`, including `IN` for nested tuplets. The two workspaces share the adjustments. The command index also lists the system continuations and the commands for clearing groups and voice pairs. `SYM` appears in Engrave, where the curve handles are available.
+
 ## Voice indications and longer systems
 
 - In Input or Engrave, use `HPT` (Hauptstimme) or `NBN` (Nebenstimme) on one onset or a selected range. A range adds a matching closing bracket. `STE` places a closing bracket alone. Find all three under **Voice indications**.

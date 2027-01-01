@@ -1034,7 +1034,7 @@ static int markCommand(const char *v,const char *original){
     if(v[0]=='T'&&v[1]=='U'&&(v[2]=='N'||v[2]=='B')&&v[3]==' '){
         int a=s.staff,t=rangeStart(a,s.t),num=v[2]=='N';
         Event *e=&s.notes[a][t];
-        if(!s.preview||!e->actual){notice="Engrave: select a tuplet member.";return 1;}
+        if(!e->actual){notice="Select a tuplet member.";return 1;}
         int inner=v[4]=='I'&&v[5]=='N'&&v[6]==' ';
         if(inner){
             if(!e->slot.n){notice="Choose a nested tuplet.";return 1;}
@@ -1058,7 +1058,10 @@ static int markCommand(const char *v,const char *original){
         }else if(reset){*x=*y=*mode=0;e->fine[num?0:2]=e->fine[num?1:3]=0;}
         else if(hide||show)*mode=(*mode&TUP_FLIP)|(hide?1:num?0:2);
         else {*x=(signed char)max(-120,min(120,*x+dx));*y=(signed char)max(-120,min(120,*y+dy));}
-        draft.notes[a][t]=*e;notice="Tuplet updated.";return 1;
+        /* In Input the live row is authoritative. Engrave must also
+           preserve the edit when the user returns to the source row. */
+        if(s.preview)draft.notes[a][t]=*e;
+        notice="Tuplet updated.";return 1;
     }
     if(!lstrcmpA(v,"CPY")){copySelection();return 1;}
     if(!lstrcmpA(v,"PST")){pasteSelection();return 1;}

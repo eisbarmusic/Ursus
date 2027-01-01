@@ -3766,6 +3766,17 @@ static int test(HWND win){
     CHECK(s.t==1280&&a[1024].dots==1&&a[1280].written==128);
     CHECK(GetTempFileNameW(folder,L"urs",0,path)&&saveProject(path)&&slices[0].data->version==15);
     CHECK(openProject(path)&&DeleteFileW(path)&&a[740].slot.n==3&&a[0].dur==341);
+    /* Input and Engrave share the same commands and undo history. */
+    s.t=740;line(win,"TUN IN UP");line(win,"TUB HIDE");
+    CHECK(!s.preview&&a[683].innerOffset[1]==-20&&a[512].bracketMode==1);
+    key(UNDO_EDIT,0);CHECK(!a[512].bracketMode&&a[683].innerOffset[1]==-20);
+    line(win,"TUB IN HIDE");line(win,"TUN RIGHT");
+    CHECK(a[683].innerMode==1&&a[512].numberX==5);
+    line(win,"ENG");CHECK(s.preview&&a[512].numberX==5&&a[683].innerMode==1);
+    line(win,"TUN RESET");line(win,"INP");
+    CHECK(!s.preview&&!a[512].numberX&&a[683].innerOffset[1]==-20&&a[683].innerMode==1);
+    line(win,"TUB IN RESET");line(win,"TUN IN RESET");
+    CHECK(!a[683].innerMode&&!a[683].innerOffset[1]);
     preview();CHECK(GetTempFileNameW(folder,L"urs",0,path)&&exportScore(path,OUT_SVG,1)&&DeleteFileW(path));
     /* Simulate an intervening staff onset and a sharp on the middle note. */
     {
