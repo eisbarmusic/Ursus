@@ -71,7 +71,10 @@ static void statusLine(char *b,int width){
         int j=handle==5?0:handle;
         POINT d=m->delta[j];
         spanLabel(pos,m->a,m->t,m->end);
-        wsprintfA(b,"%s   %s   %s   %s",mode,pos,ottava(m)?"Ottava":names[m->kind],m->hidden?"Hidden":part);
+        const char *name=ottava(m)?"Ottava":m->kind==STIMME?
+            (m->code==HAUPT?"Hauptstimme":m->code==NEBEN?"Nebenstimme":"End of Stimme"):
+            (unsigned)m->kind<COUNT_OF(names)?names[m->kind]:"Mark";
+        wsprintfA(b,"%s   %s   %s   %s",mode,pos,name,m->hidden?"Hidden":part);
         if(m->kind==SPACER){formatSP(x,4*m->code);wsprintfA(b+lstrlenA(b),"   %s sp   SPR width to resize   Del removes",x);return;}
         if(m->kind<=TIE&&!handle){
             formatSP(x,m->delta[2].y);formatSP(y,m->delta[3].y);

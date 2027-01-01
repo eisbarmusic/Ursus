@@ -118,6 +118,7 @@ Press / and submit one command at a time with Enter. Each row gives a working ex
 +Marks   /   Select a note or a range first|记号   /   先选单音或乐段
 :ACC    TEN    STA    STI|Accent, tenuto, staccato, staccatissimo.|重音、保持音、断音、极短断音。
 :MAR    FER|Marcato or fermata.|强重音或延长记号。
+:HPT    NBN    STE|Hauptstimme, Nebenstimme or closing bracket. Select a range for a pair with HPT or NBN.|主声部、次声部或结束括号。选中范围后用 HPT 或 NBN 可添加成对标记。
 :TR    TURN    MOR    INV|Trill, turn, mordent or inverted mordent.|颤音、回音、波音或逆波音。
 :SLR    FSL    TIE|Regular slur, flat slur or ties on common pitches.|普通连奏线、平顶连奏线或共同音之间的延音线。
 :CRE    DIM    DYN mf|Crescendo, diminuendo or dynamic. Also try DYN pp.|渐强、渐弱或力度记号。也可试用 DYN pp。

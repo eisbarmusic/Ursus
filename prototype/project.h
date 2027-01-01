@@ -288,7 +288,7 @@ static Project *packSlice(DWORD *bytes){
     int shiftedDots=0,routing=0,neglect=0,modern=0,flipped=0,graceEdits=0;
     for(int i=0;i<nmarks;i++)if(marks[i].startGrace||marks[i].endGrace)graceEdits=1;
     for(int i=0;i<nmarks;i++)if(marks[i].edge)version=8;
-    for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
+    for(int a=0;a<cfg.count;a++)for(int t=0,stopTick=endOf(a);t<stopTick;t++){
         Event *e=&src->notes[a][t];
         if(e->hidden==NEGLECT||e->graceNeglect||(e->signVisibility&(e->signVisibility>>1)&0x55555555u))neglect=1;
         if(e->signVisibility||e->partVisibility||e->signExempt||e->tupleExempt||e->beamEdge||e->beamReach||e->beamHidden||e->graceBeamHidden||e->exempt||
@@ -340,6 +340,11 @@ static Project *packSlice(DWORD *bytes){
     for(int a=0;a<cfg.count;a++)if(cfg.omittedLines[a])version=26;
     for(int j=0;j<nmarks;j++)if(linear(marks[j].kind)&&marks[j].line.pattern==TRILL_LINE)version=26;
     if(cfg.bars>OLD_BARS)version=27;
+    for(int i=0;i<staffEdits.count;i++){
+        StaffRef r=staffEdits.item[i].ref;
+        if(((r.kind==SC_KEY||r.kind==SC_TIME||r.kind==SC_BAR)&&r.at>OLD_BARS)||
+           ((r.kind==SC_COLUMN||r.kind==SC_CLEF)&&r.at>=LIMIT/2))version=27;
+    }
     for(int a=0;a<cfg.count;a++)if(endOf(a)>LIMIT/2)version=27;
     for(int j=0;j<nmarks;j++)if(marks[j].kind==STIMME)version=27;
     DWORD size=(version>=9?sizeof(StaffEdits):0)+payloadStart(version,cfg.count,cfg.bars)+count*onsetSize(version)+nmarks*markSize(version);
@@ -347,7 +352,7 @@ static Project *packSlice(DWORD *bytes){
     p->magic=0x31535255;p->version=version;p->count=count;writeSpec(p,&cfg);
     p->aligned=src->aligned;p->markCount=nmarks;
     BYTE *o=(BYTE *)p+onsetStart(p);
-    for(int a=0;a<cfg.count;a++)for(int t=0;t<endOf(a);t++){
+    for(int a=0;a<cfg.count;a++)for(int t=0,stopTick=endOf(a);t<stopTick;t++){
         Event *e=&src->notes[a][t];
         if(e->dur||e->clef||e->countGrace){Onset item={a,t,*e};CopyMemory(o,&item,onsetSize(version));o+=onsetSize(version);}
     }
@@ -396,29 +401,32 @@ static void unpackSlice(Project *p){
    boundaries. Slot replacement invalidates it, and it never goes on disk. */
 typedef struct {int x;unsigned short tick;BYTE staff,gap;} PlacedOnset;
 typedef struct {
-    int width,reference,extra,shortage,count,bar[STAVES][BAR_CAPACITY+1],last[STAVES],gap[STAVES];
+    int width,reference,extra,shortage,count,last[STAVES],gap[STAVES];
+    int *bar; /* Only active staves and boundaries, after the onset records. */
     PlacedOnset onset[];
 } Positions;
 static int systemHeadWidth(void);
 static Positions *freezePositions(void){
     int count=0;
-    for(int a=0;a<cfg.count;a++)for(int t=0;t<=endOf(a);t++){
+    for(int a=0;a<cfg.count;a++)for(int t=0,stopTick=endOf(a);t<=stopTick;t++){
         Event *e=&s.notes[a][t];
-        if(e->dur||e->clef||e->countGrace||t==endOf(a))count++;
+        if(e->dur||e->clef||e->countGrace||t==stopTick)count++;
     }
-    Positions *p=GlobalAlloc(GPTR,sizeof *p+(count+2*nmarks)*sizeof(PlacedOnset));
+    int slots=count+2*nmarks,stride=cfg.bars+1;
+    Positions *p=GlobalAlloc(GPTR,sizeof *p+slots*sizeof(PlacedOnset)+cfg.count*stride*sizeof(int));
     if(!p)return NULL;
+    p->bar=(int *)(p->onset+slots);
     /* Resolve the same frozen constraints as the editor at origin zero.
        Never call captureSpacing here. Uncommitted offsets stay graphical. */
     p->width=plateWidth();p->reference=sliceSpace();
     layoutAfterHead(cfg.left+systemHeadWidth(),p->width-cfg.right);
     p->extra=overflow;p->shortage=crowding;
     for(int a=0;a<cfg.count;a++){
-        CopyMemory(p->bar[a],lines[a],sizeof lines[a]);
+        CopyMemory(p->bar+a*stride,lines[a],stride*sizeof(int));
         p->last[a]=barX[a];p->gap[a]=signGap[a];
-        for(int t=0;t<=endOf(a);t++){
+        for(int t=0,stopTick=endOf(a);t<=stopTick;t++){
             Event *e=&s.notes[a][t];
-            if(e->dur||e->clef||e->countGrace||t==endOf(a))
+            if(e->dur||e->clef||e->countGrace||t==stopTick)
                 p->onset[p->count++]=(PlacedOnset){xpos[a][t],t,a,onsetGap[a][t]};
         }
     }
@@ -438,7 +446,7 @@ static int restorePositions(const Positions *p,int origin){
     resolveColumns();
     overflow=p->extra;crowding=p->shortage;
     for(int a=0;a<cfg.count;a++){
-        for(int b=0;b<=cfg.bars;b++)lines[a][b]=origin+p->bar[a][b];
+        for(int b=0;b<=cfg.bars;b++)lines[a][b]=origin+p->bar[a*(cfg.bars+1)+b];
         barX[a]=origin+p->last[a];signGap[a]=p->gap[a];
         outgoingX[a]=local(a,lines[a-merged(a)][cfg.bars]*4)-MulDiv(outgoingGap,40,100);
     }

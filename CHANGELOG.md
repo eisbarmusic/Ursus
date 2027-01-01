@@ -6,6 +6,12 @@ Each entry describes changes since the preceding successful Windows build on the
 
 Each Windows archive includes this file and BUILD.txt. The latter identifies the exact revision, links to the previous successful build's source comparison and lists intervening commits, including fixes from failed attempts. A new build number does not designate a public release.
 
+## Voice indications and longer systems
+
+- In Input or Engrave, use `HPT` (Hauptstimme) or `NBN` (Nebenstimme) on one onset or a selected range. A range adds a matching closing bracket. `STE` places a closing bracket alone. Find all three under **Voice indications**.
+- Setup accepts more than six bars. The duration budget per staff is 16 whole notes for 1–26 staves and 8 for 27–52. The actual bar count depends on the meters. Plate width still determines what fits legibly.
+- Keep a backup for Beta 1. Voice indications, more than six bars or more than eight whole notes require slice format 27. Earlier projects still open. The preview keeps the older format when the contents allow it.
+
 ## Preview after 0.3.0 Beta 1
 
 [Spacing comparison](examples/Ursus-Spacing-Comparison.pdf) pairs eight synthetic studies exported by Beta 1 and the pre-Beta 2 preview.

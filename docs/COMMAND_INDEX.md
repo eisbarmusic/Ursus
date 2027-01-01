@@ -33,6 +33,18 @@ The letter names the source voice, even after moving a note to another staff. Th
 - **RSP** refits the music. The column adjustment stays attached to the same time in the slice. Use `SPR` to reserve additional width instead.
 - Save a copy before using column offsets. A slice with one or more nonzero column offsets uses format 25. Earlier builds cannot open it. Resetting the last column offset allows the writer to choose the earlier format required by the remaining features.
 
+## Voice indications and bar count
+
+| Command | Selection | Result |
+| --- | --- | --- |
+| `HPT` | One onset or a range | Hauptstimme sign, with a closing bracket for a range |
+| `NBN` | One onset or a range | Nebenstimme sign, with a closing bracket for a range |
+| `STE` | One onset or a range | Closing bracket alone at the last selected onset |
+
+In Input or Engrave, Shift-select the range first. In Engrave, click either sign to select the pair. Use Tab to switch between the whole pair and each end. Drag or use the arrow keys. Home resets the selected handle.
+
+In Setup, set `TSG` before `BAR <bar count>`. Systems with 1–26 staves can hold 16 whole notes per staff, or 32 bars in 2/4. Systems with 27–52 staves can hold 8 whole notes per staff. Use `*NEXT` for courtesy signatures so adding more bars leaves the courtesy change at the end.
+
 ## Staff lines, text and House Style
 
 - In **Setup**, select a staff and set **Staff lines** to 0–5. Pitch positions remain available. Paired voices use the upper staff's lines when combined.

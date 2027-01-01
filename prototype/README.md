@@ -276,6 +276,15 @@ Apply or OK attaches the current House Style. Save the project to keep these cha
 
 Graphical movement is confined to Engrave (F4). Input supports musical selection and entry, with gray ledger lines on the shadow note. In Engrave the Grid menu chooses 1, 0.5, 0.25 (default), 0.125 sp or Off. Each staff has a local grid starting at the left end of its middle line. Mark anchors, curve controls and hairpin endpoints start on quarter spaces. Dragging snaps their positions to the selected grid. The center of a curve is derived from its controls. Whole-curve movement uses the first endpoint as its reference. Fine edits survive a change of grid until you move the mark again. Red crosshairs follow the active handle and can be switched off independently. Middle-drag pans freely. Ctrl+wheel zooms, Shift+wheel scrolls horizontally. The beam engine rounds offsets to 0.05 sp. With the movement grid off, BeamSnap in HouseStyle.ini still controls staff-line snapping.
 
+## Voice indications
+
+In Input or Engrave, select one onset for a standalone sign or Shift-select
+a range for a paired indication. Use `HPT` for Hauptstimme or `NBN` for
+Nebenstimme. `STE` inserts the closing corner alone, useful when a phrase
+continues on the next system. Each pair stays together as one mark.
+In Engrave, click either sign to select the pair. Press Tab to cycle
+through the handles and use the arrows to move them. X flips placement.
+
 ## Marks and text
 
 Use the Marks menu for articulations, ornaments, dynamics and hairpins. CRE and DIM use the same endpoints as a slur and can span rests. Tab selects the body or either end. Use DYN mf, DYN sfz or DYN pp for a dynamic. Default placement is a starting point, so check collisions.
@@ -482,9 +491,13 @@ count clear note undo history.
 Defaults are one treble staff, zero margins, one bar of 4/4 and no key signature.
 KSG accepts -7 through 7, with negative numbers for flats. BRK also accepts
 BRC1 through BRC4 for specific brace glyphs and SBK for a sub-bracket. BRACKET, BRACE and BRACE1 through BRACE4 still work. Use NONE at the top-staff prompt to remove the groups.
-Setup supports 1-52 staves, margins of 0-12 sp, 1-6 bars,
-a single meter (1-16 over powers of two through 32) and up to eight whole
-notes of total time per staff. Coordinates count denominator units.
+Setup supports 1–52 staves and margins of 0–12 sp. Set the meter with
+`TSG` before setting the number of bars with `BAR`. Each staff can span
+16 whole notes on systems of up to 26 staves, or 8 whole notes on larger
+systems. For example, one staff can hold 16 bars of 4/4 or 32 bars of
+2/4. In mixed meters, each staff must fit the duration budget. Coordinates
+count denominator units. Use `ANEXT` for courtesy changes on staff A
+regardless of how many bars are present.
 
 ## Brace sizes
 

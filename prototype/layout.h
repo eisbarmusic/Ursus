@@ -471,7 +471,7 @@ static void fitMusic(int left,int right,int openingFlex){
             boundary[endOf(k)]=1;
             if(setup==NEW_SYSTEM)continue;
             int outer=-1;
-            for(int t=0;t<endOf(k);t++){
+            for(int t=0,stopTick=endOf(k);t<stopTick;t++){
                 Event *e=&s.notes[k][t];
                 if(e->clef&&!merged(k)&&!staffNeglected(k,SC_CLEF,t)){
                     boundary[t]=1;
@@ -647,7 +647,7 @@ static void fitMusic(int left,int right,int openingFlex){
                 spanMinimum(springs+indexAt[from],i-indexAt[from],need);
             }
             /* Share the pair minimum over intervening onsets on other staves. */
-            for(int k=a;k<=last;k++)for(int i=0;i<endOf(k);i++){
+            for(int k=a;k<=last;k++)for(int i=0,stopTick=endOf(k);i<stopTick;i++){
                 Event *e=s.notes[k]+i;
                 if(e->hidden==NEGLECT||e->trem>=0||!tremPair(k,i)||s.notes[k][i+e->dur].hidden==NEGLECT)continue;
                 int end=i+e->dur;
@@ -672,11 +672,17 @@ static void fitMusic(int left,int right,int openingFlex){
             crowding=max(crowding,shortage);
             break;
         }
-        int x=start+initial;
+        /* Walk bar boundaries in time order once per staff. */
+        int x=start+initial,nextBar[STAVES];
+        for(int k=a;k<=last;k++)nextBar[k]=1;
         for(int t=0;t<=limit;){
             if(barline[t]){
-                for(int k=a;k<=last;k++)for(int b=1;b<cfg.bars;b++)
-                    if(barStart(&cfg,k,b)==t)lines[k][b]=x;
+                for(int k=a;k<=last;k++){
+                    int b=nextBar[k];
+                    if(b<cfg.bars&&barStart(&cfg,k,b)==t){
+                        lines[k][b]=x;nextBar[k]++;
+                    }
+                }
                 x+=barPad[t];
             }
             x+=reserve[t]+ornamentSpace[t]+before[t];
@@ -720,7 +726,7 @@ static void fitMusic(int left,int right,int openingFlex){
             }
         }
         if(evenTuplets&&s.aligned&&setup!=NEW_SYSTEM)for(int k=a;k<=last;k++)
-            for(int t=0;t<endOf(k);t++){
+            for(int t=0,stopTick=endOf(k);t<stopTick;t++){
                 if(beats[t].end){t=beats[t].end-1;continue;}
                 Event *e=&s.notes[k][t];
                 if(e->slot.n){
@@ -751,7 +757,7 @@ static void fitMusic(int left,int right,int openingFlex){
         }
         for(int k=a;k<=last;k++)CopyMemory(rhythmX[k],xpos[k],(limit+1)*sizeof(int));
         for(int k=a;k<=last;k++)
-            for(int i=0;i<endOf(k);i++)if(s.notes[k][i].n)
+            for(int i=0,stopTick=endOf(k);i<stopTick;i++)if(s.notes[k][i].n)
                 xpos[k][i]+=scaled(k,voiceShift(k,i));
         if(setup!=NEW_SYSTEM)for(int k=a;k<=last;k++){
             int owner=k-merged(k);
@@ -762,7 +768,7 @@ static void fitMusic(int left,int right,int openingFlex){
                 int r=b+1==cfg.bars?stop:lines[owner][b+1]-preRule[barStart(&cfg,owner,b+1)];
                 xpos[k][t]=(l+r+reserve[t])/2;
             }
-            if(s.preview)for(int t=0;t<endOf(k);t++)if(s.notes[k][t].xOffset)
+            if(s.preview)for(int t=0,stopTick=endOf(k);t<stopTick;t++)if(s.notes[k][t].xOffset)
                 xpos[k][t]+=MulDiv(s.notes[k][t].xOffset,staffSpace(k),4*sliceSpace());
         }
         a=last+1;
