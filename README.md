@@ -11,7 +11,7 @@ Press **Ctrl+J** in Engrave to adjust spacing. Drag a ruler tick for all voices 
 ## Latest preview build
 
 <!-- preview:start -->
-**[Download Windows preview 122 (portable ZIP)](https://github.com/eisbarmusic/Ursus/actions/runs/53063153702/artifacts/18370467453)** · [Build and test results](https://github.com/eisbarmusic/Ursus/actions/runs/53063153702)
+**[Download Windows preview 124 (portable ZIP)](https://github.com/eisbarmusic/Ursus/actions/runs/53102177205/artifacts/18386496985)** · [Build and test results](https://github.com/eisbarmusic/Ursus/actions/runs/53102177205)
 <!-- preview:end -->
 
 Sign in to GitHub to download. Preview downloads expire after seven days. [Engraving changes](https://github.com/eisbarmusic/Ursus/pull/13).
