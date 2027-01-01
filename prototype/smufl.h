@@ -470,6 +470,9 @@ static void tremLines(int left,int right,int y,int count,int scale,int tilt){
 typedef struct {int a,t,j;POINT centre;int size;} NoteHit;
 static NoteHit noteHits[16384];
 static int noteCount;
+/* Marks are painted immediately after the current staff. Keep the
+   actual tips for that pass, including slope and manual stem edits. */
+static int lineTip[LIMIT+1];
 static void event(int a,int t,int x,int y,Event *e){
     static int tx,ty,tu,tt;
     int prev=e->n&&t?previous(a,t):-1;
@@ -478,6 +481,7 @@ static void event(int a,int t,int x,int y,Event *e){
     int lo=1000000,hi=-1000000 /* include distant staves */,level=0;
     for(int d=written(e);d<WHOLE;d*=2)level++;
     level=min(level,11)-(first||second);
+    lineTip[t]=t<=beamLast?MulDiv(base+slopeAt(x),1,2):0;
     if(!e->n){
         if(t<=beamLast){
             int scale=e->cue?cuePercent:100;
@@ -604,6 +608,9 @@ static void event(int a,int t,int x,int y,Event *e){
     if(level){
         int stem=left+(up?width-1:0);
         int outer=up?lo-length:hi+length;
+        if(joined)lineTip[t]=MulDiv(base+slopeAt(stem),1,2);
+        else if(!partHidden(e,INK_STEM)||(level>=3&&!partHidden(e,INK_FLAG)))
+            lineTip[t]=outer-y+MulDiv(stemOffset(length,up,e->stemY),1,4);
         StemJoin q=headJoin(left,up?hi:lo,width,up,e->cue?cuePercent*100:10000,head);
         if(joined){
             q.inkKey=objectKey(MASK_NOTE,a,t,0);q.hidden=partHidden(e,INK_STEM);q.exempt=e->exempt;q.cut=e->cut;q.levels=level-2;measuredJoin(a,t,q);

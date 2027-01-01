@@ -1923,8 +1923,12 @@ static int testWaves(HWND win){
     for(int j=0;j<4;j++){
         Event *q=s.notes[0]+j*512;q->dur=512;q->n=1;q->p[0]=30+j*2;
     }
+    s.notes[0][0].stem=1;
+    s.notes[0][0].p[0]=pitchCenter(0,0)+4;
     preview();s.staff=0;s.t=1536;anchor=0;line(win,"LIN tr");
     CHECK(nmarks==1&&marks[0].kind==LIN&&marks[0].line.pattern==TRILL_LINE);
+    InvalidateRect(win,NULL,FALSE);SendMessageA(win,WM_PAINT,0,0);
+    CHECK(lineTip[0]<=-50&&bases[0][1].y<=4*(lineTip[0]-12)&&bases[0][2].y==bases[0][1].y);
     s.t=512;anchor=0;line(win,"GLI -");
     CHECK(nmarks==2&&marks[1].kind==GLI&&!marks[1].text[0]);
     marks[1].cue=1;marks[1].delta[2].y=280;

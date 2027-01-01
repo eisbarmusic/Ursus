@@ -72,6 +72,8 @@ static void drawLinear(int i,int x,int end,int origin){
         x+=m->side*(arpInset(a,l)+extraSignSpace(a,m->t,onsetGap[a][m->t]));end=x;
         y=outerY(a,m->t,1)-8;
         z=outerY(a,m->t,0)+8;
+    }else if(m->kind==LIN&&m->line.pattern==TRILL_LINE&&!ottava(m)){
+        y=z=trillHeight(m);
     }else if(m->kind!=LIN){
         if(m->code>0&&m->code<524288){
             y=(m->code/1024-256)*5;z=(m->code%1024-256)*5;

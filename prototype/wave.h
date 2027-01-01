@@ -113,6 +113,22 @@ static void waveRun(Axis *axis,int lo,int hi,int scale,int id){
         LineTo(dc,p.x,p.y);
     }
 }
+/* Keep one horizontal default across the span. The larger tr sign
+   on the first note needs more clearance than a repeated segment.
+   The caller applies the user's offsets after computing this height. */
+static int trillHeight(const Mark *m){
+    int side=m->side,a=m->a,height=50;
+    for(int t=m->t;t<=m->end;t++){
+        Event *e=s.notes[a]+t;
+        if(!e->dur||e->hidden==NEGLECT)continue;
+        int edge=e->n?outerY(a,t,side<0)*side+6:restY(a,e)*side+12;
+        edge=max(edge,lineTip[t]*side+3);
+        int label=t==m->t&&*m->text;
+        int pad=MulDiv(label?13:8,m->cue?cuePercent:100,100);
+        height=max(height,edge+pad);
+    }
+    return side*height;
+}
 /* A real ornamentTrill before the extension. Leave short spans to the
    standard outside-label placement when both parts cannot fit. */
 static int trillPrefix(Axis *axis,int scale,RECT *bounds){
