@@ -13,7 +13,7 @@ Each Windows archive includes this file and BUILD.txt. The latter identifies the
 - Setup gains **Staff lines** (0–5) without changing pitch positions (#15). Automatic braces keep one profile across heights (#23). Manual brace variants remain available.
 - Free automatic stems extend to the middle line when needed (#26). Beams can pass through thin barlines without forcing longer stems (#22).
 - Change clefs gain 0.25 sp before the next note. The pre-barline gap remains 1 sp. Inline clefs use existing rhythmic space when they fit. Accidental stacks get more clearance after barlines under compression (#20).
-- Hairpins rotate with their handles, including vertical hairpins (#24). Glissandi and arpeggios repeat the matching SMuFL glyphs. Use **LIN tr** for a trill with an extension. The **Trill** pattern also works without a label (#21).
+- Hairpins rotate with their handles, including vertical hairpins (#24). Glissandi and arpeggios repeat the matching SMuFL glyphs. Use **LIN tr** for a trill with an extension. [View the exported examples](examples/Ursus-Wavy-Lines.pdf). The **Trill** pattern also works without a label (#21).
 - The text editor has larger accent controls, multiline entry and alignment. Screen and vector output share positions and use kerning pairs supplied by Windows (#11, #16–18). Check your own fonts and zoom levels.
 - Projects retain applied House Style changes and a fallback for an unavailable custom style (#19).
 - Test on copies. Reduced staves and the new line pattern require slice 26. Explicitly applied styles use book 6 or 7. Earlier builds cannot read these new formats. The context toolbar (#25) remains planned.
